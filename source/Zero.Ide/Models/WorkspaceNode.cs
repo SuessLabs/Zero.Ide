@@ -16,6 +16,8 @@ public sealed class WorkspaceNode : ViewModelBase
   private bool _isExpanded;
   private bool _loaded;
   private bool _loading;
+  private string _name = string.Empty;
+  private string _path = string.Empty;
 
   public WorkspaceNode(string path, bool isDirectory, bool canExpand = true)
   {
@@ -56,9 +58,9 @@ public sealed class WorkspaceNode : ViewModelBase
 
   public bool IsPlaceholder { get; }
 
-  public string Name { get; }
+  public string Name { get => _name; private set => SetProperty(ref _name, value); }
 
-  public string Path { get; }
+  public string Path { get => _path; private set => SetProperty(ref _path, value); }
 
   public async Task LoadChildrenAsync()
   {
@@ -107,5 +109,13 @@ public sealed class WorkspaceNode : ViewModelBase
     {
       _loading = false;
     }
+  }
+
+  /// <summary>Updates the file node after its underlying file has been renamed without rebuilding the expanded tree.</summary>
+  /// <param name="path">The renamed file's fully qualified path.</param>
+  public void UpdateFilePath(string path)
+  {
+    Path = path;
+    Name = System.IO.Path.GetFileName(path);
   }
 }

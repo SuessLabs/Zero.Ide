@@ -40,7 +40,50 @@
 
     <TreeView x:Name="WorkspaceTree"
               DoubleTapped="OnItemDoubleTapped"
-              ItemsSource="{Binding Roots}">
+              ItemsSource="{Binding Roots}"
+              SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
+      <TreeView.ContextMenu>
+        <ContextMenu>
+          <MenuItem Command="{Binding CmdOpenItem}"
+                    CommandParameter="{Binding SelectedNode}"
+                    Header="Open">
+            <MenuItem.Icon>
+              <PathIcon Width="16"
+                        Height="16"
+                        Data="{StaticResource IconWorkspaceOpen}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <MenuItem Command="{Binding CmdRenameItem}"
+                    CommandParameter="{Binding SelectedNode}"
+                    Header="Rename">
+            <MenuItem.Icon>
+              <PathIcon Width="16"
+                        Height="16"
+                        Data="{StaticResource IconRename}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <MenuItem Header="Code Cleanup" IsEnabled="False">
+            <MenuItem.Icon>
+              <PathIcon Width="16"
+                        Height="16"
+                        Data="{StaticResource IconCodeCleanup}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <MenuItem Command="{Binding CmdRevealItem}"
+                    CommandParameter="{Binding SelectedNode}"
+                    Header="Open in File Explorer">
+            <MenuItem.Icon>
+              <PathIcon Width="16"
+                        Height="16"
+                        Data="{StaticResource IconFileExplorer}" />
+            </MenuItem.Icon>
+          </MenuItem>
+        </ContextMenu>
+      </TreeView.ContextMenu>
+
       <TreeView.Styles>
         <Style x:DataType="models:WorkspaceNode" Selector="TreeViewItem">
           <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />

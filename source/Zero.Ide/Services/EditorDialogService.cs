@@ -2,6 +2,8 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using Avalonia;
@@ -18,7 +20,15 @@ public class EditorDialogService : IEditorDialogService
 {
   public const string ConfirmSaveKey = "confirmSave";
   public const string ConfirmUpdateKey = "confirmUpdate";
+
+  /// <summary>The Prism parameter key carrying the initial filename and the confirmed replacement filename.</summary>
+  public const string FileNameKey = "fileName";
+
   public const string MessageKey = "message";
+
+  /// <summary>The Prism parameter key that enables the filename entry mode in the shared editor dialog.</summary>
+  public const string RenameKey = "rename";
+
   public const string TitleKey = "title";
 
   private readonly IDialogService _dialogService;
@@ -125,29 +135,75 @@ public class EditorDialogService : IEditorDialogService
       ?? throw new InvalidOperationException("Select a local workspace folder.");
   }
 
-  public Task<IStorageFile?> SaveFileAsync(string suggestedName) =>
-    Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+  /// <summary>Prompts for a new filename using the shared Prism editor dialog.</summary>
+  /// <param name="fileName">The filename to prepopulate, including its extension.</param>
+  /// <returns>The entered filename on confirmation, or null when canceled.</returns>
+  public async Task<string?> RenameFileAsync(string fileName)
+  {
+    var result = await _dialogService.ShowDialogAsync(nameof(EditorDialogView), new DialogParameters
     {
-      Title = "Save source file",
-      SuggestedFileName = suggestedName == "Untitled" ? "Untitled" + SourceFileExtensions.Assembly : suggestedName,
-      ShowOverwritePrompt = true,
-      FileTypeChoices =
-      [
-        new FilePickerFileType("Zero assembly")
+      { TitleKey, "Rename file" },
+      { MessageKey, "Enter a new filename, including its extension:" },
+      { RenameKey, true },
+      { FileNameKey, fileName },
+      { KnownDialogParameters.WindowName, nameof(EditorDialogWindow) },
+      { KnownDialogParameters.ShowNonModal, false },
+    });
+    return result.Result == ButtonResult.OK ? result.Parameters.GetValue<string>(FileNameKey) : null;
+  }
+
+  public Task<IStorageFile?> SaveFileAsync(string suggestedName) =>
+      Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+      {
+        Title = "Save source file",
+        SuggestedFileName = suggestedName == "Untitled" ? "Untitled" + SourceFileExtensions.Assembly : suggestedName,
+        ShowOverwritePrompt = true,
+        FileTypeChoices =
+        [
+          new FilePickerFileType("Zero assembly")
         {
           Patterns = [SourceFileExtensions.AssemblyPattern]
         },
         new FilePickerFileType("Zero source") { Patterns = [SourceFileExtensions.SourcePattern] },
         FilePickerFileTypes.All,
-      ],
-    });
+        ],
+      });
 
   public async Task ShowAboutAsync() =>
-    await _dialogService.ShowDialogAsync(nameof(AboutDialogView), new DialogParameters
+      await _dialogService.ShowDialogAsync(
+        nameof(AboutDialogView),
+        new DialogParameters
+        {
+          { KnownDialogParameters.WindowName, nameof(AboutDialogWindow) },
+          { KnownDialogParameters.ShowNonModal, false },
+        });
+
+  /// <summary>Opens the native file manager and selects the file on Windows and macOS, or opens its containing folder on Linux.</summary>
+  /// <param name="path">The fully qualified path of an existing local file.</param>
+  /// <returns>A completed task after launching the file manager.</returns>
+  public Task ShowInFileExplorerAsync(string path)
+  {
+    if (!Path.IsPathFullyQualified(path) || !File.Exists(path))
+      throw new FileNotFoundException("The workspace file is unavailable.", path);
+
+    var start = new ProcessStartInfo { UseShellExecute = false };
+    if (OperatingSystem.IsWindows())
     {
-      { KnownDialogParameters.WindowName, nameof(AboutDialogWindow) },
-      { KnownDialogParameters.ShowNonModal, false },
-    });
+      start.FileName = "explorer.exe";
+      start.Arguments = "/select,\"" + path + "\"";
+    }
+    else
+    {
+      start.FileName = OperatingSystem.IsMacOS() ? "open" : "xdg-open";
+      if (OperatingSystem.IsMacOS())
+        start.ArgumentList.Add("-R");
+
+      start.ArgumentList.Add(OperatingSystem.IsMacOS() ? path : Path.GetDirectoryName(path)!);
+    }
+
+    using var process = Process.Start(start);
+    return Task.CompletedTask;
+  }
 
   public async Task ShowMessageAsync(string title, string message) =>
       await ShowDialogAsync(title, message, false);

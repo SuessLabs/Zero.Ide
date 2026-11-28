@@ -92,7 +92,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     InitializeDebugger(debugSession);
 
-    SolutionExplorer = new SolutionExplorerViewModel(CmdOpenFolder, OpenWorkspaceFileAsync);
+    SolutionExplorer = new SolutionExplorerViewModel(CmdOpenFolder, OpenWorkspaceFileAsync, RenameWorkspaceFileAsync, RevealWorkspaceFileAsync);
 
     // Initial active document
     var initial = new EditorDocument(editor);
@@ -288,11 +288,13 @@ public partial class MainWindowViewModel : ViewModelBase
     {
       var extension = Path.GetExtension(path);
 
+      /*
       if (!string.Equals(extension, SourceFileExtensions.Assembly, StringComparison.OrdinalIgnoreCase) &&
           !string.Equals(extension, SourceFileExtensions.Source, StringComparison.OrdinalIgnoreCase) &&
           !string.Equals(extension, SourceFileExtensions.Header, StringComparison.OrdinalIgnoreCase) &&
           !string.Equals(extension, SourceFileExtensions.Zero, StringComparison.OrdinalIgnoreCase))
         return;
+      */
 
       var file = await _dialogs.GetLocalFileAsync(path)
         ?? throw new FileNotFoundException("The workspace file is unavailable.", path);
@@ -313,6 +315,7 @@ public partial class MainWindowViewModel : ViewModelBase
   {
     document.PropertyChanged += OnDocumentChanged;
     document.Editor.PropertyChanged += OnEditorDebugPropertyChanged;
+
     Documents.Add(document);
     DockFactory.AddDocument(document);
   }

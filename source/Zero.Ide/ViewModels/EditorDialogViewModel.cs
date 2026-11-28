@@ -9,6 +9,8 @@ namespace Zero.Ide.ViewModels;
 
 public class EditorDialogViewModel : ViewModelBase, IDialogAware
 {
+  private string _fileName = string.Empty;
+  private bool _isRename;
   private bool _isSaveConfirmation;
   private bool _isUpdateConfirmation;
   private string _message = string.Empty;
@@ -19,15 +21,27 @@ public class EditorDialogViewModel : ViewModelBase, IDialogAware
     CmdSave = new DelegateCommand(() => RequestClose.Invoke(ButtonResult.Yes));
     CmdDiscard = new DelegateCommand(() => RequestClose.Invoke(ButtonResult.No));
     CmdCancel = new DelegateCommand(() => RequestClose.Invoke(ButtonResult.Cancel));
-    CmdOk = new DelegateCommand(() => RequestClose.Invoke(ButtonResult.OK));
+    CmdOk = new DelegateCommand(() => RequestClose.Invoke(new DialogParameters
+    {
+      { EditorDialogService.FileNameKey, FileName },
+    }, ButtonResult.OK));
   }
 
   public DelegateCommand CmdCancel { get; }
+
   public DelegateCommand CmdDiscard { get; }
+
   public DelegateCommand CmdOk { get; }
+
   public DelegateCommand CmdSave { get; }
 
-  public bool IsConfirmation => IsSaveConfirmation || IsUpdateConfirmation;
+  /// <summary>Gets or sets the filename entered in the rename dialog, including its extension.</summary>
+  public string FileName { get => _fileName; set => SetProperty(ref _fileName, value); }
+
+  public bool IsConfirmation => IsSaveConfirmation || IsUpdateConfirmation || IsRename;
+
+  /// <summary>Gets whether the dialog is prompting for a replacement filename.</summary>
+  public bool IsRename { get => _isRename; private set => SetProperty(ref _isRename, value); }
 
   public bool IsSaveConfirmation
   {
@@ -68,6 +82,9 @@ public class EditorDialogViewModel : ViewModelBase, IDialogAware
     Message = parameters.GetValue<string>(EditorDialogService.MessageKey);
     IsSaveConfirmation = parameters.GetValue<bool>(EditorDialogService.ConfirmSaveKey);
     IsUpdateConfirmation = parameters.GetValue<bool>(EditorDialogService.ConfirmUpdateKey);
+    IsRename = parameters.GetValue<bool>(EditorDialogService.RenameKey);
+    FileName = parameters.GetValue<string>(EditorDialogService.FileNameKey) ?? string.Empty;
+
     RaisePropertyChanged(nameof(IsConfirmation));
   }
 }

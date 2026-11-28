@@ -167,6 +167,10 @@ public class EditorViewModel : ViewModelBase, IDisposable
     RaisePropertyChanged(nameof(IsModified));
   }
 
+  /// <summary>Updates a renamed document's display name without altering its text, undo history, breakpoints, or saved baseline.</summary>
+  /// <param name="fileName">The new filename including its extension.</param>
+  public void Rename(string fileName) => FileName = fileName;
+
   public void SetExecutableLines(IReadOnlySet<int>? lines)
   {
     _executableLines = lines;
