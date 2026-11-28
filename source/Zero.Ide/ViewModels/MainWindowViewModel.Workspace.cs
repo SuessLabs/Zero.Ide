@@ -14,14 +14,18 @@ public partial class MainWindowViewModel
 {
   /// <summary>Renames a workspace file and retargets its open document while preserving unsaved edits and undo history.</summary>
   /// <param name="node">The real workspace file selected for renaming.</param>
+  /// <param name="requestedName">The filename entered inline, or null to prompt with the modal rename dialog.</param>
   /// <returns>A task that completes after renaming, cancellation, or reporting a failure.</returns>
-  public async Task RenameWorkspaceFileAsync(WorkspaceNode node)
+  public async Task RenameWorkspaceFileAsync(WorkspaceNode node, string? requestedName = null)
   {
-    if (IsBusy || IsDebugging || node.IsDirectory || node.IsPlaceholder) return;
+    if (IsBusy || IsDebugging || node.IsDirectory || node.IsPlaceholder)
+      return;
+
     IsBusy = true;
+
     try
     {
-      var name = await _dialogs.RenameFileAsync(node.Name);
+      var name = requestedName ?? await _dialogs.RenameFileAsync(node.Name);
 
       if (name is null || name == node.Name)
         return;

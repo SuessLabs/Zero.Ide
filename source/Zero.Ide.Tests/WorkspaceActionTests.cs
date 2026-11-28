@@ -13,6 +13,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Moq;
 using Prism.Dialogs;
 using Zero.Ide.Models;
@@ -43,7 +44,7 @@ public class WorkspaceActionTests
       var textDocument = document.Editor.Document;
       var node = new WorkspaceNode(fixture.Original, false);
 
-      await shell.RenameWorkspaceFileAsync(node);
+      await shell.RenameWorkspaceFileAsync(node, "renamed.zasm");
 
       Assert.IsFalse(File.Exists(fixture.Original));
       Assert.AreEqual("original", File.ReadAllText(fixture.Renamed));
@@ -52,18 +53,23 @@ public class WorkspaceActionTests
       Assert.AreEqual(fixture.Renamed, document.File!.TryGetLocalPath());
       Assert.AreEqual("renamed.zasm*", document.DisplayTitle);
       Assert.AreSame(textDocument, document.Editor.Document);
+
       document.Editor.Document.UndoStack.Undo();
       Assert.AreEqual("original", document.Editor.Text);
       Assert.IsFalse(document.Editor.IsModified);
+
       document.Editor.Document.UndoStack.Redo();
       Assert.AreEqual("unsaved text", document.Editor.Text);
 
       var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
       PropertyChangedEventHandler changed = (_, e) =>
       {
-        if (e.PropertyName == nameof(shell.IsBusy) && !shell.IsBusy) finished.TrySetResult();
+        if (e.PropertyName == nameof(shell.IsBusy) && !shell.IsBusy)
+          finished.TrySetResult();
       };
+
       shell.PropertyChanged += changed;
+
       try
       {
         shell.CmdSave.Execute();
@@ -78,6 +84,7 @@ public class WorkspaceActionTests
       Assert.IsFalse(File.Exists(fixture.Original));
       Assert.IsFalse(document.Editor.IsModified);
       dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+      dialogs.Verify(d => d.RenameFileAsync(It.IsAny<string>()), Times.Never);
     }, CancellationToken.None);
   }
 
@@ -124,22 +131,32 @@ public class WorkspaceActionTests
       {
         var model = new EditorDialogViewModel();
         model.OnDialogOpened(parameters);
+
         Assert.IsTrue(model.IsRename);
         Assert.IsTrue(model.IsConfirmation);
         Assert.AreEqual("original.zasm", model.FileName);
+
         IDialogResult? result = null;
         DialogUtilities.InitializeListener(model, (IDialogResult value) => result = value);
         model.FileName = "renamed.zasm";
-        if (button == ButtonResult.OK) model.CmdOk.Execute();
-        else model.CmdCancel.Execute();
+
+        if (button == ButtonResult.OK)
+          model.CmdOk.Execute();
+        else
+          model.CmdCancel.Execute();
+
         Assert.AreEqual(button, result!.Result);
-        if (button == ButtonResult.OK) Assert.AreEqual("renamed.zasm", result.Parameters.GetValue<string>(EditorDialogService.FileNameKey));
+
+        if (button == ButtonResult.OK)
+          Assert.AreEqual("renamed.zasm", result.Parameters.GetValue<string>(EditorDialogService.FileNameKey));
+
         callback = completion;
       });
     var pending = new EditorDialogService(prism.Object).RenameFileAsync("original.zasm");
     var result = new DialogResult(button);
     result.Parameters.Add(EditorDialogService.FileNameKey, "renamed.zasm");
     await callback!.Value.Invoke(result);
+
     Assert.AreEqual(button == ButtonResult.OK ? "renamed.zasm" : null, await pending);
   }
 
@@ -153,52 +170,167 @@ public class WorkspaceActionTests
       var opened = string.Empty;
       var renamed = string.Empty;
       var revealed = string.Empty;
+
       var model = new SolutionExplorerViewModel(new Prism.Commands.DelegateCommand(() => { }),
         path => { opened = path; return Task.CompletedTask; },
-        node => { renamed = node.Path; return Task.CompletedTask; },
+        (node, _) => { renamed = node.Path; return Task.CompletedTask; },
         path => { revealed = path; return Task.CompletedTask; });
+
       var first = new WorkspaceNode("first.zasm", false);
       var second = new WorkspaceNode("second.zasm", false);
+
       model.Roots.Add(first);
       model.Roots.Add(second);
+
       var view = new SolutionExplorerView { DataContext = model };
       var window = new Window { Content = view, Width = 500, Height = 400 };
+
       try
       {
         window.Show();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var tree = view.FindControl<TreeView>("WorkspaceTree")!;
+
+        Assert.AreEqual(10d, tree.FontSize);
+
         tree.SelectedItem = first;
         var secondContainer = tree.ContainerFromItem(second)!;
         var point = secondContainer.TranslatePoint(new Point(30, secondContainer.Bounds.Height / 2), window)!.Value;
+
         window.MouseDown(point, MouseButton.Right);
         window.MouseUp(point, MouseButton.Right);
         Dispatcher.UIThread.RunJobs();
+
         Assert.AreSame(second, tree.SelectedItem);
         Assert.AreSame(second, model.SelectedNode);
+
         var menu = tree.ContextMenu!;
-        if (!menu.IsOpen) menu.Open(tree);
+
+        if (!menu.IsOpen)
+          menu.Open(tree);
+
         Dispatcher.UIThread.RunJobs();
         var items = menu.Items.Cast<MenuItem>().ToArray();
         CollectionAssert.AreEqual(new[] { "Open", "Rename", "Code Cleanup", "Open in File Explorer" }, items.Select(item => (string)item.Header!).ToArray());
+
         Assert.IsFalse(items[2].IsEnabled);
-        foreach (var item in items) Assert.IsInstanceOfType<PathIcon>(item.Icon);
+
+        foreach (var item in items)
+          Assert.IsInstanceOfType<PathIcon>(item.Icon);
+
         foreach (var index in new[] { 0, 1, 3 })
         {
           Assert.AreSame(second, items[index].CommandParameter);
           Assert.IsTrue(items[index].Command!.CanExecute(second));
           items[index].Command!.Execute(second);
+          if (index == 1)
+          {
+            Assert.IsTrue(second.IsRenaming);
+            second.RenameText = "renamed.zasm";
+            model.CmdCommitRename.Execute(second);
+          }
         }
 
         Assert.AreEqual(second.Path, opened);
         Assert.AreEqual(second.Path, renamed);
         Assert.AreEqual(second.Path, revealed);
         menu.Close();
+
         var folder = new WorkspaceNode("folder", true, false);
+
         Assert.IsFalse(model.CmdOpenItem.CanExecute(folder));
         Assert.IsFalse(model.CmdRenameItem.CanExecute(folder));
         Assert.IsFalse(model.CmdRevealItem.CanExecute(folder));
+      }
+      finally
+      {
+        window.Close();
+      }
+    }, CancellationToken.None);
+  }
+
+  /// <summary>Verifies double-click opens files and a slower second click edits the name inline with confirmation and cancellation.</summary>
+  /// <param name="action">The gesture or inline editing completion action to exercise.</param>
+  [TestMethod]
+  [DataRow("double-click")]
+  [DataRow("Enter")]
+  [DataRow("Escape")]
+  [DataRow("LostFocus")]
+  public async Task FilenameClicksDistinguishOpenAndInlineRenameAsync(string action)
+  {
+    using var session = HeadlessUnitTestSession.StartNew(typeof(DebuggerDockRenderingTests.DockingTestApp));
+    await session.Dispatch(async () =>
+    {
+      var opened = 0;
+      string? renamed = null;
+      var model = new SolutionExplorerViewModel(new Prism.Commands.DelegateCommand(() => { }),
+        _ => { opened++; return Task.CompletedTask; },
+        (_, name) => { renamed = name; return Task.CompletedTask; });
+
+      var node = new WorkspaceNode("first.zasm", false);
+      model.Roots.Add(node);
+
+      var view = new SolutionExplorerView { DataContext = model };
+      var window = new Window { Content = view, Width = 500, Height = 400 };
+
+      try
+      {
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var tree = view.FindControl<TreeView>("WorkspaceTree")!;
+        var label = tree.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "FileNameText");
+
+        Assert.AreEqual(10d, label.FontSize);
+
+        var point = label.TranslatePoint(new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Assert.AreSame(node, model.SelectedNode);
+        Assert.IsFalse(node.IsRenaming);
+
+        if (action != "double-click")
+          await Task.Delay(window.PlatformSettings!.GetDoubleTapTime(PointerType.Mouse) + TimeSpan.FromMilliseconds(75));
+
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        if (action == "double-click")
+        {
+          Assert.AreEqual(1, opened);
+          Assert.IsFalse(node.IsRenaming);
+          Assert.IsNull(renamed);
+          return;
+        }
+
+        Assert.AreEqual(0, opened);
+        Assert.IsTrue(node.IsRenaming);
+        var editor = tree.GetVisualDescendants().OfType<TextBox>().Single(text => text.Name == "RenameEditor");
+        Assert.IsTrue(editor.IsEffectivelyVisible);
+        Assert.IsTrue(editor.IsFocused);
+        Assert.AreEqual("first", editor.SelectedText);
+        Assert.AreEqual(10d, editor.FontSize);
+        window.KeyTextInput("renamed"); // Replace only the selected basename, preserving the extension.
+        Assert.AreEqual("renamed.zasm", node.RenameText);
+        if (action == "LostFocus")
+          tree.Focus();
+        else
+        {
+          var key = action == "Enter" ? PhysicalKey.Enter : PhysicalKey.Escape;
+          window.KeyPressQwerty(key, RawInputModifiers.None);
+          window.KeyReleaseQwerty(key, RawInputModifiers.None);
+        }
+
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.IsFalse(node.IsRenaming);
+        Assert.AreEqual(action == "Escape" ? null : "renamed.zasm", renamed);
+        Assert.AreEqual("first.zasm", node.Name, "The filename changes only after the shell completes the filesystem operation.");
+        Assert.AreEqual(0, opened);
       }
       finally
       {
