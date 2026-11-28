@@ -49,8 +49,10 @@ public partial class MainWindowViewModel : ViewModelBase
     _executionCoordinator = executionCoordinator ?? (compilerService is null ? null : new EditorExecutionCoordinator(compilerService, programRunner, events));
     _programRunner = programRunner;
     _updates = updates;
+
     settings?.SettingsChanged += (_, _) => NotifyThemeChanged();
 
+    // Wire-up menu/toolbar commands
     CmdNew = CreateCommand(() =>
     {
       var model = new EditorViewModel(_settings);
@@ -64,11 +66,13 @@ public partial class MainWindowViewModel : ViewModelBase
     CmdSave = CreateCommand(async () => { if (ActiveDocument is { } document) await SaveAsync(document, false); }, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
     CmdSaveAs = CreateCommand(async () => { if (ActiveDocument is { } document) await SaveAsync(document, true); }, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
     CmdSaveAll = CreateCommand(SaveAllAsync);
+
     CmdCloseDocument = CreateCommand(async () =>
     {
       if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
         RemoveDocument(document);
     }, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
+
     CmdOpenFolder = CreateCommand(OpenFolderAsync);
     CmdShowSolutionExplorer = CreateCommand(ShowSolutionExplorerAsync);
     CmdExit = new DelegateCommand(() => _dialogs.CloseWindow(), () => !IsBusy).ObservesProperty(() => IsBusy);
@@ -85,6 +89,7 @@ public partial class MainWindowViewModel : ViewModelBase
     CmdClean = CreateCommand(CleanAsync, () => HasActiveDocument && _compilerService is not null).ObservesProperty(() => HasActiveDocument);
     CmdBuildOutput = CreateCommand(() => _dialogs.ShowMessageAsync("Build output", BuildOutput),
       () => !string.IsNullOrEmpty(BuildOutput)).ObservesProperty(() => BuildOutput);
+
     InitializeDebugger(debugSession);
 
     SolutionExplorer = new SolutionExplorerViewModel(CmdOpenFolder, OpenWorkspaceFileAsync);
