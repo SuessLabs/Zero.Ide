@@ -15,6 +15,8 @@
         Height="750"
         MinWidth="800"
         MinHeight="400"
+        Design.Height="400"
+        Design.Width="900"
         Icon="/Assets/zero-logo.ico"
         mc:Ignorable="d">
 
@@ -32,13 +34,15 @@
     <KeyBinding Command="{Binding CmdSave}" Gesture="{x:Static shortcuts:EditorKeyGestures.Save}" />
     <KeyBinding Command="{Binding CmdSaveAs}" Gesture="{x:Static shortcuts:EditorKeyGestures.SaveAs}" />
     <KeyBinding Command="{Binding CmdSaveAll}" Gesture="{x:Static shortcuts:EditorKeyGestures.SaveAll}" />
+
     <KeyBinding Command="{Binding CmdCloseDocument}" Gesture="{x:Static shortcuts:EditorKeyGestures.CloseDocument}" />
-    <KeyBinding Command="{Binding CmdDebugContinue}" Gesture="{x:Static shortcuts:EditorKeyGestures.BuildAndRun}" />
-    <KeyBinding Command="{Binding CmdDebugStepOver}" Gesture="{x:Static shortcuts:EditorKeyGestures.StepOver}" />
-    <KeyBinding Command="{Binding CmdToggleBreakpoint}" Gesture="{x:Static shortcuts:EditorKeyGestures.ToggleBreakpoint}" />
-    <KeyBinding Command="{Binding CmdDebugStop}" Gesture="{x:Static shortcuts:EditorKeyGestures.StopDebugging}" />
-    <KeyBinding Command="{Binding CmdBuild}" Gesture="{x:Static shortcuts:EditorKeyGestures.Build}" />
-    <KeyBinding Command="{Binding CmdRebuild}" Gesture="{x:Static shortcuts:EditorKeyGestures.Rebuild}" />
+    <KeyBinding Command="{Binding CmdDebugContinue}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileBuildAndRun}" />
+    <KeyBinding Command="{Binding CmdBuild}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileBuild}" />
+    <KeyBinding Command="{Binding CmdRebuild}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileRebuild}" />
+
+    <KeyBinding Command="{Binding CmdDebugStepOver}" Gesture="{x:Static shortcuts:EditorKeyGestures.DebugStepOver}" />
+    <KeyBinding Command="{Binding CmdToggleBreakpoint}" Gesture="{x:Static shortcuts:EditorKeyGestures.DebugToggleBreakpoint}" />
+    <KeyBinding Command="{Binding CmdDebugStop}" Gesture="{x:Static shortcuts:EditorKeyGestures.DebugStopDebugging}" />
   </Window.KeyBindings>
 
   <DockPanel>
@@ -159,7 +163,7 @@
     </Menu>
 
     <!-- Dock Top - Toolbar area -->
-    <Border Padding="8,6"
+    <Border Padding="8,5"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
             BorderThickness="0,1,0,1"
             Classes="toolbar"
@@ -167,19 +171,21 @@
       <Grid ColumnDefinitions="*,Auto,*">
         <StackPanel HorizontalAlignment="Left"
                     Orientation="Horizontal"
-                    Spacing="6">
+                    Spacing="5">
           <Button AutomationProperties.Name="New File"
                   Classes="toolbar-icon"
                   Command="{Binding CmdNew}"
                   ToolTip.Tip="New File (Ctrl+N)">
             <Path Data="{StaticResource IconNewFile}" />
           </Button>
+
           <Button AutomationProperties.Name="Open File"
                   Classes="toolbar-icon"
                   Command="{Binding CmdOpen}"
                   ToolTip.Tip="Open File (Ctrl+O)">
             <Path Data="{StaticResource IconOpenFile}" />
           </Button>
+
           <Button AutomationProperties.Name="Save File"
                   Classes="toolbar-icon"
                   Command="{Binding CmdSave}"
@@ -195,6 +201,7 @@
                   ToolTip.Tip="Undo Edit (Ctrl+Z)">
             <Path Data="{StaticResource IconUndo}" />
           </Button>
+
           <Button AutomationProperties.Name="Redo Edit"
                   Classes="toolbar-icon"
                   Command="{Binding Editor.CmdRedo}"
