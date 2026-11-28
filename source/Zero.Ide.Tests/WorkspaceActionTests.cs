@@ -219,6 +219,10 @@ public class WorkspaceActionTests
         foreach (var item in items)
           Assert.IsInstanceOfType<PathIcon>(item.Icon);
 
+        // Real menu clicks dismiss the popup before the deferred inline editor takes focus.
+        menu.Close();
+        Dispatcher.UIThread.RunJobs();
+
         foreach (var index in new[] { 0, 1, 3 })
         {
           Assert.AreSame(second, items[index].CommandParameter);
