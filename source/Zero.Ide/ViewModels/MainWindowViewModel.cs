@@ -18,7 +18,7 @@ using Zero.Ide.Services;
 
 namespace Zero.Ide.ViewModels;
 
-public partial class MainWindowViewModel : ViewModelBase
+public partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
   private readonly ICompilerService? _compilerService;
   private readonly IEditorDialogService _dialogs;
@@ -106,6 +106,8 @@ public partial class MainWindowViewModel : ViewModelBase
     Layout = DockFactory.CreateLayout();
     DockFactory.InitLayout(Layout);
     DockFactory.SetDebuggerVisible(IsDebugging);
+
+    _debugStoppedSubscription = events?.Subscribe<DebugStoppedEvent>(OnDebugStoppedEventAsync);
   }
 
   public EditorDocument? ActiveDocument => _activeDocument;
@@ -139,7 +141,7 @@ public partial class MainWindowViewModel : ViewModelBase
     }
   }
 
-  public string BuildStatus => BuildState switch
+  public string BuildStatus => _isBreakpointPaused ? "Paused: Breakpoint hit" : BuildState switch
   {
     EditorBuildState.Building => "Building...",
     EditorBuildState.Failed => "Build failure",
