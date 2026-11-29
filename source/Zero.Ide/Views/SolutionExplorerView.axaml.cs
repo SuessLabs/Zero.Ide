@@ -124,8 +124,9 @@ public partial class SolutionExplorerView : UserControl
           _lastClickedNode = null;
           WorkspaceTree.SelectedItem = item.DataContext;
         }
-        else if (point.Properties.IsLeftButtonPressed && onFileName &&
-                 item.DataContext is WorkspaceNode { IsDirectory: false, IsPlaceholder: false } node)
+        else if (point.Properties.IsLeftButtonPressed &&
+                 item.DataContext is WorkspaceNode { IsDirectory: false, IsPlaceholder: false } node &&
+                 (onFileName || IsFileNameHit(item, e)))
         {
           var doubleClickTime = TopLevel.GetTopLevel(this)?.PlatformSettings?.GetDoubleTapTime(PointerType.Mouse)
             ?? TimeSpan.FromMilliseconds(500);
@@ -161,5 +162,18 @@ public partial class SolutionExplorerView : UserControl
     _lastClickedNode = null;
     if (point.Properties.IsRightButtonPressed)
       WorkspaceTree.SelectedItem = null;
+  }
+
+  /// <summary>Checks filename bounds when a tree header presenter is reported as the pointer source instead of its text child.</summary>
+  /// <param name="item">The file's tree container whose visible filename should be hit-tested.</param>
+  /// <param name="e">The pointer event supplying coordinates relative to the filename label.</param>
+  /// <returns>True when the pointer is inside the visible filename label.</returns>
+  private static bool IsFileNameHit(TreeViewItem item, PointerEventArgs e)
+  {
+    foreach (var child in item.GetVisualDescendants())
+      if (child is TextBlock { Name: "FileNameText", IsVisible: true } label)
+        return new Rect(label.Bounds.Size).Contains(e.GetPosition(label));
+
+    return false;
   }
 }

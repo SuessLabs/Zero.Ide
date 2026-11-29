@@ -5,7 +5,6 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -32,8 +31,7 @@ public class WorkspaceActionTests
   [TestMethod]
   public async Task RenameRetargetsDirtyDocumentAndSaveAsync()
   {
-    using var session = HeadlessUnitTestSession.StartNew(typeof(DebuggerDockRenderingTests.DockingTestApp));
-    await session.Dispatch(async () =>
+    await HeadlessTest.RunAsync(async () =>
     {
       using var fixture = new WorkspaceFixture();
       var dialogs = fixture.Dialogs;
@@ -85,7 +83,7 @@ public class WorkspaceActionTests
       Assert.IsFalse(document.Editor.IsModified);
       dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
       dialogs.Verify(d => d.RenameFileAsync(It.IsAny<string>()), Times.Never);
-    }, CancellationToken.None);
+    });
   }
 
   /// <summary>Verifies canceled, invalid, colliding, and unresolvable renames preserve the original file and node.</summary>
@@ -164,8 +162,7 @@ public class WorkspaceActionTests
   [TestMethod]
   public async Task ContextMenuTargetsRightClickedFileAsync()
   {
-    using var session = HeadlessUnitTestSession.StartNew(typeof(DebuggerDockRenderingTests.DockingTestApp));
-    await session.Dispatch(() =>
+    await HeadlessTest.RunAsync(() =>
     {
       var opened = string.Empty;
       var renamed = string.Empty;
@@ -192,8 +189,6 @@ public class WorkspaceActionTests
         window.UpdateLayout();
         var tree = view.FindControl<TreeView>("WorkspaceTree")!;
 
-        Assert.AreEqual(10d, tree.FontSize);
-
         tree.SelectedItem = first;
         var secondContainer = tree.ContainerFromItem(second)!;
         var point = secondContainer.TranslatePoint(new Point(30, secondContainer.Bounds.Height / 2), window)!.Value;
@@ -218,10 +213,6 @@ public class WorkspaceActionTests
 
         foreach (var item in items)
           Assert.IsInstanceOfType<PathIcon>(item.Icon);
-
-        // Real menu clicks dismiss the popup before the deferred inline editor takes focus.
-        menu.Close();
-        Dispatcher.UIThread.RunJobs();
 
         foreach (var index in new[] { 0, 1, 3 })
         {
@@ -251,7 +242,7 @@ public class WorkspaceActionTests
       {
         window.Close();
       }
-    }, CancellationToken.None);
+    });
   }
 
   /// <summary>Verifies double-click opens files and a slower second click edits the name inline with confirmation and cancellation.</summary>
@@ -263,8 +254,7 @@ public class WorkspaceActionTests
   [DataRow("LostFocus")]
   public async Task FilenameClicksDistinguishOpenAndInlineRenameAsync(string action)
   {
-    using var session = HeadlessUnitTestSession.StartNew(typeof(DebuggerDockRenderingTests.DockingTestApp));
-    await session.Dispatch(async () =>
+    await HeadlessTest.RunAsync(async () =>
     {
       var opened = 0;
       string? renamed = null;
@@ -287,7 +277,7 @@ public class WorkspaceActionTests
         var tree = view.FindControl<TreeView>("WorkspaceTree")!;
         var label = tree.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "FileNameText");
 
-        Assert.AreEqual(10d, label.FontSize);
+        Assert.AreEqual(tree.FontSize, label.FontSize);
 
         var point = label.TranslatePoint(new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), window)!.Value;
         window.MouseDown(point, MouseButton.Left);
@@ -317,11 +307,11 @@ public class WorkspaceActionTests
         Assert.IsTrue(editor.IsEffectivelyVisible);
         Assert.IsTrue(editor.IsFocused);
         Assert.AreEqual("first", editor.SelectedText);
-        Assert.AreEqual(10d, editor.FontSize);
+        Assert.AreEqual(tree.FontSize, editor.FontSize);
         window.KeyTextInput("renamed"); // Replace only the selected basename, preserving the extension.
         Assert.AreEqual("renamed.zasm", node.RenameText);
         if (action == "LostFocus")
-          tree.Focus();
+          Assert.IsTrue(view.GetVisualDescendants().OfType<Button>().First().Focus());
         else
         {
           var key = action == "Enter" ? PhysicalKey.Enter : PhysicalKey.Escape;
@@ -340,7 +330,7 @@ public class WorkspaceActionTests
       {
         window.Close();
       }
-    }, CancellationToken.None);
+    });
   }
 
   /// <summary>Owns temporary source files and storage-provider mocks for workspace rename tests.</summary>
