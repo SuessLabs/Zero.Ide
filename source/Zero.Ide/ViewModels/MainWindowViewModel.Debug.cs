@@ -18,12 +18,13 @@ namespace Zero.Ide.ViewModels;
 
 public partial class MainWindowViewModel
 {
-  private readonly IDisposable? _debugStoppedSubscription;
+  private readonly IDisposable? _debugStateSubscription;
+
   private DebugMap? _debugMap;
   private IDebugSession? _debugSession;
   private DebugSnapshot _debugSnapshot = new(DebugState.Idle, "Ready");
+  private string? _debugToolbarStatus;
   private bool _disposed;
-  private bool _isBreakpointPaused;
   public DelegateCommand CmdDebugContinue { get; private set; } = null!;
   public DelegateCommand CmdDebugPlayPause { get; private set; } = null!;
   public DelegateCommand CmdDebugStepOver { get; private set; } = null!;
@@ -49,7 +50,9 @@ public partial class MainWindowViewModel
       return;
 
     _disposed = true;
-    _debugStoppedSubscription?.Dispose();
+    _debugStateSubscription?.Dispose();
+    _buildStatusSubscription?.Dispose();
+    _programStateSubscription?.Dispose();
     _debugSession?.Changed -= OnDebuggerChangedAsync;
   }
 
@@ -220,8 +223,6 @@ public partial class MainWindowViewModel
   {
     _debugSnapshot = snapshot;
 
-    SetBreakpointPaused(false);
-
     Debugger.Update(snapshot);
     DockFactory.SetDebuggerVisible(IsDebugging);
     Status = $"Debugger: {snapshot.Reason}";
@@ -242,11 +243,26 @@ public partial class MainWindowViewModel
       document.Editor.ExecutionLine = 0;
     }
 
+    _events?.Publish(new DebugStateChangedEvent(snapshot.State, snapshot.Reason));
+
     if (snapshot.State == DebugState.Paused)
-      _events?.Publish(new DebugStoppedEvent(snapshot.ThreadId, snapshot.InstructionPointer, snapshot.Reason,
-        snapshot.Location?.FilePath, snapshot.Location?.Line, new List<RegisterValue>(snapshot.Registers ?? []).AsReadOnly()));
+    {
+      _events?.Publish(new DebugStoppedEvent(
+        snapshot.ThreadId,
+        snapshot.InstructionPointer,
+        snapshot.Reason,
+        snapshot.Location?.FilePath,
+        snapshot.Location?.Line,
+        new List<RegisterValue>(snapshot.Registers ?? []
+        ).AsReadOnly()));
+    }
     else if (snapshot.State is DebugState.Exited or DebugState.Faulted)
-      _events?.Publish(new DebugSessionEndedEvent(snapshot.State, snapshot.Reason, snapshot.ExitCode));
+    {
+      _events?.Publish(new DebugSessionEndedEvent(
+        snapshot.State,
+        snapshot.Reason,
+        snapshot.ExitCode));
+    }
 
     if (snapshot.State != DebugState.Paused || snapshot.Location is not { } location)
       return;
@@ -257,6 +273,7 @@ public partial class MainWindowViewModel
       if (sourceDocument is null)
       {
         var file = await _dialogs.GetLocalFileAsync(location.FilePath);
+
         if (file is null || !ReferenceEquals(_debugSnapshot, snapshot))
           return;
 
@@ -269,6 +286,7 @@ public partial class MainWindowViewModel
 
       BindExecutableLines(sourceDocument.Editor, location.FilePath);
       sourceDocument.Editor.IsDebugReadOnly = true;
+
       DockFactory.Activate(sourceDocument);
       sourceDocument.Editor.ExecutionLine = location.Line;
     }
@@ -278,18 +296,27 @@ public partial class MainWindowViewModel
     }
   }
 
-  /// <summary>Consumes a Lite.EventIPC breakpoint notification and updates toolbar status on the UI dispatcher if execution is still paused at a breakpoint.</summary>
-  /// <param name="notification">The debugger pause event delivered by the IDE's Lite.EventIPC service.</param>
+  /// <summary>Consumes Lite.EventIPC debugger transitions and updates running, paused, breakpoint, or normal build status on the UI dispatcher.</summary>
+  /// <param name="notification">The current debugger state and transition reason delivered through the IDE's Lite.EventIPC service.</param>
   /// <returns>A task that completes after the UI update or after an irrelevant or stale notification is ignored.</returns>
-  private async Task OnDebugStoppedEventAsync(DebugStoppedEvent notification)
+  private async Task OnDebugStateChangedEventAsync(DebugStateChangedEvent notification)
   {
-    if (!string.Equals(notification.Reason, DebugStopReasons.Breakpoint, StringComparison.Ordinal))
-      return;
-
     await Dispatcher.UIThread.InvokeAsync(() =>
     {
-      if (!_disposed && _debugSnapshot is { State: DebugState.Paused, Reason: DebugStopReasons.Breakpoint })
-        SetBreakpointPaused(true);
+      if (_disposed ||
+          _debugSnapshot.State != notification.State ||
+          !string.Equals(_debugSnapshot.Reason, notification.Reason, StringComparison.Ordinal))
+        return;
+
+      string? status = notification.State switch
+      {
+        DebugState.Running => "Running...",
+        DebugState.Paused when notification.Reason == DebugStopReasons.Breakpoint => "Paused: (Breakpoint)",
+        DebugState.Paused => "Paused",
+        _ => null,
+      };
+
+      SetProperty(ref _debugToolbarStatus, status, nameof(BuildStatus));
     });
   }
 
@@ -297,16 +324,5 @@ public partial class MainWindowViewModel
   {
     if (e.PropertyName == nameof(EditorViewModel.BreakpointRevision) && IsDebugging)
       _debugSession?.SetBreakpoints(CollectBreakpoints());
-  }
-
-  /// <summary>Updates the breakpoint pause indicator and notifies the toolbar without changing the compiler's build outcome.</summary>
-  /// <param name="paused">Whether the current breakpoint pause has been confirmed by its event notification.</param>
-  private void SetBreakpointPaused(bool paused)
-  {
-    if (_isBreakpointPaused == paused)
-      return;
-
-    _isBreakpointPaused = paused;
-    RaisePropertyChanged(nameof(BuildStatus));
   }
 }

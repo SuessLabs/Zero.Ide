@@ -4,11 +4,18 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
+using Zero.Ide.Events;
 
 namespace Zero.Ide.Services;
 
-public sealed class ProgramRunner : IProgramRunner
+/// <summary>Launches compatible executables and publishes their lifecycle while keeping the editor responsive.</summary>
+/// <param name="events">The optional Lite.EventIPC service used to signal application start, completion, and monitoring failure.</param>
+public sealed class ProgramRunner(IIdeEventService? events = null) : IProgramRunner
 {
+  /// <summary>Starts an application directly and observes its exit asynchronously without blocking the caller.</summary>
+  /// <param name="executablePath">The compiled executable whose target must be compatible with the current host.</param>
+  /// <param name="workingDirectory">The working directory assigned to the launched application.</param>
   public void Run(string executablePath, string workingDirectory)
   {
     executablePath = Path.GetFullPath(executablePath);
@@ -18,12 +25,36 @@ public sealed class ProgramRunner : IProgramRunner
       throw new InvalidOperationException($"The build succeeded, but {target} cannot run on this host. Run it on a compatible operating system and architecture.");
 
     // Start the executable directly; don't use file associations.
-    using var process = Process.Start(new ProcessStartInfo(executablePath)
+    var process = Process.Start(new ProcessStartInfo(executablePath)
     {
       UseShellExecute = false,
       CreateNoWindow = false,
       WorkingDirectory = workingDirectory,
     }) ?? throw new InvalidOperationException("The compiled program could not be started.");
-    // Disposing our process handle does not stop the child. Keep the IDE editable.
+    var runId = Guid.NewGuid();
+    events?.Publish(new ProgramStateChangedEvent(runId, executablePath, ProgramExecutionState.Running));
+    _ = ObserveExitAsync(process, runId, executablePath);
+  }
+
+  /// <summary>Publishes completion after the child exits and releases its process handle without stopping the child during IDE shutdown.</summary>
+  /// <param name="process">The owned process handle retained until exit observation finishes.</param>
+  /// <param name="runId">The identifier published when this application started.</param>
+  /// <param name="executablePath">The absolute executable path included in lifecycle notifications.</param>
+  /// <returns>A task that completes after publishing the outcome and disposing the process handle.</returns>
+  private async Task ObserveExitAsync(Process process, Guid runId, string executablePath)
+  {
+    try
+    {
+      await process.WaitForExitAsync().ConfigureAwait(false);
+      events?.Publish(new ProgramStateChangedEvent(runId, executablePath, ProgramExecutionState.Completed, process.ExitCode));
+    }
+    catch (Exception ex)
+    {
+      events?.Publish(new ProgramStateChangedEvent(runId, executablePath, ProgramExecutionState.Failed, ErrorMessage: ex.Message));
+    }
+    finally
+    {
+      process.Dispose();
+    }
   }
 }

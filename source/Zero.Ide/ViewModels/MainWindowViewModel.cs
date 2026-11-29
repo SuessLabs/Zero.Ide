@@ -107,7 +107,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     DockFactory.InitLayout(Layout);
     DockFactory.SetDebuggerVisible(IsDebugging);
 
-    _debugStoppedSubscription = events?.Subscribe<DebugStoppedEvent>(OnDebugStoppedEventAsync);
+    _debugStateSubscription = events?.Subscribe<DebugStateChangedEvent>(OnDebugStateChangedEventAsync);
+    _buildStatusSubscription = events?.Subscribe<BuildStatusChangedEvent>(OnBuildStatusChangedEventAsync);
+    _programStateSubscription = events?.Subscribe<ProgramStateChangedEvent>(OnProgramStateChangedEventAsync);
   }
 
   public EditorDocument? ActiveDocument => _activeDocument;
@@ -133,7 +135,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     get => _buildState;
     private set
     {
-      if (!SetProperty(ref _buildState, value)) return;
+      if (!SetProperty(ref _buildState, value))
+        return;
+
       RaisePropertyChanged(nameof(BuildStatus));
       RaisePropertyChanged(nameof(IsBuilding));
       RaisePropertyChanged(nameof(HasBuildFailed));
@@ -141,12 +145,12 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
-  public string BuildStatus => _isBreakpointPaused ? "Paused: Breakpoint hit" : BuildState switch
+  public string BuildStatus => BuildState switch
   {
     EditorBuildState.Building => "Building...",
     EditorBuildState.Failed => "Build failure",
     EditorBuildState.RunFailed => "Run failure",
-    _ => "Idle",
+    _ => _debugToolbarStatus ?? (_runningPrograms.Count > 0 ? "Running..." : "Idle"),
   };
 
   public DelegateCommand CmdAbout { get; }
@@ -352,12 +356,12 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       {
         if (update.Stage == BuildExecutionStage.Build)
         {
-          BuildState = EditorBuildState.Building;
+          PublishBuildState(EditorBuildState.Building);
           BuildOutput = Status = $"Building {editor.FileName} ({configuration})";
         }
         else if (update.Stage == BuildExecutionStage.Built)
         {
-          BuildState = EditorBuildState.Idle;
+          PublishBuildState(EditorBuildState.Idle);
           BuildOutput = update.Compilation!.Output + Environment.NewLine + $"Compiler exit code: {update.Compilation.ExitCode}";
           Status = $"Build succeeded: {update.Compilation.OutputPath}";
         }
@@ -376,7 +380,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
         else
         {
-          BuildState = EditorBuildState.Failed;
+          PublishBuildState(EditorBuildState.Failed);
           Status = "Build failed";
           BuildOutput = outcome.Compilation!.Output + Environment.NewLine + $"Compiler exit code: {outcome.Compilation.ExitCode}";
           await _dialogs.ShowMessageAsync("Build failure", BuildOutput);
@@ -384,7 +388,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       }
       else if (outcome.Stage == BuildExecutionStage.RunFailed)
       {
-        BuildState = EditorBuildState.RunFailed;
+        PublishBuildState(EditorBuildState.RunFailed);
         Status = "Run failed";
         BuildOutput += Environment.NewLine + outcome.Error!.Message;
         await _dialogs.ShowMessageAsync("Run failure", outcome.Error.Message);
@@ -457,7 +461,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         ?? throw new InvalidOperationException($"Open or save a local {SourceFileExtensions.Assembly} file before cleaning.");
 
       _compilerService!.Clean(sourcePath, BuildConfiguration);
-      BuildState = EditorBuildState.Idle;
+
+      PublishBuildState(EditorBuildState.Idle);
       BuildOutput = Status = $"Cleaned {Editor.FileName} ({BuildConfiguration})";
     }
     catch (Exception ex)
@@ -599,7 +604,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   private async Task ReportBuildFailureAsync(Exception exception)
   {
-    BuildState = EditorBuildState.Failed;
+    PublishBuildState(EditorBuildState.Failed);
     Status = "Build failed";
     BuildOutput = exception.Message;
 
