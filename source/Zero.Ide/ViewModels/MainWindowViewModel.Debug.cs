@@ -8,6 +8,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Prism.Commands;
 using Zero.Dbg;
 using Zero.Dbg.WinPe;
@@ -17,14 +18,18 @@ namespace Zero.Ide.ViewModels;
 
 public partial class MainWindowViewModel
 {
+  private readonly IDisposable? _debugStoppedSubscription;
   private DebugMap? _debugMap;
   private IDebugSession? _debugSession;
   private DebugSnapshot _debugSnapshot = new(DebugState.Idle, "Ready");
+  private bool _disposed;
+  private bool _isBreakpointPaused;
   public DelegateCommand CmdDebugContinue { get; private set; } = null!;
   public DelegateCommand CmdDebugPlayPause { get; private set; } = null!;
   public DelegateCommand CmdDebugStepOver { get; private set; } = null!;
   public DelegateCommand CmdDebugStop { get; private set; } = null!;
   public DelegateCommand CmdToggleBreakpoint { get; private set; } = null!;
+
   public DebuggerViewModel Debugger { get; } = new();
 
   public Geometry DebugPlayIcon => Geometry.Parse(IsDebugRunning
@@ -32,11 +37,24 @@ public partial class MainWindowViewModel
     : "M7,3 L21,12 7,21 Z");
 
   public string DebugPlayLabel => IsDebugRunning ? "Pause debugging" : IsDebugging ? "Continue debugging (F5)" : "Start debugging (F5)";
+
   public bool IsDebugging => _debugSnapshot.State is DebugState.Starting or DebugState.Running or DebugState.Paused;
+
   public bool IsDebugRunning => _debugSnapshot.State == DebugState.Running;
 
+  /// <summary>Detaches the shell's event-bus and debugger notifications when its window closes.</summary>
+  public void Dispose()
+  {
+    if (_disposed)
+      return;
+
+    _disposed = true;
+    _debugStoppedSubscription?.Dispose();
+    _debugSession?.Changed -= OnDebuggerChangedAsync;
+  }
+
   private static bool SameSource(string left, string right) =>
-    string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+      string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
   private void BindExecutableLines(EditorViewModel editor, string? path)
   {
@@ -201,6 +219,9 @@ public partial class MainWindowViewModel
   private async void OnDebuggerChangedAsync(object? sender, DebugSnapshot snapshot)
   {
     _debugSnapshot = snapshot;
+
+    SetBreakpointPaused(false);
+
     Debugger.Update(snapshot);
     DockFactory.SetDebuggerVisible(IsDebugging);
     Status = $"Debugger: {snapshot.Reason}";
@@ -257,9 +278,35 @@ public partial class MainWindowViewModel
     }
   }
 
+  /// <summary>Consumes a Lite.EventIPC breakpoint notification and updates toolbar status on the UI dispatcher if execution is still paused at a breakpoint.</summary>
+  /// <param name="notification">The debugger pause event delivered by the IDE's Lite.EventIPC service.</param>
+  /// <returns>A task that completes after the UI update or after an irrelevant or stale notification is ignored.</returns>
+  private async Task OnDebugStoppedEventAsync(DebugStoppedEvent notification)
+  {
+    if (!string.Equals(notification.Reason, DebugStopReasons.Breakpoint, StringComparison.Ordinal))
+      return;
+
+    await Dispatcher.UIThread.InvokeAsync(() =>
+    {
+      if (!_disposed && _debugSnapshot is { State: DebugState.Paused, Reason: DebugStopReasons.Breakpoint })
+        SetBreakpointPaused(true);
+    });
+  }
+
   private void OnEditorDebugPropertyChanged(object? sender, PropertyChangedEventArgs e)
   {
     if (e.PropertyName == nameof(EditorViewModel.BreakpointRevision) && IsDebugging)
       _debugSession?.SetBreakpoints(CollectBreakpoints());
+  }
+
+  /// <summary>Updates the breakpoint pause indicator and notifies the toolbar without changing the compiler's build outcome.</summary>
+  /// <param name="paused">Whether the current breakpoint pause has been confirmed by its event notification.</param>
+  private void SetBreakpointPaused(bool paused)
+  {
+    if (_isBreakpointPaused == paused)
+      return;
+
+    _isBreakpointPaused = paused;
+    RaisePropertyChanged(nameof(BuildStatus));
   }
 }
