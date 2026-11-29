@@ -51,6 +51,8 @@ public partial class MainWindowViewModel
 
     _disposed = true;
     _debugStateSubscription?.Dispose();
+    _buildStatusSubscription?.Dispose();
+    _programStateSubscription?.Dispose();
     _debugSession?.Changed -= OnDebuggerChangedAsync;
   }
 
