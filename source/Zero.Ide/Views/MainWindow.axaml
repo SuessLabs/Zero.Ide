@@ -28,6 +28,21 @@
     </ResourceDictionary>
   </Window.Resources>
 
+  <Window.Styles>
+    <Style Selector="Path.menu-icon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="Stroke" Value="{DynamicResource IdeTextBrush}" />
+      <Setter Property="StrokeThickness" Value="1.6" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+    </Style>
+    <Style Selector="MenuItem:disabled Path.menu-icon">
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+  </Window.Styles>
+
   <Window.KeyBindings>
     <KeyBinding Command="{Binding CmdNew}" Gesture="{x:Static shortcuts:EditorKeyGestures.NewFile}" />
     <KeyBinding Command="{Binding CmdOpen}" Gesture="{x:Static shortcuts:EditorKeyGestures.OpenFile}" />
@@ -52,14 +67,26 @@
       <MenuItem Header="_File">
         <MenuItem Command="{Binding CmdNew}"
                   Header="_New"
-                  InputGesture="Ctrl+N" />
+                  InputGesture="Ctrl+N">
+          <MenuItem.Icon>
+            <Path Classes="menu-icon" Data="{StaticResource IconNewFile}" />
+          </MenuItem.Icon>
+        </MenuItem>
         <MenuItem Command="{Binding CmdOpen}"
                   Header="_Open"
-                  InputGesture="Ctrl+O" />
+                  InputGesture="Ctrl+O">
+          <MenuItem.Icon>
+            <Path Classes="menu-icon" Data="{StaticResource IconOpenFile}" />
+          </MenuItem.Icon>
+        </MenuItem>
         <MenuItem Command="{Binding CmdOpenFolder}" Header="Open _Folder..." />
         <MenuItem Command="{Binding CmdSave}"
                   Header="_Save"
-                  InputGesture="Ctrl+S" />
+                  InputGesture="Ctrl+S">
+          <MenuItem.Icon>
+            <Path Classes="menu-icon" Data="{StaticResource IconSaveFile}" />
+          </MenuItem.Icon>
+        </MenuItem>
         <MenuItem Command="{Binding CmdSaveAs}"
                   Header="Save _As..."
                   InputGesture="Ctrl+Shift+S" />
@@ -78,10 +105,18 @@
       <MenuItem Header="_Edit" IsEnabled="{Binding !IsBusy}">
         <MenuItem Command="{Binding Editor.CmdUndo}"
                   Header="_Undo"
-                  InputGesture="Ctrl+Z" />
+                  InputGesture="Ctrl+Z">
+          <MenuItem.Icon>
+            <Path Classes="menu-icon" Data="{StaticResource IconUndo}" />
+          </MenuItem.Icon>
+        </MenuItem>
         <MenuItem Command="{Binding Editor.CmdRedo}"
                   Header="_Redo"
-                  InputGesture="Ctrl+Y" />
+                  InputGesture="Ctrl+Y">
+          <MenuItem.Icon>
+            <Path Classes="menu-icon" Data="{StaticResource IconRedo}" />
+          </MenuItem.Icon>
+        </MenuItem>
 
         <Separator />
 
@@ -168,10 +203,13 @@
             BorderThickness="0,1,0,1"
             Classes="toolbar"
             DockPanel.Dock="Top">
-      <Grid ColumnDefinitions="*,Auto,*">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+
+        <!-- Toolbar buttons -->
         <StackPanel HorizontalAlignment="Left"
                     Orientation="Horizontal"
                     Spacing="5">
+          <!--
           <Button AutomationProperties.Name="New File"
                   Classes="toolbar-icon"
                   Command="{Binding CmdNew}"
@@ -210,6 +248,7 @@
           </Button>
 
           <Separator Classes="toolbar-divider" />
+          -->
 
           <Button AutomationProperties.Name="{Binding DebugPlayLabel}"
                   Classes="toolbar-icon play"
@@ -223,12 +262,15 @@
                   ToolTip.Tip="Step Over (F10)">
             <Path Data="M4,4 C16,0 22,5 17,11 M13,8 L17,12 21,8 M5,20 L21,20" />
           </Button>
+
           <Button AutomationProperties.Name="Stop Debugging"
                   Classes="toolbar-icon"
                   Command="{Binding CmdDebugStop}"
                   ToolTip.Tip="Stop Debugging (Shift+F5)">
             <Path Data="M5,5 L19,5 19,19 5,19 Z" />
           </Button>
+
+          <Separator Classes="toolbar-divider" />
 
           <ComboBox Width="104"
                     MinHeight="30"
@@ -240,9 +282,11 @@
                     ToolTip.Tip="Build Configuration" />
         </StackPanel>
 
+        <!-- Build Status -->
         <TextBlock Text="{Binding BuildStatus}"
-                   Grid.Column="1"
+                   Grid.ColumnSpan="3"
                    Margin="12,0"
+                   HorizontalAlignment="Center"
                    VerticalAlignment="Center"
                    AutomationProperties.Name="Build Status"
                    Classes.build-failed="{Binding HasBuildFailed}"
@@ -251,6 +295,7 @@
                    FontWeight="SemiBold"
                    ToolTip.Tip="{Binding BuildOutput}" />
 
+        <!-- Search -->
         <TextBox Text="{Binding Editor.SearchText, Mode=TwoWay}"
                  Grid.Column="2"
                  Width="210"
