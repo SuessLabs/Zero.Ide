@@ -62,8 +62,8 @@ public sealed class IdeEventService : IIdeEventService
       ObjectDisposedException.ThrowIf(_disposed, this);
       var subscription = new Subscription<TEvent>(handler, Remove);
 
-      _subscriptions.Add(subscription); // Keep Lite.EventIPC's weak handler alive until explicit disposal.
-      _aggregator.Subscribe<TEvent>(subscription.Enqueue);
+      _subscriptions.Add(subscription); // Retain both the subscription and its weakly registered relay until explicit disposal.
+      _aggregator.Subscribe(subscription.EnqueueHandler);
 
       return subscription;
     }
@@ -130,8 +130,12 @@ public sealed class IdeEventService : IIdeEventService
     {
       _handler = handler;
       _remove = remove;
+      EnqueueHandler = Enqueue;
       _ = Task.Run(ProcessAsync);
     }
+
+    /// <summary>Gets the strongly retained relay delegate registered with Lite.EventIPC, which otherwise holds only a weak reference to it.</summary>
+    public Action<TEvent> EnqueueHandler { get; }
 
     /// <summary>Queues a notification without blocking, dropping the oldest pending item when the buffer is full.</summary>
     /// <param name="notification">The notification to enqueue if the queue is still open.</param>
@@ -141,7 +145,7 @@ public sealed class IdeEventService : IIdeEventService
     /// <summary>Unregisters the enqueue handler from Lite.EventIPC.</summary>
     /// <param name="aggregator">The aggregator that owns this subscription's registration.</param>
     public void Detach(IEventAggregator aggregator) =>
-      aggregator.Unsubscribe<TEvent>(Enqueue);
+      aggregator.Unsubscribe(EnqueueHandler);
 
     /// <summary>Detaches the subscription and stops queued delivery without waiting for an active handler to finish.</summary>
     public void Dispose()

@@ -3,8 +3,12 @@
 
 using System;
 using System.Threading.Tasks;
+using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Threading;
 using Moq;
+using Prism.Container.DryIoc;
+using Prism.Ioc;
 using Zero.Dbg;
 using Zero.Ide.Events;
 using Zero.Ide.Services;
@@ -17,6 +21,57 @@ namespace Zero.Ide.Tests;
 [DoNotParallelize]
 public class DebuggerStatusTests
 {
+  /// <summary>Verifies the DI-resolved shell and bound toolbar text continue receiving debugger status after garbage collection.</summary>
+  [TestMethod]
+  public async Task BoundStatusSurvivesGarbageCollectionAsync()
+  {
+    await HeadlessTest.RunAsync(async () =>
+    {
+      using var events = new IdeEventService();
+      var session = new Mock<IDebugSession>();
+      var container = new DryIocContainerExtension();
+      container.RegisterInstance<IIdeEventService>(events);
+      container.RegisterInstance<IDebugSession>(session.Object);
+      container.RegisterInstance<IEditorDialogService>(Mock.Of<IEditorDialogService>());
+      container.RegisterSingleton<EditorViewModel>();
+      container.RegisterSingleton<MainWindowViewModel>();
+
+      using var shell = container.Resolve<MainWindowViewModel>();
+      var text = new TextBlock();
+      using var binding = text.Bind(TextBlock.TextProperty, new Binding(nameof(shell.BuildStatus)));
+      var window = new Window { Content = text, DataContext = shell };
+
+      try
+      {
+        window.Show();
+        Assert.AreEqual("Idle", text.Text);
+        foreach (var state in new[] { DebugState.Running, DebugState.Paused, DebugState.Running, DebugState.Exited })
+        {
+          GC.Collect();
+          GC.WaitForPendingFinalizers();
+          GC.Collect();
+
+          var reason = state == DebugState.Paused ? DebugStopReasons.Breakpoint : state.ToString();
+          var expected = state switch
+          {
+            DebugState.Running => "Running...",
+            DebugState.Paused => "Paused: (Breakpoint)",
+            _ => "Idle",
+          };
+
+          await ExpectStatusAsync(shell, expected, () =>
+            session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(state, reason)));
+
+          Assert.AreEqual(expected, text.Text, "The actual bound TextBlock must reflect event delivery after collection.");
+        }
+      }
+      finally
+      {
+        window.Close();
+      }
+    });
+  }
+
   /// <summary>Verifies the real event bus marshals breakpoint status onto the UI thread and clears it when execution leaves the breakpoint.</summary>
   /// <param name="nextState">The debugger state entered after a breakpoint pause.</param>
   /// <param name="reason">The description of the subsequent debugger state or pause.</param>
