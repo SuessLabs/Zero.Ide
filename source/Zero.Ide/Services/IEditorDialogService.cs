@@ -32,9 +32,19 @@ public interface IEditorDialogService
 
   Task<string?> OpenFolderAsync();
 
+  /// <summary>Prompts for a replacement filename using a modal Prism dialog.</summary>
+  /// <param name="fileName">The current filename, including its extension.</param>
+  /// <returns>The entered filename, or null when canceled.</returns>
+  Task<string?> RenameFileAsync(string fileName);
+
   Task<IStorageFile?> SaveFileAsync(string suggestedName);
 
   Task ShowAboutAsync();
+
+  /// <summary>Reveals a local file in the platform's file manager, opening its parent folder when selection is unsupported.</summary>
+  /// <param name="path">The fully qualified path of the file to reveal.</param>
+  /// <returns>A task that completes once the file manager has been launched.</returns>
+  Task ShowInFileExplorerAsync(string path);
 
   Task ShowMessageAsync(string title, string message);
 

@@ -28,6 +28,7 @@ public sealed class EditorDockFactory : Factory
   public EditorDockFactory(MainWindowViewModel owner)
   {
     _owner = owner;
+
     HideDocumentsOnClose = false;
     HideToolsOnClose = true;
     DefaultHostWindowLocator = CreateHostWindow;
@@ -74,7 +75,8 @@ public sealed class EditorDockFactory : Factory
       return;
 
     if (_owner.Layout.Windows is { } windows)
-      foreach (var window in new List<IDockWindow>(windows)) window.Exit();
+      foreach (var window in new List<IDockWindow>(windows))
+        window.Exit();
   }
 
   public override void CloseLeftDockables(IDockable dockable)
@@ -98,7 +100,10 @@ public sealed class EditorDockFactory : Factory
   public override IRootDock CreateLayout()
   {
     var documents = new List<IDockable>(_owner.Documents.Count);
-    foreach (var document in _owner.Documents) documents.Add(document);
+
+    foreach (var document in _owner.Documents)
+      documents.Add(document);
+
     _documents = new DocumentDock
     {
       Id = "Documents",
@@ -134,9 +139,11 @@ public sealed class EditorDockFactory : Factory
 
     _main.VisibleDockables.Add(new ProportionalDockSplitter());
     _main.VisibleDockables.Add(debuggerDock);
+
     root.VisibleDockables = CreateList<IDockable>(_main);
     root.DefaultDockable = _main;
     root.ActiveDockable = _main;
+
     return root;
   }
 
@@ -323,12 +330,14 @@ public sealed class EditorDockFactory : Factory
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.SaveAs, Command = _owner.CmdSaveAs });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.SaveAll, Command = _owner.CmdSaveAll });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CloseDocument, Command = _owner.CmdCloseDocument });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.BuildAndRun, Command = _owner.CmdDebugContinue });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.StepOver, Command = _owner.CmdDebugStepOver });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.ToggleBreakpoint, Command = _owner.CmdToggleBreakpoint });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.StopDebugging, Command = _owner.CmdDebugStop });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.Build, Command = _owner.CmdBuild });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.Rebuild, Command = _owner.CmdRebuild });
+
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuild, Command = _owner.CmdBuild });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileRebuild, Command = _owner.CmdRebuild });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuildAndRun, Command = _owner.CmdDebugContinue });
+
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepOver, Command = _owner.CmdDebugStepOver });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugToggleBreakpoint, Command = _owner.CmdToggleBreakpoint });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStopDebugging, Command = _owner.CmdDebugStop });
 
     return window;
   }

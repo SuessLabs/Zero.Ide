@@ -4,9 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Threading;
 using System.Threading.Tasks;
-using Avalonia.Headless;
 using Avalonia.Threading;
 using Moq;
 using Zero.Ide.Models;
@@ -219,8 +217,7 @@ public class EditorExecutionCoordinatorTests
   [TestMethod]
   public async Task WorkflowCallbacksRemainOnAvaloniaUiThreadAfterAsyncTransitionsAsync()
   {
-    using var session = HeadlessUnitTestSession.StartNew(typeof(DebuggerDockRenderingTests.DockingTestApp));
-    await session.Dispatch(async () =>
+    await HeadlessTest.RunAsync(async () =>
     {
       var updates = new List<EditorExecutionUpdate>();
       var compiler = new Mock<ICompilerService>();
@@ -255,8 +252,7 @@ public class EditorExecutionCoordinatorTests
       Assert.AreEqual(BuildExecutionStage.Completed, result.Stage);
       Assert.Contains(update => update.Stage == BuildExecutionStage.Launch, updates);
 
-      return 0;
-    }, CancellationToken.None);
+    });
   }
 
   private static EditorExecutionRequest Request(BuildExecutionMode mode) =>

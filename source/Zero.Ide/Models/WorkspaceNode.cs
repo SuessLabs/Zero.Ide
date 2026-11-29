@@ -14,8 +14,12 @@ public sealed class WorkspaceNode : ViewModelBase
 {
   private string _errorMessage = string.Empty;
   private bool _isExpanded;
+  private bool _isRenaming;
   private bool _loaded;
   private bool _loading;
+  private string _name = string.Empty;
+  private string _path = string.Empty;
+  private string _renameText = string.Empty;
 
   public WorkspaceNode(string path, bool isDirectory, bool canExpand = true)
   {
@@ -56,9 +60,15 @@ public sealed class WorkspaceNode : ViewModelBase
 
   public bool IsPlaceholder { get; }
 
-  public string Name { get; }
+  /// <summary>Gets or sets whether the filename is being edited inline in the workspace tree.</summary>
+  public bool IsRenaming { get => _isRenaming; set => SetProperty(ref _isRenaming, value); }
 
-  public string Path { get; }
+  public string Name { get => _name; private set => SetProperty(ref _name, value); }
+
+  public string Path { get => _path; private set => SetProperty(ref _path, value); }
+
+  /// <summary>Gets or sets the proposed filename, including its extension, before the inline rename is committed.</summary>
+  public string RenameText { get => _renameText; set => SetProperty(ref _renameText, value); }
 
   public async Task LoadChildrenAsync()
   {
@@ -107,5 +117,13 @@ public sealed class WorkspaceNode : ViewModelBase
     {
       _loading = false;
     }
+  }
+
+  /// <summary>Updates the file node after its underlying file has been renamed without rebuilding the expanded tree.</summary>
+  /// <param name="path">The renamed file's fully qualified path.</param>
+  public void UpdateFilePath(string path)
+  {
+    Path = path;
+    Name = System.IO.Path.GetFileName(path);
   }
 }
