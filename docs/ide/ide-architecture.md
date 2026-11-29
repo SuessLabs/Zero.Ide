@@ -40,15 +40,34 @@ Public contracts and their associated event payloads and DTOs should reside in
 `Zero.Ide.Extensibility`, allowing add-ins to reference the SDK without depending
 on the IDE executable or its internal view models.
 
-## Initial extension points
 
-| Extension path                | Contributions                                   |
-| ----------------------------- | ----------------------------------------------- |
-| `/Zero/Ide/Commands`          | Commands, menu placement, shortcuts, and icons. |
-| `/Zero/Ide/ToolWindows`       | Docked panels such as Git or diagnostics.       |
-| `/Zero/Ide/Documents`         | Editors and viewers for additional file types.  |
-| `/Zero/Ide/CompilerProviders` | Compilation and artifact cleanup through `ICompilerProvider`. |
-| `/Zero/Ide/OptionsPages`      | Pages beneath Tools > Options.                  |
+## Add-ins
+
+### IDE Extension Points
+
+| Extension path                | Nodes              | Description                                                                                                      |
+| ----------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `/Zero/Ide/Commands`          | `Command`          | Commands, menu placement, shortcuts, and icons.                                                                  |
+| `/Zero/Ide/ToolWindows`       |                    | Docked panels such as Git or diagnostics.                                                                        |
+| `/Zero/Ide/Documents`         |                    | Editors and viewers for additional file types.                                                                   |
+| `/Zero/Ide/CompilerProviders` | `CompilerProvider` | Custom compiler provider (_i.e. Zero, GCC, etc._). Compilation and artifact cleanup through `ICompilerProvider`. |
+| `/Zero/Ide/OptionsPages`      |                    | Pages beneath Tools > Options.                                                                                   |
+
+### `/Zero/Ide/Commands` (Command)
+
+Commands, menu placement, shortcuts, and icons.
+
+### `/Zero/Ide/CompilerProviders` (CompilerProvider)
+
+* Extension: `/Zero/Ide/CompilerProviders`
+
+The interface `ICompilerService` resolves the bundled Zero provider from
+`/Zero/Ide/CompilerProviders` using the extension ID `Zero.Ide.Compiler.Zero`.
+The provider invokes the executable configured in **Tools > Options > Compiler**
+and manages the existing `.zeroide` artifacts, including debugger maps.
+The IDE keeps responsibility for saving files, publishing toolbar status, and
+launching or debugging the output. Provider selection is fixed to Zero in this
+milestone.
 
 ## First Milestone
 
@@ -76,27 +95,6 @@ and build completion callbacks on the UI thread through `IIdeExtensionContext`.
 | [Lite.StateMachine](https://github.com/SuessLabs/Lite.StateMachine) | Build and debug workflow orchestration.              |
 | [Lite.EventIPC](https://github.com/SuessLabs/Lite.EventIpc)         | Notifications between the host and extensions.       |
 
-
-## Add-ins
-
-### IDE Extension Points
-
-| Path | Nodes | Description |
-|-|-|
-| `/Zero/Ide/Commands`          | * `Command` | TBD |
-| `/Zero/Ide/CompilerProviders` | * `CompilerProvider` | Custom Compiler Provider (_i.e. Zero, GCC, etc._) |
-
-### CompilerProviders (ICompilerService)
-
-* Extension: `/Zero/Ide/CompilerProviders`
-
-`ICompilerService` resolves the bundled Zero provider from
-`/Zero/Ide/CompilerProviders` using the extension ID `Zero.Ide.Compiler.Zero`.
-The provider invokes the executable configured in **Tools > Options > Compiler**
-and manages the existing `.zeroide` artifacts, including debugger maps.
-The IDE keeps responsibility for saving files, publishing toolbar status, and
-launching or debugging the output. Provider selection is fixed to Zero in this
-milestone.
 
 ## Performance and lifecycle
 
