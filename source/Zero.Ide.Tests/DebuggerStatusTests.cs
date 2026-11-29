@@ -12,7 +12,7 @@ using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Tests;
 
-/// <summary>Verifies breakpoint toolbar status is delivered through Lite.EventIPC and follows the current debugger lifecycle.</summary>
+/// <summary>Verifies running, breakpoint, and idle toolbar status is delivered through Lite.EventIPC and follows the current debugger lifecycle.</summary>
 [TestClass]
 [DoNotParallelize]
 public class DebuggerStatusTests
@@ -45,13 +45,15 @@ public class DebuggerStatusTests
       Assert.AreEqual("Paused: Breakpoint hit", shell.BuildStatus);
       var buildOutcome = shell.BuildState;
 
-      session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(nextState, reason));
-      Assert.AreEqual(initial, shell.BuildStatus);
+      var expected = nextState == DebugState.Running ? "Running..." : initial;
+      await ExpectStatusAsync(shell, expected, () =>
+        session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(nextState, reason)));
+
       Assert.AreEqual(buildOutcome, shell.BuildState, "Debugger status must not overwrite the compiler result.");
     });
   }
 
-  /// <summary>Verifies breakpoint text requires the event subscription and delayed notifications cannot restore stale paused status or update a disposed shell.</summary>
+  /// <summary>Verifies toolbar text requires event delivery and delayed notifications cannot restore stale debugger status or update a disposed shell.</summary>
   [TestMethod]
   public async Task DelayedEventsAndDisposedSubscriptionsCannotRestorePausedStatusAsync()
   {
@@ -59,13 +61,16 @@ public class DebuggerStatusTests
     {
       var events = new Mock<IIdeEventService>();
       var subscription = new Mock<IDisposable>();
-      Func<DebugStoppedEvent, Task>? handler = null;
-      DebugStoppedEvent? published = null;
-      events.Setup(service => service.Subscribe(It.IsAny<Func<DebugStoppedEvent, Task>>()))
-        .Callback<Func<DebugStoppedEvent, Task>>(callback => handler = callback)
+      Func<DebugStateChangedEvent, Task>? handler = null;
+      DebugStateChangedEvent? published = null;
+
+      events.Setup(service => service.Subscribe(It.IsAny<Func<DebugStateChangedEvent, Task>>()))
+        .Callback<Func<DebugStateChangedEvent, Task>>(callback => handler = callback)
         .Returns(subscription.Object);
-      events.Setup(service => service.Publish(It.IsAny<DebugStoppedEvent>()))
-        .Callback<DebugStoppedEvent>(notification => published = notification);
+
+      events.Setup(service => service.Publish(It.IsAny<DebugStateChangedEvent>()))
+        .Callback<DebugStateChangedEvent>(notification => published = notification);
+
       var session = new Mock<IDebugSession>();
       using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>(), debugSession: session.Object, events: events.Object);
       var initial = shell.BuildStatus;
@@ -74,13 +79,32 @@ public class DebuggerStatusTests
       Assert.IsNotNull(handler);
       Assert.IsNotNull(published);
       Assert.AreEqual(initial, shell.BuildStatus, "The direct debugger callback must publish rather than set breakpoint toolbar text.");
+
       var breakpoint = published;
       await handler(breakpoint);
       Assert.AreEqual("Paused: Breakpoint hit", shell.BuildStatus);
 
       session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Running, "Running"));
+      var running = published!;
+      Assert.AreEqual("Paused: Breakpoint hit", shell.BuildStatus, "Running text must also require event delivery.");
+
+      await handler(running);
       await handler(breakpoint);
-      Assert.AreEqual(initial, shell.BuildStatus);
+      Assert.AreEqual("Running...", shell.BuildStatus);
+
+      session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Exited, "Exited"));
+      var exited = published!;
+      Assert.AreEqual("Running...", shell.BuildStatus, "Idle text must require delivery of the session-ending transition.");
+
+      await handler(exited);
+      await handler(running);
+      Assert.AreEqual("Idle", shell.BuildStatus, "A delayed running notification must not restore running text after exit.");
+
+      session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Running, "Running"));
+      await handler(published!);
+      await handler(exited);
+      Assert.AreEqual("Running...", shell.BuildStatus, "A previous session's exit must not reset a running session.");
+
       session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Paused, "Program entry"));
       await handler(published!);
       await handler(breakpoint);
@@ -93,5 +117,59 @@ public class DebuggerStatusTests
       Assert.AreEqual(initial, shell.BuildStatus);
       subscription.Verify(token => token.Dispose(), Times.Once);
     });
+  }
+
+  /// <summary>Verifies real Lite.EventIPC delivery drives running, breakpoint, resumed, and ended toolbar states in sequence.</summary>
+  /// <param name="endState">The terminal state entered when debugging ends.</param>
+  [TestMethod]
+  [DataRow(DebugState.Exited)]
+  [DataRow(DebugState.Faulted)]
+  public async Task RunningBreakpointResumeAndEndUseEventBusAsync(DebugState endState)
+  {
+    await HeadlessTest.RunAsync(async () =>
+    {
+      using var events = new IdeEventService();
+      var session = new Mock<IDebugSession>();
+      using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>(), debugSession: session.Object, events: events);
+      Assert.AreEqual("Idle", shell.BuildStatus);
+
+      await ExpectStatusAsync(shell, "Running...", () =>
+        session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Running, "Running")));
+
+      await ExpectStatusAsync(shell, "Paused: Breakpoint hit", () =>
+        session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Paused, DebugStopReasons.Breakpoint)));
+
+      await ExpectStatusAsync(shell, "Running...", () =>
+        session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Running, "Continuing")));
+
+      await ExpectStatusAsync(shell, "Idle", () =>
+        session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(endState, "Debugging ended")));
+    });
+  }
+
+  /// <summary>Waits for a toolbar status change caused by a debugger transition and verifies delivery occurs on Avalonia's UI thread.</summary>
+  /// <param name="shell">The main-window view model receiving event-driven debugger status.</param>
+  /// <param name="expected">The toolbar text expected after event delivery.</param>
+  /// <param name="transition">The action that raises the debugger transition to publish.</param>
+  /// <returns>A task that completes after the expected status arrives or fails after the test timeout.</returns>
+  private static async Task ExpectStatusAsync(MainWindowViewModel shell, string expected, Action transition)
+  {
+    var changed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    System.ComponentModel.PropertyChangedEventHandler listener = (_, e) =>
+    {
+      if (e.PropertyName == nameof(shell.BuildStatus) && shell.BuildStatus == expected)
+        changed.TrySetResult(Dispatcher.UIThread.CheckAccess());
+    };
+    shell.PropertyChanged += listener;
+    try
+    {
+      transition();
+      Assert.IsTrue(await changed.Task.WaitAsync(TimeSpan.FromSeconds(5)), "Status updates must arrive on the UI dispatcher.");
+      Assert.AreEqual(expected, shell.BuildStatus);
+    }
+    finally
+    {
+      shell.PropertyChanged -= listener;
+    }
   }
 }

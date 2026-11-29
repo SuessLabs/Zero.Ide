@@ -6,6 +6,11 @@ using Zero.Dbg;
 
 namespace Zero.Ide.Events;
 
+/// <summary>Signals each debugger state transition through one ordered subscription for toolbar and lifecycle observers.</summary>
+/// <param name="State">The debugger's current lifecycle state, including Running, Paused, Exited, and Faulted.</param>
+/// <param name="Reason">The description of the state transition or pause, including shared breakpoint and step-completion reasons.</param>
+public sealed record DebugStateChangedEvent(DebugState State, string Reason) : IdeEvent;
+
 /// <summary>Signals a debugger pause at entry, a breakpoint, a step, or an exception so subscribers can inspect values.</summary>
 /// <param name="ThreadId">The native identifier of the thread that paused.</param>
 /// <param name="InstructionPointer">The paused thread's instruction address in the debugged process.</param>

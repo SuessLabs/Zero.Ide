@@ -107,7 +107,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     DockFactory.InitLayout(Layout);
     DockFactory.SetDebuggerVisible(IsDebugging);
 
-    _debugStoppedSubscription = events?.Subscribe<DebugStoppedEvent>(OnDebugStoppedEventAsync);
+    _debugStateSubscription = events?.Subscribe<DebugStateChangedEvent>(OnDebugStateChangedEventAsync);
   }
 
   public EditorDocument? ActiveDocument => _activeDocument;
@@ -133,7 +133,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     get => _buildState;
     private set
     {
-      if (!SetProperty(ref _buildState, value)) return;
+      if (!SetProperty(ref _buildState, value))
+        return;
+
       RaisePropertyChanged(nameof(BuildStatus));
       RaisePropertyChanged(nameof(IsBuilding));
       RaisePropertyChanged(nameof(HasBuildFailed));
@@ -141,7 +143,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
-  public string BuildStatus => _isBreakpointPaused ? "Paused: Breakpoint hit" : BuildState switch
+  public string BuildStatus => _debugToolbarStatus ?? BuildState switch
   {
     EditorBuildState.Building => "Building...",
     EditorBuildState.Failed => "Build failure",
