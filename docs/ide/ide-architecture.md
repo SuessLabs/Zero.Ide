@@ -31,6 +31,7 @@ source/
   Addins/
     Zero.Ide.Addins.Sample/
     Zero.Ide.Addins.ZeroCompiler/
+    Zero.Ide.Addins.Git/
 ```
 
 Keep DotNet.Addins-specific registration and extension-node classes in
@@ -119,5 +120,8 @@ Mono.Addins.CecilReflector NuGet packages at version `1.4.1`.
 
 ## Extraction order
 
-Zero compiler support ships as the default add-in. Optional features such as Git
-integration can use the same extension contracts and host-managed workflows.
+Zero compiler support ships as the default add-in. The bundled Git add-in adds
+**Tools > Git**, which shows the open workspace's branch and staged, unstaged,
+and untracked files in a docked panel. It uses the Git executable on the system
+PATH. The panel refreshes when the open workspace changes or the command is used
+again. The add-in reads status without staging or changing files.

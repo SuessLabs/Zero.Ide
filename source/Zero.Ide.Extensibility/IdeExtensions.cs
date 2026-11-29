@@ -16,6 +16,14 @@ public interface IIdeCommand : IDisposable
 /// <summary>Provides IDE functionality to an add-in without exposing shell implementation details.</summary>
 public interface IIdeExtensionContext
 {
+  /// <summary>Gets the absolute path of the open workspace, or null when no folder is open.</summary>
+  string? WorkspacePath { get; }
+
+  /// <summary>Subscribes to workspace changes delivered on the UI thread.</summary>
+  /// <param name="handler">The callback invoked after the workspace switches.</param>
+  /// <returns>A token that detaches the callback when disposed.</returns>
+  IDisposable SubscribeToWorkspaceChanges(Action handler);
+
   /// <summary>Shows or restores a docked text panel on the UI thread.</summary>
   /// <param name="id">A stable, globally unique panel identifier.</param>
   /// <param name="title">The title displayed on the dock tab.</param>
