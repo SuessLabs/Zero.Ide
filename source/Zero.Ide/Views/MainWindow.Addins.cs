@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using Avalonia.Controls;
 using Zero.Ide.Addins;
 using Zero.Ide.Services;
@@ -14,20 +13,21 @@ namespace Zero.Ide.Views
 {
   public partial class MainWindow
   {
-    private AddinHost? _addinHost;
     private readonly List<MenuItem> _addinMenuItems = [];
+
+    /// <summary>Gets or sets the application-owned registry shared with the compiler service.</summary>
+    internal AddinHost? Addins { get; set; }
 
     /// <summary>Loads Tools menu metadata from the IDE installation and the user's add-in directory.</summary>
     private void InitializeAddins()
     {
-      if (_addinHost is not null || DataContext is not MainWindowViewModel { Events: { } events } shell)
+      if (_addinMenuItems.Count != 0 || Addins is not { } host ||
+          DataContext is not MainWindowViewModel { Events: { } events } shell)
         return;
 
-      var host = new AddinHost();
-      var registry = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZeroIDE", "Addins");
       try
       {
-        var commands = host.Discover(Path.Combine(registry, "Registry"), AppContext.BaseDirectory, Path.Combine(registry, "Packages"));
+        var commands = host.Discover();
         var context = new AddinContext(shell.DockFactory, events);
 
         foreach (var command in commands)
@@ -43,13 +43,10 @@ namespace Zero.Ide.Views
           ToolsMenu.Items.Add(item);
           _addinMenuItems.Add(item);
         }
-
-        _addinHost = host;
       }
       catch (Exception ex)
       {
         RemoveAddinMenuItems();
-        host.Dispose();
         Trace.TraceError(ex.ToString());
       }
     }

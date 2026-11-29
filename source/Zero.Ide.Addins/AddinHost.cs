@@ -9,13 +9,25 @@ using Zero.Ide.Extensibility;
 
 namespace Zero.Ide.Addins;
 
-/// <summary>Discovers Tools commands and owns the lifetime of activated add-in instances.</summary>
+/// <summary>Discovers IDE extensions and owns the lifetime of activated add-in instances.</summary>
 public sealed class AddinHost : IDisposable
 {
   private const string CommandsPath = "/Zero/Ide/Commands";
+  private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
+  private const string DefaultCompilerId = "Zero.Ide.Compiler.Zero";
   private readonly AddinEngine _engine = new();
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
   private bool _disposed;
+  private bool _registryScanned;
+  private ICompilerProvider? _defaultCompiler;
+
+  /// <summary>Discovers Tools commands from the installation and the current user's add-in directory.</summary>
+  /// <returns>The menu contributions available for activation.</returns>
+  public IReadOnlyList<AddinCommand> Discover()
+  {
+    EnsureDefaultRegistry();
+    return ReadCommands();
+  }
 
   /// <summary>Scans installed manifests and returns menu metadata without activating commands.</summary>
   /// <param name="registryPath">The writable IDE-specific registry directory.</param>
@@ -24,11 +36,59 @@ public sealed class AddinHost : IDisposable
   /// <returns>A snapshot of commands contributed by installed add-ins.</returns>
   public IReadOnlyList<AddinCommand> Discover(string registryPath, string startupPath, string addinsPath)
   {
-    ObjectDisposedException.ThrowIf(_disposed, this);
-    Directory.CreateDirectory(registryPath);
-    _engine.Initialize(registryPath, addinsPath, registryPath, startupPath);
-    _engine.Registry.Update();
+    InitializeRegistry(registryPath, startupPath, addinsPath);
+    return ReadCommands();
+  }
 
+  /// <summary>Activates the bundled Zero compiler provider by its registered extension identifier.</summary>
+  /// <returns>The default provider instance shared by build and clean operations.</returns>
+  public ICompilerProvider GetDefaultCompiler()
+  {
+    EnsureDefaultRegistry();
+
+    if (_defaultCompiler is not null)
+      return _defaultCompiler;
+
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(CompilerProvidersPath, typeof(TypeExtensionNode)))
+    {
+      if (node.Id == DefaultCompilerId)
+        return _defaultCompiler = (ICompilerProvider)node.CreateInstance();
+    }
+
+    throw new InvalidOperationException("The bundled Zero compiler add-in is unavailable. Repair or reinstall Zero IDE.");
+  }
+
+  /// <summary>Initializes the application registry before reading any extension point.</summary>
+  private void EnsureDefaultRegistry()
+  {
+    var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZeroIDE", "Addins");
+    InitializeRegistry(Path.Combine(directory, "Registry"), AppContext.BaseDirectory, Path.Combine(directory, "Packages"));
+  }
+
+  /// <summary>Scans the initialized registry once per application session.</summary>
+  /// <param name="registryPath">The writable registry directory.</param>
+  /// <param name="startupPath">The directory with the IDE root manifest.</param>
+  /// <param name="addinsPath">The user package directory scanned for add-ins.</param>
+  private void InitializeRegistry(string registryPath, string startupPath, string addinsPath)
+  {
+    ObjectDisposedException.ThrowIf(_disposed, this);
+    if (_registryScanned)
+      return;
+
+    if (!_engine.IsInitialized)
+    {
+      Directory.CreateDirectory(registryPath);
+      _engine.Initialize(registryPath, addinsPath, registryPath, startupPath);
+    }
+
+    _engine.Registry.Update();
+    _registryScanned = true;
+  }
+
+  /// <summary>Reads Tools menu metadata from the registry.</summary>
+  /// <returns>The Tools commands available to the shell.</returns>
+  private IReadOnlyList<AddinCommand> ReadCommands()
+  {
     var commands = new List<AddinCommand>();
     foreach (ToolsCommandNode node in _engine.GetExtensionNodes(CommandsPath, typeof(ToolsCommandNode)))
       commands.Add(new AddinCommand(node.Label, context => Execute(node, context)));

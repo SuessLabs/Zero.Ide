@@ -2,7 +2,12 @@
   <Runtime>
     <Import assembly="Zero.Ide.Addins.dll" />
   </Runtime>
+
   <ExtensionPoint path="/Zero/Ide/Commands">
     <ExtensionNode name="Command" type="Zero.Ide.Addins.ToolsCommandNode" />
+  </ExtensionPoint>
+
+  <ExtensionPoint path="/Zero/Ide/CompilerProviders">
+    <ExtensionNode name="CompilerProvider" />
   </ExtensionPoint>
 </Addin>

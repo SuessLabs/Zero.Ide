@@ -9,6 +9,8 @@ using Moq;
 using Prism.Commands;
 using Prism.Container.DryIoc;
 using Prism.Ioc;
+using Zero.Dbg;
+using Zero.Ide.Addins;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
@@ -294,19 +296,25 @@ public class BuildTests
       Directory.CreateDirectory(Path.GetDirectoryName(release)!);
       File.WriteAllText(debug, "debug");
       File.WriteAllText(release, "release");
+      File.WriteAllText(debug + DebugMap.Extension, "debug map");
+      File.WriteAllText(release + DebugMap.Extension, "release map");
       var linuxDebug = Path.Combine(Path.GetDirectoryName(debug)!, "sample");
       var legacyDebug = Path.Combine(Path.GetDirectoryName(debug)!, "sample.bin");
       File.WriteAllText(linuxDebug, "linux");
       File.WriteAllText(legacyDebug, "legacy");
 
-      var service = new CompilerService();
+      using var addins = new AddinHost();
+      addins.Discover(Path.Combine(root, "registry"), AppContext.BaseDirectory, Path.Combine(root, "addins"));
+      var service = new CompilerService(addins);
       service.Clean(source, "Debug");
       service.Clean(source, "Debug"); // A repeated clean is harmless.
 
       Assert.IsFalse(File.Exists(debug));
+      Assert.IsFalse(File.Exists(debug + DebugMap.Extension));
       Assert.IsFalse(File.Exists(linuxDebug));
       Assert.IsFalse(File.Exists(legacyDebug));
       Assert.IsTrue(File.Exists(release));
+      Assert.IsTrue(File.Exists(release + DebugMap.Extension));
       Assert.AreEqual("ret", File.ReadAllText(source));
       Assert.ThrowsExactly<ArgumentException>(() => service.Clean(source, "../../"));
     }

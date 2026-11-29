@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <BaseOutputPath>../../../output/$(MSBuildProjectName)/</BaseOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
+    <ProjectReference Include="../../Zero/Zero.csproj" />
+  </ItemGroup>
+</Project>

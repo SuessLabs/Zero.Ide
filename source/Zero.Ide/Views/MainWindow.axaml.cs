@@ -27,9 +27,6 @@ namespace Zero.Ide.Views
     {
       RemoveAddinMenuItems();
 
-      _addinHost?.Dispose();
-      _addinHost = null;
-
       if (DataContext is MainWindowViewModel viewModel)
       {
         viewModel.DockFactory.CloseFloatingWindows();

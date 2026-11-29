@@ -1,0 +1,13 @@
+<Addin id="Zero.Ide.Addins.ZeroCompiler" version="1.0" name="Zero Compiler">
+  <Runtime>
+    <Import assembly="Zero.Ide.Addins.ZeroCompiler.dll" />
+  </Runtime>
+
+  <Dependencies>
+    <Addin id="Zero.Ide" version="1.0" />
+  </Dependencies>
+
+  <Extension path="/Zero/Ide/CompilerProviders">
+    <CompilerProvider id="Zero.Ide.Compiler.Zero" class="Zero.Ide.Addins.ZeroCompiler.ZeroCompilerProvider" />
+  </Extension>
+</Addin>

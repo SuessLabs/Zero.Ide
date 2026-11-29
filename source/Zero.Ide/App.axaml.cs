@@ -8,6 +8,7 @@ using Prism.DryIoc;
 using Prism.Ioc;
 using Prism.Mvvm;
 using Zero.Dbg;
+using Zero.Ide.Addins;
 using Zero.Ide.Docking;
 using Zero.Ide.Services;
 using Zero.Ide.Themes;
@@ -26,20 +27,30 @@ public partial class App : PrismApplication
     base.Initialize();
   }
 
-  /// <summary>Registers event-service cleanup on desktop application exit and completes Prism framework initialization.</summary>
+  /// <summary>Registers add-in and event-service cleanup on desktop exit and completes Prism framework initialization.</summary>
   public override void OnFrameworkInitializationCompleted()
   {
     if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-      desktop.Exit += (_, _) => Container.Resolve<IIdeEventService>().Dispose();
+      desktop.Exit += (_, _) =>
+      {
+        Container.Resolve<AddinHost>().Dispose();
+        Container.Resolve<IIdeEventService>().Dispose();
+      };
 
     base.OnFrameworkInitializationCompleted();
   }
 
-  protected override AvaloniaObject CreateShell() => Container.Resolve<MainWindow>();
+  protected override AvaloniaObject CreateShell()
+  {
+    var window = Container.Resolve<MainWindow>();
+    window.Addins = Container.Resolve<AddinHost>();
+    return window;
+  }
 
   protected override void RegisterTypes(IContainerRegistry containerRegistry)
   {
     // Services
+    containerRegistry.RegisterSingleton<AddinHost>();
     containerRegistry.RegisterSingleton<IIdeEventService, IdeEventService>();
     containerRegistry.RegisterSingleton<IEditorDialogService, EditorDialogService>();
     containerRegistry.RegisterSingleton<ICompilerService, CompilerService>();
