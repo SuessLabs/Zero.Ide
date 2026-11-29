@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <DotNetAddinsProject Condition="'$(DotNetAddinsProject)' == ''">$(MSBuildThisFileDirectory)../../libs/DotNet.Addins/Mono.Addins/Mono.Addins.csproj</DotNetAddinsProject>
+    <DotNetAddinsReflectorProject>$([System.IO.Path]::GetDirectoryName('$(DotNetAddinsProject)'))/../Mono.Addins.CecilReflector/Mono.Addins.CecilReflector.csproj</DotNetAddinsReflectorProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
+    <ProjectReference Include="$(DotNetAddinsProject)" Condition="Exists('$(DotNetAddinsProject)')" />
+    <ProjectReference Include="$(DotNetAddinsReflectorProject)" Condition="Exists('$(DotNetAddinsProject)')" />
+    <PackageReference Include="Mono.Addins" Condition="!Exists('$(DotNetAddinsProject)')" />
+    <PackageReference Include="Mono.Addins.CecilReflector" Condition="!Exists('$(DotNetAddinsProject)')" />
+  </ItemGroup>
+</Project>

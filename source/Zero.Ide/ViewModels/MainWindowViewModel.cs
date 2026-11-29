@@ -195,6 +195,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public IRootDock Layout { get; }
   public SolutionExplorerViewModel SolutionExplorer { get; }
 
+  /// <summary>Gets the event service used to connect the desktop shell to add-in build notifications.</summary>
+  internal IIdeEventService? Events => _events;
+
   public string Status
   {
     get => _status;
