@@ -27,6 +27,8 @@ internal static class DockTabBehavior
 
       if (tab.DataContext is EditorDocument document)
         document.Factory?.CloseDockable(document);
+      else if (tab.DataContext is AddinDiffDocument diff)
+        diff.Factory?.CloseDockable(diff);
     }, RoutingStrategies.Tunnel);
   }
 }

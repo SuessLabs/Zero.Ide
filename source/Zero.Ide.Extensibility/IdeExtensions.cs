@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 
 namespace Zero.Ide.Extensibility;
 
@@ -30,11 +31,49 @@ public interface IIdeExtensionContext
   /// <returns>The panel whose text can be updated on the UI thread.</returns>
   IIdeTextPanel ShowTextPanel(string id, string title);
 
+  /// <summary>Shows or restores a docked tree panel on the UI thread.</summary>
+  /// <param name="id">The stable identifier for the panel.</param>
+  /// <param name="title">The title of the dock tab.</param>
+  /// <returns>The tree panel owned by the IDE.</returns>
+  IIdeTreePanel ShowTreePanel(string id, string title);
+
+  /// <summary>Opens or updates a read-only side-by-side diff document on the UI thread.</summary>
+  /// <param name="id">The stable identifier for this comparison.</param>
+  /// <param name="title">The document tab title.</param>
+  /// <param name="diff">The comparison headings and aligned rows.</param>
+  void ShowDiff(string id, string title, IdeDiff diff);
+
   /// <summary>Subscribes to compiler attempt completions delivered on the UI thread.</summary>
   /// <param name="handler">The callback receiving each completed attempt, including failed attempts.</param>
   /// <returns>A token that stops delivery when disposed.</returns>
   IDisposable SubscribeToBuilds(Action<IdeBuildCompletedEvent> handler);
 }
+
+/// <summary>Represents a docked tree with a text header.</summary>
+public interface IIdeTreePanel : IIdeTextPanel
+{
+  /// <summary>Gets or sets the tree roots on the UI thread.</summary>
+  IReadOnlyList<IdeTreeItem> Items { get; set; }
+}
+
+/// <summary>Describes a tree section or an item that can be opened.</summary>
+/// <param name="Label">The text displayed in the tree.</param>
+/// <param name="Children">The child items, if any.</param>
+/// <param name="Open">The optional action invoked when the item is double-clicked.</param>
+public sealed record IdeTreeItem(string Label, IReadOnlyList<IdeTreeItem>? Children = null, Action? Open = null);
+
+/// <summary>Describes the contents of an aligned, read-only diff.</summary>
+/// <param name="LeftTitle">The label for the original version.</param>
+/// <param name="RightTitle">The label for the modified version.</param>
+/// <param name="Rows">The aligned lines to display.</param>
+public sealed record IdeDiff(string LeftTitle, string RightTitle, IReadOnlyList<IdeDiffRow> Rows);
+
+/// <summary>Contains one aligned row of a side-by-side diff.</summary>
+/// <param name="Left">The original line and line number, or an empty string.</param>
+/// <param name="Right">The modified line and line number, or an empty string.</param>
+/// <param name="Removed">Whether the original line was removed.</param>
+/// <param name="Added">Whether the modified line was added.</param>
+public sealed record IdeDiffRow(string Left, string Right, bool Removed = false, bool Added = false);
 
 /// <summary>Represents a docked text panel owned by the IDE.</summary>
 public interface IIdeTextPanel

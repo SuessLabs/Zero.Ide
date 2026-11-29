@@ -19,6 +19,17 @@ internal sealed class AddinContext(EditorDockFactory dock, IIdeEventService even
   private readonly Dictionary<string, AddinTextPanel> _panels = new(StringComparer.Ordinal);
 
   /// <inheritdoc />
+  public IIdeTreePanel ShowTreePanel(string id, string title) =>
+    (AddinTreePanel)ShowPanel(id, title, static () => new AddinTreePanel());
+
+  /// <inheritdoc />
+  public void ShowDiff(string id, string title, IdeDiff diff)
+  {
+    Dispatcher.UIThread.VerifyAccess();
+    dock.ShowAddinDiff(id, title, diff);
+  }
+
+  /// <inheritdoc />
   public string? WorkspacePath => getWorkspacePath?.Invoke();
 
   /// <inheritdoc />
@@ -29,12 +40,25 @@ internal sealed class AddinContext(EditorDockFactory dock, IIdeEventService even
   /// <param name="id">The stable add-in panel identifier.</param>
   /// <param name="title">The display title for the dock tab.</param>
   /// <returns>The displayed panel.</returns>
-  public IIdeTextPanel ShowTextPanel(string id, string title)
+  public IIdeTextPanel ShowTextPanel(string id, string title) =>
+    ShowPanel(id, title, static () => new AddinTextPanel());
+
+  /// <summary>Creates or restores the panel associated with an extension identifier.</summary>
+  /// <param name="id">The panel identifier.</param>
+  /// <param name="title">The dock tab title.</param>
+  /// <param name="create">The factory for a new panel of the requested kind.</param>
+  /// <returns>The displayed panel instance.</returns>
+  private AddinTextPanel ShowPanel(string id, string title, Func<AddinTextPanel> create)
   {
     Dispatcher.UIThread.VerifyAccess();
     if (!_panels.TryGetValue(id, out var panel))
     {
-      panel = new AddinTextPanel { Id = id, Title = title, CanClose = true, CanFloat = false, CanPin = false };
+      panel = create();
+      panel.Id = id;
+      panel.Title = title;
+      panel.CanClose = true;
+      panel.CanFloat = false;
+      panel.CanPin = false;
       _panels.Add(id, panel);
     }
 

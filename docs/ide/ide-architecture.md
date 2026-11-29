@@ -119,7 +119,9 @@ Mono.Addins.CecilReflector NuGet packages at version `1.4.1`.
 ## Extraction order
 
 Zero compiler support ships as the default add-in. The bundled Git add-in adds
-**Tools > Git**, which shows the open workspace's branch and staged, unstaged,
-and untracked files in a docked panel. It uses the Git executable on the system
-PATH. The panel refreshes when the open workspace changes or the command is used
-again. The add-in reads status without staging or changing files.
+**Tools > Git**, which shows the open workspace's branch and a tree with Staged
+and Unstaged sections. Untracked files appear under Unstaged. Double-click a
+file to open a read-only, side-by-side diff in a docked editor tab. Staged diffs
+compare HEAD with the index, and unstaged diffs compare the index with the
+working tree. The add-in uses the Git executable on the system PATH. The panel
+refreshes when the open workspace changes or the command is used again.

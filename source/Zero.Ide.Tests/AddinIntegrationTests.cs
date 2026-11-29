@@ -7,7 +7,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
@@ -20,7 +23,7 @@ using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Tests;
 
-/// <summary>Verifies the packaged sample can be discovered, activated, docked, and updated by a build notification.</summary>
+/// <summary>Verifies discovery and docked interactions for the packaged add-ins.</summary>
 [TestClass]
 [DoNotParallelize]
 public class AddinIntegrationTests
@@ -40,6 +43,8 @@ public class AddinIntegrationTests
       "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + Path.Combine(fixture.Path, "no-hooks"),
       "commit", "-m", "Fixture");
     File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nnop");
+    await RunGitAsync(workspace, "add", "tracked.zasm");
+    File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nint3");
     File.WriteAllText(Path.Combine(workspace, "café.zasm"), "ret");
     await RunGitAsync(workspace, "mv", "old name.zasm", "new name.zasm");
 
@@ -67,20 +72,37 @@ public class AddinIntegrationTests
         command.Execute(context);
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
-        var view = window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single();
-        var panel = (AddinTextPanel)view.DataContext!;
+        var view = window.GetVisualDescendants().OfType<Views.AddinTreePanelView>().Single();
+        var panel = (AddinTreePanel)view.DataContext!;
         Assert.Contains("Open a workspace folder", panel.Text);
 
         await WaitForPanelAsync(panel, "Branch: topic", shell.CmdOpenFolder.Execute);
-        Assert.Contains("tracked.zasm — Unstaged: Modified", panel.Text);
-        Assert.Contains("café.zasm — Untracked", panel.Text);
-        Assert.Contains("old name.zasm → new name.zasm — Staged: Renamed", panel.Text);
+        Assert.AreEqual("Staged (2)", panel.Items[0].Label);
+        Assert.AreEqual("Unstaged (2)", panel.Items[1].Label);
+        Assert.IsTrue(panel.Items[0].Children!.Any(item => item.Label == "old name.zasm → new name.zasm — Renamed"));
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "café.zasm — Untracked"));
 
-        await RunGitAsync(workspace, "add", "tracked.zasm");
-        await WaitForPanelAsync(panel, "tracked.zasm — Staged: Modified", () => command.Execute(context));
+        var staged = await OpenDiffAsync(window, "Staged (2)", "tracked.zasm — Modified", "HEAD");
+        Assert.AreEqual("Index", staged.Diff.RightTitle);
+        Assert.IsTrue(staged.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("nop", StringComparison.Ordinal)));
+        Assert.IsFalse(staged.Diff.Rows.Any(row => row.Right.Contains("int3", StringComparison.Ordinal)));
+        Assert.IsFalse(shell.HasActiveDocument);
+
+        var unstaged = await OpenDiffAsync(window, "Unstaged (2)", "tracked.zasm — Modified", "Index");
+        Assert.AreEqual("Working tree", unstaged.Diff.RightTitle);
+        Assert.IsTrue(unstaged.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("int3", StringComparison.Ordinal)));
+        Assert.AreNotSame(staged, unstaged);
+
+        var untracked = await OpenDiffAsync(window, "Unstaged (2)", "café.zasm — Untracked", "New file");
+        Assert.IsTrue(untracked.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("ret", StringComparison.Ordinal)));
+        var documentDock = untracked.Owner!;
+        Assert.IsTrue(shell.CmdCloseDocument.CanExecute());
+        shell.CmdCloseDocument.Execute();
+        Assert.IsFalse(((Dock.Model.Core.IDock)documentDock).VisibleDockables!.Contains(untracked));
 
         await WaitForPanelAsync(panel, "not in a Git repository", shell.CmdOpenFolder.Execute);
         Assert.DoesNotContain("Branch: topic", panel.Text);
+        Assert.IsEmpty(panel.Items);
       }
       finally
       {
@@ -88,6 +110,42 @@ public class AddinIntegrationTests
         window.Close();
       }
     });
+  }
+
+  /// <summary>Double-clicks a rendered file leaf and waits for its diff to appear in the document dock.</summary>
+  /// <param name="window">The headless window containing the Git tree and document dock.</param>
+  /// <param name="section">The section heading containing the leaf.</param>
+  /// <param name="label">The displayed file label.</param>
+  /// <param name="leftTitle">The left side heading identifying the expected comparison.</param>
+  /// <returns>The docked document displaying the selected file's comparison.</returns>
+  private static async Task<AddinDiffDocument> OpenDiffAsync(Window window, string section, string label, string leftTitle)
+  {
+    Dispatcher.UIThread.RunJobs();
+    window.UpdateLayout();
+    var item = window.GetVisualDescendants().OfType<TreeViewItem>()
+      .Single(node => node.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var name } && name == label &&
+        node.FindAncestorOfType<TreeViewItem>()?.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var group } && group == section);
+    var text = item.GetVisualDescendants().OfType<TextBlock>().First(block => block.Text == label);
+    var point = text.TranslatePoint(new Point(5, text.Bounds.Height / 2), window)!.Value;
+    for (var i = 0; i < 2; i++)
+    {
+      window.MouseDown(point, MouseButton.Left);
+      window.MouseUp(point, MouseButton.Left);
+    }
+
+    var timer = Stopwatch.StartNew();
+    while (timer.Elapsed < TimeSpan.FromSeconds(10))
+    {
+      window.UpdateLayout();
+      if (window.GetVisualDescendants().OfType<Views.AddinDiffView>()
+        .FirstOrDefault(view => view.IsEffectivelyVisible)?.DataContext is AddinDiffDocument diff && diff.Diff.LeftTitle == leftTitle)
+        return diff;
+
+      await Task.Delay(20);
+    }
+
+    Assert.Fail($"No visible diff opened with heading '{leftTitle}'.");
+    return null!;
   }
 
   /// <summary>Runs a Git command in an isolated test repository.</summary>

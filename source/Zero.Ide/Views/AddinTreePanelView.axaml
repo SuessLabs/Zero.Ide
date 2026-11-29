@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dock="using:Zero.Ide.Docking"
+             xmlns:sdk="using:Zero.Ide.Extensibility"
+             x:Class="Zero.Ide.Views.AddinTreePanelView"
+             x:DataType="dock:AddinTreePanel">
+  <Grid Background="{DynamicResource IdePanelBrush}" RowDefinitions="Auto,*">
+    <TextBlock Margin="8" Text="{Binding Text}" TextWrapping="Wrap" />
+    <TreeView Grid.Row="1" FontSize="10" ItemsSource="{Binding Items}" DoubleTapped="OnItemDoubleTapped">
+      <TreeView.Styles>
+        <Style Selector="TreeViewItem">
+          <Setter Property="IsExpanded" Value="True" />
+        </Style>
+      </TreeView.Styles>
+      <TreeView.ItemTemplate>
+        <TreeDataTemplate DataType="sdk:IdeTreeItem" ItemsSource="{Binding Children}">
+          <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Label}" />
+        </TreeDataTemplate>
+      </TreeView.ItemTemplate>
+    </TreeView>
+  </Grid>
+</UserControl>
