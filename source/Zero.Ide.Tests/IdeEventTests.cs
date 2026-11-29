@@ -21,6 +21,24 @@ namespace Zero.Ide.Tests;
 [TestClass]
 public class IdeEventTests
 {
+  /// <summary>Verifies an active subscription retains Lite.EventIPC's relay delegate across full garbage collections.</summary>
+  [TestMethod]
+  public async Task ActiveSubscriptionSurvivesGarbageCollectionAsync()
+  {
+    using var events = new IdeEventService();
+    var received = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+    using var subscription = events.Subscribe<TestEvent>(notification => received.TrySetResult(notification.Number));
+
+    GC.Collect();
+    GC.WaitForPendingFinalizers();
+    GC.Collect();
+
+    events.Publish(new TestEvent(42));
+    Assert.AreEqual(42, await received.Task.WaitAsync(TimeSpan.FromSeconds(3)));
+
+    GC.KeepAlive(subscription);
+  }
+
   /// <summary>Gets the absolute assembly source path used by mock compilation requests.</summary>
   private static string SourcePath => Path.Combine(Path.GetTempPath(), "event-program" + SourceFileExtensions.Assembly);
 
