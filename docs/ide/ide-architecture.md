@@ -17,8 +17,8 @@ the projects and extension points are a work-in-progress.
 
 ### Milestone 1
 
-The first milestone implements the SDK, add-in discovery, the Tools command
-extension point, and a docked build monitor. The other extension points below
+The IDE implements the SDK, add-in discovery, Tools commands, the docked build
+monitor, and a compiler provider extension point. The remaining extension points
 describe planned work.
 
 ## Project structure
@@ -46,7 +46,7 @@ on the IDE executable or its internal view models.
 | `/Zero/Ide/Commands`          | Commands, menu placement, shortcuts, and icons. |
 | `/Zero/Ide/ToolWindows`       | Docked panels such as Git or diagnostics.       |
 | `/Zero/Ide/Documents`         | Editors and viewers for additional file types.  |
-| `/Zero/Ide/CompilerProviders` | Compiler implementations and supported targets. |
+| `/Zero/Ide/CompilerProviders` | Compilation and artifact cleanup through `ICompilerProvider`. |
 | `/Zero/Ide/OptionsPages`      | Pages beneath Tools > Options.                  |
 
 ## First Milestone
@@ -75,11 +75,27 @@ and build completion callbacks on the UI thread through `IIdeExtensionContext`.
 | [Lite.StateMachine](https://github.com/SuessLabs/Lite.StateMachine) | Build and debug workflow orchestration.              |
 | [Lite.EventIPC](https://github.com/SuessLabs/Lite.EventIpc)         | Notifications between the host and extensions.       |
 
-For third-party compilers, retain `ICompilerService` as the host's orchestrator
-and introduce an `ICompilerProvider` extension contract. The host remains
-responsible for saving files, running workflows, and publishing toolbar status.
-Providers return results and diagnostics rather than setting toolbar status
-directly.
+
+## Add-ins
+
+### IDE Extension Points
+
+| Path | Nodes | Description |
+|-|-|
+| `/Zero/Ide/Commands`          | * `Command` | TBD |
+| `/Zero/Ide/CompilerProviders` | * `CompilerProvider` | Custom Compiler Provider (_i.e. Zero, GCC, etc._) |
+
+### CompilerProviders (ICompilerService)
+
+* Extension: `/Zero/Ide/CompilerProviders`
+
+`ICompilerService` resolves the bundled Zero provider from
+`/Zero/Ide/CompilerProviders` using the extension ID `Zero.Ide.Compiler.Zero`.
+The provider invokes the executable configured in **Tools > Options > Compiler**
+and manages the existing `.zeroide` artifacts, including debugger maps.
+The IDE keeps responsibility for saving files, publishing toolbar status, and
+launching or debugging the output. Provider selection is fixed to Zero in this
+milestone.
 
 ## Performance and lifecycle
 
@@ -103,6 +119,5 @@ Mono.Addins.CecilReflector NuGet packages at version `1.4.1`.
 
 ## Extraction order
 
-After the sample add-in establishes the integration, extract Zero compiler
-support first. Follow with optional features such as Git integration, using the
-same extension contracts and host-managed workflows.
+Zero compiler support ships as the default add-in. Optional features such as Git
+integration can use the same extension contracts and host-managed workflows.

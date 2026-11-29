@@ -401,6 +401,8 @@ dotnet_diagnostic.SA1309.severity = none
 dotnet_diagnostic.SA1313.severity = error
 # SA1414: Tuple types in signatures should have element names
 dotnet_diagnostic.SA1414.severity = silent
+# SA1501: Statement should not be on a single line
+dotnet_diagnostics.SA1501.severity = error
 # SA1503: Braces should not be omitted
 dotnet_diagnostic.SA1503.severity = none
 # SA1505: Opening braces should not be floowed by a blank line
