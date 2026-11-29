@@ -12,7 +12,7 @@ using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Tests;
 
-/// <summary>Verifies running, breakpoint, and idle toolbar status is delivered through Lite.EventIPC and follows the current debugger lifecycle.</summary>
+/// <summary>Verifies running, paused, breakpoint, and idle toolbar status is delivered through Lite.EventIPC and follows the current debugger lifecycle.</summary>
 [TestClass]
 [DoNotParallelize]
 public class DebuggerStatusTests
@@ -25,6 +25,8 @@ public class DebuggerStatusTests
   [DataRow(DebugState.Exited, "Exited")]
   [DataRow(DebugState.Faulted, "Debugger failure")]
   [DataRow(DebugState.Paused, DebugStopReasons.StepComplete)]
+  [DataRow(DebugState.Paused, "Paused")]
+  [DataRow(DebugState.Paused, "Program entry")]
   public async Task BreakpointStatusUsesEventBusAndClearsOnTransitionAsync(DebugState nextState, string reason)
   {
     await HeadlessTest.RunAsync(async () =>
@@ -36,16 +38,21 @@ public class DebuggerStatusTests
       var changed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
       shell.PropertyChanged += (_, e) =>
       {
-        if (e.PropertyName == nameof(shell.BuildStatus) && shell.BuildStatus == "Paused: Breakpoint hit")
+        if (e.PropertyName == nameof(shell.BuildStatus) && shell.BuildStatus == "Paused: (Breakpoint)")
           changed.TrySetResult(Dispatcher.UIThread.CheckAccess());
       };
 
       session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Paused, DebugStopReasons.Breakpoint));
       Assert.IsTrue(await changed.Task.WaitAsync(TimeSpan.FromSeconds(5)), "Toolbar notifications must run on the UI dispatcher.");
-      Assert.AreEqual("Paused: Breakpoint hit", shell.BuildStatus);
+      Assert.AreEqual("Paused: (Breakpoint)", shell.BuildStatus);
       var buildOutcome = shell.BuildState;
 
-      var expected = nextState == DebugState.Running ? "Running..." : initial;
+      var expected = nextState switch
+      {
+        DebugState.Running => "Running...",
+        DebugState.Paused => "Paused",
+        _ => initial,
+      };
       await ExpectStatusAsync(shell, expected, () =>
         session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(nextState, reason)));
 
@@ -82,11 +89,11 @@ public class DebuggerStatusTests
 
       var breakpoint = published;
       await handler(breakpoint);
-      Assert.AreEqual("Paused: Breakpoint hit", shell.BuildStatus);
+      Assert.AreEqual("Paused: (Breakpoint)", shell.BuildStatus);
 
       session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Running, "Running"));
       var running = published!;
-      Assert.AreEqual("Paused: Breakpoint hit", shell.BuildStatus, "Running text must also require event delivery.");
+      Assert.AreEqual("Paused: (Breakpoint)", shell.BuildStatus, "Running text must also require event delivery.");
 
       await handler(running);
       await handler(breakpoint);
@@ -108,13 +115,13 @@ public class DebuggerStatusTests
       session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Paused, "Program entry"));
       await handler(published!);
       await handler(breakpoint);
-      Assert.AreEqual(initial, shell.BuildStatus, "Entry and step pauses must not be mislabeled as breakpoint hits.");
+      Assert.AreEqual("Paused", shell.BuildStatus, "Entry and step pauses must not be mislabeled as breakpoint hits.");
 
       session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Paused, DebugStopReasons.Breakpoint));
       shell.Dispose();
       shell.Dispose();
       await handler(published!);
-      Assert.AreEqual(initial, shell.BuildStatus);
+      Assert.AreEqual("Paused", shell.BuildStatus);
       subscription.Verify(token => token.Dispose(), Times.Once);
     });
   }
@@ -136,8 +143,17 @@ public class DebuggerStatusTests
       await ExpectStatusAsync(shell, "Running...", () =>
         session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Running, "Running")));
 
-      await ExpectStatusAsync(shell, "Paused: Breakpoint hit", () =>
+      await ExpectStatusAsync(shell, "Paused", () =>
+        session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Paused, "Paused")));
+
+      await ExpectStatusAsync(shell, "Running...", () =>
+        session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Running, "Continuing")));
+
+      await ExpectStatusAsync(shell, "Paused: (Breakpoint)", () =>
         session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Paused, DebugStopReasons.Breakpoint)));
+
+      await ExpectStatusAsync(shell, "Paused", () =>
+        session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Paused, DebugStopReasons.StepComplete)));
 
       await ExpectStatusAsync(shell, "Running...", () =>
         session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Running, "Continuing")));

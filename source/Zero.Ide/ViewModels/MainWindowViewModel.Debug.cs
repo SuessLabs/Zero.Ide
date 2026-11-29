@@ -294,7 +294,7 @@ public partial class MainWindowViewModel
     }
   }
 
-  /// <summary>Consumes Lite.EventIPC debugger transitions and updates running, breakpoint, or normal build status on the UI dispatcher.</summary>
+  /// <summary>Consumes Lite.EventIPC debugger transitions and updates running, paused, breakpoint, or normal build status on the UI dispatcher.</summary>
   /// <param name="notification">The current debugger state and transition reason delivered through the IDE's Lite.EventIPC service.</param>
   /// <returns>A task that completes after the UI update or after an irrelevant or stale notification is ignored.</returns>
   private async Task OnDebugStateChangedEventAsync(DebugStateChangedEvent notification)
@@ -309,7 +309,8 @@ public partial class MainWindowViewModel
       string? status = notification.State switch
       {
         DebugState.Running => "Running...",
-        DebugState.Paused when notification.Reason == DebugStopReasons.Breakpoint => "Paused: Breakpoint hit",
+        DebugState.Paused when notification.Reason == DebugStopReasons.Breakpoint => "Paused: (Breakpoint)",
+        DebugState.Paused => "Paused",
         _ => null,
       };
 
