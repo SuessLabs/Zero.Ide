@@ -10,8 +10,16 @@ The add-in engine uses [DotNet.Addins](https://github.com/SuessLabs/DotNet.Addin
 
 Add-ins contribute features through those contracts rather than accessing `MainWindowViewModel` directly.
 
-This document describes the proposed architecture and implementation sequence;
-the projects and extension points below are not yet implemented.
+This document describes the architecture and implementation sequence;
+the projects and extension points are a work-in-progress.
+
+## Milestones
+
+### Milestone 1
+
+The first milestone implements the SDK, add-in discovery, the Tools command
+extension point, and a docked build monitor. The other extension points below
+describe planned work.
 
 ## Project structure
 
@@ -41,18 +49,22 @@ on the IDE executable or its internal view models.
 | `/Zero/Ide/CompilerProviders` | Compiler implementations and supported targets. |
 | `/Zero/Ide/OptionsPages`      | Pages beneath Tools > Options.                  |
 
-## First milestone
+## First Milestone
 
-Create one sample add-in that:
+Open **Tools > Build Monitor** in a rebuilt IDE, then build a ZASM file. The
+docked panel shows the latest compiler attempt and its output. It begins
+observing builds the first time the command runs. Closing the panel hides it.
+Reopening it restores the same panel, and closing the IDE disposes the
+subscription.
 
-1. Adds a command to the Tools menu.
-2. Opens a docked panel.
-3. Receives build notifications through Lite.EventIPC.
-4. Disposes its event subscriptions and contributed UI registrations when it is
-   deactivated or the IDE closes.
-
-This proves discovery, activation, UI integration, and subscription cleanup
-before existing features are moved into add-ins.
+To author another command, follow the sample under
+`source/Addins/Zero.Ide.Addins.Sample`. Reference `Zero.Ide.Extensibility`,
+implement `IIdeCommand`, and declare the command under `/Zero/Ide/Commands`
+in an add-in manifest. The manifest depends on the `Zero.Ide` add-in root
+at version `1.0`. Put the manifest and its compiled assembly in a package
+folder under the current user's local application data directory at
+`ZeroIDE/Addins/Packages`, and restart the IDE. The host supplies a text panel
+and build completion callbacks on the UI thread through `IIdeExtensionContext`.
 
 ## Responsibilities
 
@@ -85,9 +97,9 @@ with the core library's `netstandard2.0` target against Zero IDE's .NET 10 host.
 See the [core project](https://github.com/SuessLabs/DotNet.Addins/blob/develop/Mono.Addins/Mono.Addins.csproj)
 and [framework targets](https://github.com/SuessLabs/DotNet.Addins/blob/develop/TargetFrameworks.props).
 
-The checkout inspected on November 29, 2026 contained the `.gitmodules` entry
-for `libs/DotNet.Addins`, but no populated submodule directory or registered
-gitlink. Complete the submodule setup before referencing its projects.
+The build uses the fork's core and Cecil reflector projects when present under
+`libs/DotNet.Addins`. A checkout without the fork uses the Mono.Addins and
+Mono.Addins.CecilReflector NuGet packages at version `1.4.1`.
 
 ## Extraction order
 

@@ -163,7 +163,7 @@
         <MenuItem Command="{Binding CmdBuildOutput}" Header="Build _Output..." />
       </MenuItem>
 
-      <MenuItem Header="_Tools">
+      <MenuItem x:Name="ToolsMenu" Header="_Tools">
         <MenuItem Command="{Binding CmdOptions}" Header="_Options..." />
         <MenuItem Header="_Themes">
           <MenuItem Command="{Binding CmdThemeSystem}"

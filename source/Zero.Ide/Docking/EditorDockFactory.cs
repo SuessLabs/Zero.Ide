@@ -243,6 +243,21 @@ public sealed class EditorDockFactory : Factory
     SetActiveDockable(_owner.SolutionExplorer);
   }
 
+  /// <summary>Shows or restores an add-in panel and selects it in the dock layout.</summary>
+  /// <param name="panel">The host-owned panel for the add-in.</param>
+  internal void ShowAddinPanel(AddinTextPanel panel)
+  {
+    if (panel.Owner is IRootDock root && root.HiddenDockables?.Contains(panel) == true)
+      RestoreDockable(panel);
+
+    if (panel.Owner is not IDock owner || owner.VisibleDockables?.Contains(panel) != true)
+      AddDockable(_explorerDock, panel);
+
+    SetActiveDockable(panel);
+    if (panel.Owner is IDock dock)
+      SetFocusedDockable(dock, panel);
+  }
+
   public void UpdateWindowTitle(EditorDocument document)
   {
     if (FindRoot(document, _ => true)?.Window is { } window)

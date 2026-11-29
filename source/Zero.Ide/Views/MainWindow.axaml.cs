@@ -25,6 +25,11 @@ namespace Zero.Ide.Views
 
     protected override void OnClosed(EventArgs e)
     {
+      RemoveAddinMenuItems();
+
+      _addinHost?.Dispose();
+      _addinHost = null;
+
       if (DataContext is MainWindowViewModel viewModel)
       {
         viewModel.DockFactory.CloseFloatingWindows();
@@ -32,6 +37,14 @@ namespace Zero.Ide.Views
       }
 
       base.OnClosed(e);
+    }
+
+    /// <summary>Discovers Tools menu contributions once when the window opens.</summary>
+    /// <param name="e">The window open notification.</param>
+    protected override void OnOpened(EventArgs e)
+    {
+      base.OnOpened(e);
+      InitializeAddins();
     }
 
     private async void OnClosingAsync(object? sender, WindowClosingEventArgs e)

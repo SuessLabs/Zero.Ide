@@ -1,0 +1,11 @@
+<Addin id="Zero.Ide.Addins.Sample" version="1.0" name="Build Monitor">
+  <Runtime>
+    <Import assembly="Zero.Ide.Addins.Sample.dll" />
+  </Runtime>
+  <Dependencies>
+    <Addin id="Zero.Ide" version="1.0" />
+  </Dependencies>
+  <Extension path="/Zero/Ide/Commands">
+    <Command id="Zero.Ide.Sample.ShowBuildMonitor" label="Build Monitor" class="Zero.Ide.Addins.Sample.ShowBuildMonitorCommand" />
+  </Extension>
+</Addin>
