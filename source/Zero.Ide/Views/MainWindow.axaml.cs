@@ -26,7 +26,10 @@ namespace Zero.Ide.Views
     protected override void OnClosed(EventArgs e)
     {
       if (DataContext is MainWindowViewModel viewModel)
+      {
         viewModel.DockFactory.CloseFloatingWindows();
+        viewModel.Dispose();
+      }
 
       base.OnClosed(e);
     }

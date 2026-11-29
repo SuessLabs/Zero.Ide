@@ -8,22 +8,29 @@ using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Prism.Commands;
 using Zero.Dbg;
 using Zero.Dbg.WinPe;
+using Zero.Ide.Events;
 
 namespace Zero.Ide.ViewModels;
 
 public partial class MainWindowViewModel
 {
+  private readonly IDisposable? _debugStateSubscription;
+
   private DebugMap? _debugMap;
   private IDebugSession? _debugSession;
   private DebugSnapshot _debugSnapshot = new(DebugState.Idle, "Ready");
+  private string? _debugToolbarStatus;
+  private bool _disposed;
   public DelegateCommand CmdDebugContinue { get; private set; } = null!;
   public DelegateCommand CmdDebugPlayPause { get; private set; } = null!;
   public DelegateCommand CmdDebugStepOver { get; private set; } = null!;
   public DelegateCommand CmdDebugStop { get; private set; } = null!;
   public DelegateCommand CmdToggleBreakpoint { get; private set; } = null!;
+
   public DebuggerViewModel Debugger { get; } = new();
 
   public Geometry DebugPlayIcon => Geometry.Parse(IsDebugRunning
@@ -31,11 +38,26 @@ public partial class MainWindowViewModel
     : "M7,3 L21,12 7,21 Z");
 
   public string DebugPlayLabel => IsDebugRunning ? "Pause debugging" : IsDebugging ? "Continue debugging (F5)" : "Start debugging (F5)";
+
   public bool IsDebugging => _debugSnapshot.State is DebugState.Starting or DebugState.Running or DebugState.Paused;
+
   public bool IsDebugRunning => _debugSnapshot.State == DebugState.Running;
 
+  /// <summary>Detaches the shell's event-bus and debugger notifications when its window closes.</summary>
+  public void Dispose()
+  {
+    if (_disposed)
+      return;
+
+    _disposed = true;
+    _debugStateSubscription?.Dispose();
+    _buildStatusSubscription?.Dispose();
+    _programStateSubscription?.Dispose();
+    _debugSession?.Changed -= OnDebuggerChangedAsync;
+  }
+
   private static bool SameSource(string left, string right) =>
-    string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+      string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
   private void BindExecutableLines(EditorViewModel editor, string? path)
   {
@@ -200,6 +222,7 @@ public partial class MainWindowViewModel
   private async void OnDebuggerChangedAsync(object? sender, DebugSnapshot snapshot)
   {
     _debugSnapshot = snapshot;
+
     Debugger.Update(snapshot);
     DockFactory.SetDebuggerVisible(IsDebugging);
     Status = $"Debugger: {snapshot.Reason}";
@@ -220,6 +243,27 @@ public partial class MainWindowViewModel
       document.Editor.ExecutionLine = 0;
     }
 
+    _events?.Publish(new DebugStateChangedEvent(snapshot.State, snapshot.Reason));
+
+    if (snapshot.State == DebugState.Paused)
+    {
+      _events?.Publish(new DebugStoppedEvent(
+        snapshot.ThreadId,
+        snapshot.InstructionPointer,
+        snapshot.Reason,
+        snapshot.Location?.FilePath,
+        snapshot.Location?.Line,
+        new List<RegisterValue>(snapshot.Registers ?? []
+        ).AsReadOnly()));
+    }
+    else if (snapshot.State is DebugState.Exited or DebugState.Faulted)
+    {
+      _events?.Publish(new DebugSessionEndedEvent(
+        snapshot.State,
+        snapshot.Reason,
+        snapshot.ExitCode));
+    }
+
     if (snapshot.State != DebugState.Paused || snapshot.Location is not { } location)
       return;
 
@@ -229,6 +273,7 @@ public partial class MainWindowViewModel
       if (sourceDocument is null)
       {
         var file = await _dialogs.GetLocalFileAsync(location.FilePath);
+
         if (file is null || !ReferenceEquals(_debugSnapshot, snapshot))
           return;
 
@@ -241,6 +286,7 @@ public partial class MainWindowViewModel
 
       BindExecutableLines(sourceDocument.Editor, location.FilePath);
       sourceDocument.Editor.IsDebugReadOnly = true;
+
       DockFactory.Activate(sourceDocument);
       sourceDocument.Editor.ExecutionLine = location.Line;
     }
@@ -248,6 +294,30 @@ public partial class MainWindowViewModel
     {
       Debugger.Update(snapshot with { Reason = $"{snapshot.Reason}. Cannot display source: {ex.Message}" });
     }
+  }
+
+  /// <summary>Consumes Lite.EventIPC debugger transitions and updates running, paused, breakpoint, or normal build status on the UI dispatcher.</summary>
+  /// <param name="notification">The current debugger state and transition reason delivered through the IDE's Lite.EventIPC service.</param>
+  /// <returns>A task that completes after the UI update or after an irrelevant or stale notification is ignored.</returns>
+  private async Task OnDebugStateChangedEventAsync(DebugStateChangedEvent notification)
+  {
+    await Dispatcher.UIThread.InvokeAsync(() =>
+    {
+      if (_disposed ||
+          _debugSnapshot.State != notification.State ||
+          !string.Equals(_debugSnapshot.Reason, notification.Reason, StringComparison.Ordinal))
+        return;
+
+      string? status = notification.State switch
+      {
+        DebugState.Running => "Running...",
+        DebugState.Paused when notification.Reason == DebugStopReasons.Breakpoint => "Paused: (Breakpoint)",
+        DebugState.Paused => "Paused",
+        _ => null,
+      };
+
+      SetProperty(ref _debugToolbarStatus, status, nameof(BuildStatus));
+    });
   }
 
   private void OnEditorDebugPropertyChanged(object? sender, PropertyChangedEventArgs e)

@@ -3,11 +3,9 @@
 
 using System;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
@@ -35,8 +33,7 @@ public class DebuggerDockRenderingTests
   [DataRow(true)]
   public async Task DebuggerRendersAfterMovingLeftAndIntoDocumentDockAsync(bool dark)
   {
-    using var session = HeadlessUnitTestSession.StartNew(typeof(DockingTestApp));
-    await session.Dispatch(() =>
+    await HeadlessTest.RunAsync(() =>
     {
       Application.Current!.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
       var debug = new Mock<IDebugSession>();
@@ -92,14 +89,13 @@ public class DebuggerDockRenderingTests
       {
         window.Close();
       }
-    }, CancellationToken.None);
+    });
   }
 
   [TestMethod]
   public async Task FloatingDebuggerRendersAcrossDebugSessionsAsync()
   {
-    using var session = HeadlessUnitTestSession.StartNew(typeof(DockingTestApp));
-    await session.Dispatch(() =>
+    await HeadlessTest.RunAsync(() =>
     {
       var debug = new Mock<IDebugSession>();
       var shell = new MainWindowViewModel(new EditorViewModel(), new Mock<IEditorDialogService>().Object, debugSession: debug.Object);
@@ -156,7 +152,7 @@ public class DebuggerDockRenderingTests
 
         window.Close();
       }
-    }, CancellationToken.None);
+    });
   }
 
   private static void AssertDebuggerVisible(Window window, MainWindowViewModel shell)

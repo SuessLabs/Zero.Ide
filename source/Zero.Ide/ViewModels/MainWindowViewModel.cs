@@ -12,16 +12,19 @@ using Dock.Model.Controls;
 using Prism.Commands;
 using Zero.Dbg;
 using Zero.Ide.Docking;
+using Zero.Ide.Events;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 
 namespace Zero.Ide.ViewModels;
 
-public partial class MainWindowViewModel : ViewModelBase
+public partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
   private readonly ICompilerService? _compilerService;
   private readonly IEditorDialogService _dialogs;
   private readonly EditorViewModel _emptyEditor = new();
+  private readonly IIdeEventService? _events;
+  private readonly EditorExecutionCoordinator? _executionCoordinator;
   private readonly IProgramRunner? _programRunner;
   private readonly ISettingsService? _settings;
   private readonly IUpdateService? _updates;
@@ -37,15 +40,19 @@ public partial class MainWindowViewModel : ViewModelBase
 
   public MainWindowViewModel(EditorViewModel editor, IEditorDialogService dialogs, ISettingsService? settings = null,
     ICompilerService? compilerService = null, IProgramRunner? programRunner = null, IUpdateService? updates = null,
-    IDebugSession? debugSession = null)
+    IDebugSession? debugSession = null, EditorExecutionCoordinator? executionCoordinator = null, IIdeEventService? events = null)
   {
     _dialogs = dialogs;
     _settings = settings;
     _compilerService = compilerService;
+    _events = events;
+    _executionCoordinator = executionCoordinator ?? (compilerService is null ? null : new EditorExecutionCoordinator(compilerService, programRunner, events));
     _programRunner = programRunner;
     _updates = updates;
+
     settings?.SettingsChanged += (_, _) => NotifyThemeChanged();
 
+    // Wire-up menu/toolbar commands
     CmdNew = CreateCommand(() =>
     {
       var model = new EditorViewModel(_settings);
@@ -59,11 +66,13 @@ public partial class MainWindowViewModel : ViewModelBase
     CmdSave = CreateCommand(async () => { if (ActiveDocument is { } document) await SaveAsync(document, false); }, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
     CmdSaveAs = CreateCommand(async () => { if (ActiveDocument is { } document) await SaveAsync(document, true); }, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
     CmdSaveAll = CreateCommand(SaveAllAsync);
+
     CmdCloseDocument = CreateCommand(async () =>
     {
       if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
         RemoveDocument(document);
     }, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
+
     CmdOpenFolder = CreateCommand(OpenFolderAsync);
     CmdShowSolutionExplorer = CreateCommand(ShowSolutionExplorerAsync);
     CmdExit = new DelegateCommand(() => _dialogs.CloseWindow(), () => !IsBusy).ObservesProperty(() => IsBusy);
@@ -80,9 +89,10 @@ public partial class MainWindowViewModel : ViewModelBase
     CmdClean = CreateCommand(CleanAsync, () => HasActiveDocument && _compilerService is not null).ObservesProperty(() => HasActiveDocument);
     CmdBuildOutput = CreateCommand(() => _dialogs.ShowMessageAsync("Build output", BuildOutput),
       () => !string.IsNullOrEmpty(BuildOutput)).ObservesProperty(() => BuildOutput);
+
     InitializeDebugger(debugSession);
 
-    SolutionExplorer = new SolutionExplorerViewModel(CmdOpenFolder, OpenWorkspaceFileAsync);
+    SolutionExplorer = new SolutionExplorerViewModel(CmdOpenFolder, OpenWorkspaceFileAsync, RenameWorkspaceFileAsync, RevealWorkspaceFileAsync);
 
     // Initial active document
     var initial = new EditorDocument(editor);
@@ -96,6 +106,10 @@ public partial class MainWindowViewModel : ViewModelBase
     Layout = DockFactory.CreateLayout();
     DockFactory.InitLayout(Layout);
     DockFactory.SetDebuggerVisible(IsDebugging);
+
+    _debugStateSubscription = events?.Subscribe<DebugStateChangedEvent>(OnDebugStateChangedEventAsync);
+    _buildStatusSubscription = events?.Subscribe<BuildStatusChangedEvent>(OnBuildStatusChangedEventAsync);
+    _programStateSubscription = events?.Subscribe<ProgramStateChangedEvent>(OnProgramStateChangedEventAsync);
   }
 
   public EditorDocument? ActiveDocument => _activeDocument;
@@ -121,7 +135,9 @@ public partial class MainWindowViewModel : ViewModelBase
     get => _buildState;
     private set
     {
-      if (!SetProperty(ref _buildState, value)) return;
+      if (!SetProperty(ref _buildState, value))
+        return;
+
       RaisePropertyChanged(nameof(BuildStatus));
       RaisePropertyChanged(nameof(IsBuilding));
       RaisePropertyChanged(nameof(HasBuildFailed));
@@ -134,7 +150,7 @@ public partial class MainWindowViewModel : ViewModelBase
     EditorBuildState.Building => "Building...",
     EditorBuildState.Failed => "Build failure",
     EditorBuildState.RunFailed => "Run failure",
-    _ => "Idle",
+    _ => _debugToolbarStatus ?? (_runningPrograms.Count > 0 ? "Running..." : "Idle"),
   };
 
   public DelegateCommand CmdAbout { get; }
@@ -278,11 +294,13 @@ public partial class MainWindowViewModel : ViewModelBase
     {
       var extension = Path.GetExtension(path);
 
+      /*
       if (!string.Equals(extension, SourceFileExtensions.Assembly, StringComparison.OrdinalIgnoreCase) &&
           !string.Equals(extension, SourceFileExtensions.Source, StringComparison.OrdinalIgnoreCase) &&
           !string.Equals(extension, SourceFileExtensions.Header, StringComparison.OrdinalIgnoreCase) &&
           !string.Equals(extension, SourceFileExtensions.Zero, StringComparison.OrdinalIgnoreCase))
         return;
+      */
 
       var file = await _dialogs.GetLocalFileAsync(path)
         ?? throw new FileNotFoundException("The workspace file is unavailable.", path);
@@ -303,6 +321,7 @@ public partial class MainWindowViewModel : ViewModelBase
   {
     document.PropertyChanged += OnDocumentChanged;
     document.Editor.PropertyChanged += OnEditorDebugPropertyChanged;
+
     Documents.Add(document);
     DockFactory.AddDocument(document);
   }
@@ -316,57 +335,63 @@ public partial class MainWindowViewModel : ViewModelBase
         return;
 
       var editor = document.Editor;
-
-      if (string.IsNullOrWhiteSpace(editor.Settings.CompilerPath))
-        throw new InvalidOperationException("Select the Zero CLI executable in Tools > Options > Compiler before building.");
-
-      if ((document.File is null || editor.IsModified) &&
-          !await SaveAsync(document, false))
-        return;
-
-      var sourcePath = document.File?.TryGetLocalPath() ?? throw new InvalidOperationException($"Building requires a local {SourceFileExtensions.Assembly} file.");
-
-      if (!string.Equals(Path.GetExtension(sourcePath), SourceFileExtensions.Assembly, StringComparison.OrdinalIgnoreCase))
-        throw new InvalidOperationException($"Only {SourceFileExtensions.Assembly} source files can be built.");
-
-      BuildState = EditorBuildState.Building;
       var configuration = debugAfterBuild ? BuildConstants.DebugConfiguration : BuildConfiguration;
-      Status = $"Building {editor.FileName} ({configuration})";
-      BuildOutput = Status;
+      var mode = debugAfterBuild ? BuildExecutionMode.Debug : runAfterBuild ? BuildExecutionMode.Run : BuildExecutionMode.Build;
 
-      var result = await _compilerService!.BuildAsync(editor.Settings.CompilerPath, sourcePath, configuration, cleanFirst);
-
-      BuildOutput = result.Output + Environment.NewLine + $"Compiler exit code: {result.ExitCode}";
-
-      if (!result.Succeeded)
-      {
-        BuildState = EditorBuildState.Failed;
-        Status = "Build failed";
-        await _dialogs.ShowMessageAsync("Build failure", BuildOutput);
-        return;
-      }
-
-      BuildState = EditorBuildState.Idle;
-      Status = $"Build succeeded: {result.OutputPath}";
-
-      if (debugAfterBuild)
-        await LaunchDebuggerAsync(result.OutputPath, sourcePath);
-
-      if (runAfterBuild)
-      {
-        try
+      var request = new EditorExecutionRequest(
+        editor.Settings.CompilerPath,
+        configuration,
+        cleanFirst,
+        mode,
+        SaveSourceAsync: async () =>
         {
-          _programRunner!.Run(result.OutputPath, Path.GetDirectoryName(sourcePath)!);
-          Status = $"Started {result.OutputPath}";
+          if ((document.File is null || editor.IsModified) && !await SaveAsync(document, false))
+            return null;
+
+          return document.File?.TryGetLocalPath()
+            ?? throw new InvalidOperationException($"Building requires a local {SourceFileExtensions.Assembly} file.");
+        }, StartDebuggerAsync: LaunchDebuggerAsync);
+
+      var outcome = await _executionCoordinator!.ExecuteAsync(request, update =>
+      {
+        if (update.Stage == BuildExecutionStage.Build)
+        {
+          PublishBuildState(EditorBuildState.Building);
+          BuildOutput = Status = $"Building {editor.FileName} ({configuration})";
+        }
+        else if (update.Stage == BuildExecutionStage.Built)
+        {
+          PublishBuildState(EditorBuildState.Idle);
+          BuildOutput = update.Compilation!.Output + Environment.NewLine + $"Compiler exit code: {update.Compilation.ExitCode}";
+          Status = $"Build succeeded: {update.Compilation.OutputPath}";
+        }
+        else if (update.Stage == BuildExecutionStage.Completed && mode == BuildExecutionMode.Run)
+        {
+          Status = $"Started {update.Compilation!.OutputPath}";
           BuildOutput += Environment.NewLine + Status;
         }
-        catch (Exception ex)
+      });
+
+      if (outcome.Stage == BuildExecutionStage.Failed)
+      {
+        if (outcome.Error is { } error)
         {
-          BuildState = EditorBuildState.RunFailed;
-          Status = "Run failed";
-          BuildOutput += Environment.NewLine + ex.Message;
-          await _dialogs.ShowMessageAsync("Run failure", ex.Message);
+          await ReportBuildFailureAsync(error);
         }
+        else
+        {
+          PublishBuildState(EditorBuildState.Failed);
+          Status = "Build failed";
+          BuildOutput = outcome.Compilation!.Output + Environment.NewLine + $"Compiler exit code: {outcome.Compilation.ExitCode}";
+          await _dialogs.ShowMessageAsync("Build failure", BuildOutput);
+        }
+      }
+      else if (outcome.Stage == BuildExecutionStage.RunFailed)
+      {
+        PublishBuildState(EditorBuildState.RunFailed);
+        Status = "Run failed";
+        BuildOutput += Environment.NewLine + outcome.Error!.Message;
+        await _dialogs.ShowMessageAsync("Run failure", outcome.Error.Message);
       }
     }
     catch (Exception ex)
@@ -436,7 +461,8 @@ public partial class MainWindowViewModel : ViewModelBase
         ?? throw new InvalidOperationException($"Open or save a local {SourceFileExtensions.Assembly} file before cleaning.");
 
       _compilerService!.Clean(sourcePath, BuildConfiguration);
-      BuildState = EditorBuildState.Idle;
+
+      PublishBuildState(EditorBuildState.Idle);
       BuildOutput = Status = $"Cleaned {Editor.FileName} ({BuildConfiguration})";
     }
     catch (Exception ex)
@@ -556,6 +582,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     SolutionExplorer.LoadFolder(path);
     DockFactory.ShowExplorer();
+    _events?.Publish(new WorkspaceOpenedEvent(Path.GetFullPath(path)));
   }
 
   private void RemoveDocument(EditorDocument document)
@@ -577,7 +604,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
   private async Task ReportBuildFailureAsync(Exception exception)
   {
-    BuildState = EditorBuildState.Failed;
+    PublishBuildState(EditorBuildState.Failed);
     Status = "Build failed";
     BuildOutput = exception.Message;
 
