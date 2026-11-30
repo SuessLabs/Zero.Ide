@@ -6,7 +6,7 @@ Zero IDE's extensibility add-in model follows:
 * A public extension SDK
 * Named extension points.
 
-The add-in engine uses [DotNet.Addins](https://github.com/SuessLabs/DotNet.Addins), a hard fork from Mono.Addins.
+The add-in engine uses [Lite.Addins](https://github.com/SuessLabs/Lite.Addins), a hard fork from Mono.Addins.
 
 Add-ins contribute features through those contracts rather than accessing `MainWindowViewModel` directly.
 
@@ -27,14 +27,14 @@ describe planned work.
 source/
   Zero.Ide/                       # Shell and application workflows
   Zero.Ide.Extensibility/         # Public interfaces, events, and DTOs
-  Zero.Ide.Addins/                # DotNet.Addins host integration
+  Zero.Ide.Addins/                # Lite.Addins host integration
   Addins/
     Zero.Ide.Addins.Sample/
     Zero.Ide.Addins.ZeroCompiler/
     Zero.Ide.Addins.Git/
 ```
 
-Keep DotNet.Addins-specific registration and extension-node classes in
+Keep Lite.Addins-specific registration and extension-node classes in
 `Zero.Ide.Addins`. This keeps the public SDK independent of the discovery engine.
 Public contracts and their associated event payloads and DTOs should reside in
 `Zero.Ide.Extensibility`, allowing add-ins to reference the SDK without depending
@@ -90,7 +90,7 @@ and build completion callbacks on the UI thread through `IIdeExtensionContext`.
 
 | Component                                                           | Responsibility                                       |
 | ------------------------------------------------------------------- | ---------------------------------------------------- |
-| [DotNet.Addins](https://github.com/SuessLabs/DotNet.Addins)         | Discovery, dependencies, and extension registration. |
+| [Lite.Addins](https://github.com/SuessLabs/Lite.Addins)         | Discovery, dependencies, and extension registration. |
 | Prism                                                               | Host dependency injection and view models.           |
 | [Lite.StateMachine](https://github.com/SuessLabs/Lite.StateMachine) | Build and debug workflow orchestration.              |
 | [Lite.EventIPC](https://github.com/SuessLabs/Lite.EventIpc)         | Notifications between the host and extensions.       |
@@ -104,16 +104,16 @@ needed. Avoid eagerly resolving every extension object.
 Initially, require a restart for activation changes. Defer live unloading until
 extension cleanup is established.
 
-## DotNet.Addins integration prerequisites
+## Lite.Addins integration prerequisites
 
 At the time of this review, the fork retains the `Mono.Addins` assembly name and
 namespace and targets `netstandard2.0` and `net472`. Start compatibility testing
 with the core library's `netstandard2.0` target against Zero IDE's .NET 10 host.
-See the [core project](https://github.com/SuessLabs/DotNet.Addins/blob/develop/Mono.Addins/Mono.Addins.csproj)
-and [framework targets](https://github.com/SuessLabs/DotNet.Addins/blob/develop/TargetFrameworks.props).
+See the [core project](https://github.com/SuessLabs/Lite.Addins/blob/develop/Mono.Addins/Mono.Addins.csproj)
+and [framework targets](https://github.com/SuessLabs/Lite.Addins/blob/develop/TargetFrameworks.props).
 
 The build uses the fork's core and Cecil reflector projects when present under
-`libs/DotNet.Addins`. A checkout without the fork uses the Mono.Addins and
+`libs/Lite.Addins`. A checkout without the fork uses the Mono.Addins and
 Mono.Addins.CecilReflector NuGet packages at version `1.4.1`.
 
 ## Built In Add-ins
