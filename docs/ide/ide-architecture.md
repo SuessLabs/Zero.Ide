@@ -106,15 +106,17 @@ extension cleanup is established.
 
 ## Lite.Addins integration prerequisites
 
-At the time of this review, the fork retains the `Mono.Addins` assembly name and
-namespace and targets `netstandard2.0` and `net472`. Start compatibility testing
-with the core library's `netstandard2.0` target against Zero IDE's .NET 10 host.
-See the [core project](https://github.com/SuessLabs/Lite.Addins/blob/develop/Mono.Addins/Mono.Addins.csproj)
+The fork uses the `Lite.Addins` assembly name and namespace and targets `net10.0`,
+matching Zero IDE's .NET 10 host.
+See the [core project](https://github.com/SuessLabs/Lite.Addins/blob/develop/Lite.Addins/Lite.Addins.csproj)
 and [framework targets](https://github.com/SuessLabs/Lite.Addins/blob/develop/TargetFrameworks.props).
 
-The build uses the fork's core and Cecil reflector projects when present under
-`libs/Lite.Addins`. A checkout without the fork uses the Mono.Addins and
-Mono.Addins.CecilReflector NuGet packages at version `1.4.1`.
+The build references the fork's core and Cecil reflector projects under
+`libs/Lite.Addins`. Initialize the submodule before building:
+
+```shell
+git submodule update --init --recursive
+```
 
 ## Built In Add-ins
 

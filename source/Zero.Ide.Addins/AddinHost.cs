@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Mono.Addins;
+using Lite.Addins;
 using Zero.Ide.Extensibility;
 
 namespace Zero.Ide.Addins;
@@ -113,7 +113,7 @@ public sealed class AddinHost : IDisposable
     if (!_engine.IsInitialized)
       return;
 
-    // Mono.Addins can invalidate its registry before clearing cached extension nodes.
+    // Lite.Addins can invalidate its registry before clearing cached extension nodes.
     try
     {
       _engine.Shutdown();

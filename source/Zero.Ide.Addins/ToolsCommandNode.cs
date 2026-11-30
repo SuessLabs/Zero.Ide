@@ -1,7 +1,7 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
-using Mono.Addins;
+using Lite.Addins;
 
 namespace Zero.Ide.Addins;
 
