@@ -28,7 +28,7 @@ namespace Zero.Ide.Views
       try
       {
         var commands = host.Discover();
-        var context = new AddinContext(shell.DockFactory, events);
+        var context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
 
         foreach (var command in commands)
         {

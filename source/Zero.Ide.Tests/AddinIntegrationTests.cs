@@ -3,10 +3,15 @@
 
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
@@ -19,11 +24,224 @@ using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Tests;
 
-/// <summary>Verifies the packaged sample can be discovered, activated, docked, and updated by a build notification.</summary>
+/// <summary>Verifies discovery and docked interactions for the packaged add-ins.</summary>
 [TestClass]
 [DoNotParallelize]
 public class AddinIntegrationTests
 {
+  /// <summary>Verifies manifest discovery and the rendered Git panel follow the current workspace and show real Git changes.</summary>
+  [TestMethod]
+  public async Task GitPanelShowsCurrentWorkspaceBranchAndChangesAsync()
+  {
+    using var fixture = new TemporaryDirectory();
+    var workspace = Directory.CreateDirectory(Path.Combine(fixture.Path, "workspace with spaces")).FullName;
+    var outside = Directory.CreateDirectory(Path.Combine(fixture.Path, "ordinary folder")).FullName;
+    await RunGitAsync(workspace, "init", "--initial-branch=topic");
+    File.WriteAllText(Path.Combine(workspace, "tracked.zasm"), "ret");
+    File.WriteAllText(Path.Combine(workspace, "old name.zasm"), "nop");
+    await RunGitAsync(workspace, "add", ".");
+    await RunGitAsync(workspace, "-c", "user.name=IDE Test", "-c", "user.email=ide@example.invalid",
+      "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + Path.Combine(fixture.Path, "no-hooks"),
+      "commit", "-m", "Fixture");
+    File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nnop");
+    await RunGitAsync(workspace, "add", "tracked.zasm");
+    File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nint3");
+    File.WriteAllText(Path.Combine(workspace, "café.zasm"), "ret");
+    await RunGitAsync(workspace, "mv", "old name.zasm", "new name.zasm");
+
+    using var host = new AddinHost();
+    var command = host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "packages"))
+      .Single(item => item.Label == "Git");
+
+    await HeadlessTest.RunAsync(async () =>
+    {
+      using var events = new IdeEventService();
+      var dialogs = new Mock<IEditorDialogService>();
+      dialogs.SetupSequence(d => d.OpenFolderAsync()).ReturnsAsync(workspace).ReturnsAsync(outside);
+      using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
+      var context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
+      var window = new Window
+      {
+        Width = 1000,
+        Height = 700,
+        Content = new DockControl { Layout = shell.Layout, Factory = shell.DockFactory, InitializeFactory = false, InitializeLayout = false },
+      };
+
+      try
+      {
+        window.Show();
+        command.Execute(context);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        var view = window.GetVisualDescendants().OfType<Views.AddinTreePanelView>().Single();
+        var panel = (AddinTreePanel)view.DataContext!;
+        Assert.Contains("Open a workspace folder", panel.Text);
+
+        await WaitForPanelAsync(panel, "Branch: topic", shell.CmdOpenFolder.Execute);
+        Assert.AreEqual("Staged (2)", panel.Items[0].Label);
+        Assert.AreEqual("Unstaged (2)", panel.Items[1].Label);
+        Assert.IsTrue(panel.Items[0].Children!.Any(item => item.Label == "old name.zasm → new name.zasm — Renamed"));
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "café.zasm — Untracked"));
+
+        var staged = await OpenDiffAsync(window, "Staged (2)", "tracked.zasm — Modified", "HEAD");
+        Assert.AreEqual("Index", staged.Diff.RightTitle);
+        Assert.IsTrue(staged.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("nop", StringComparison.Ordinal)));
+        Assert.IsFalse(staged.Diff.Rows.Any(row => row.Right.Contains("int3", StringComparison.Ordinal)));
+        Assert.IsFalse(shell.HasActiveDocument);
+
+        var unstaged = await OpenDiffAsync(window, "Unstaged (2)", "tracked.zasm — Modified", "Index");
+        Assert.AreEqual("Working tree", unstaged.Diff.RightTitle);
+        Assert.IsTrue(unstaged.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("int3", StringComparison.Ordinal)));
+        Assert.AreNotSame(staged, unstaged);
+
+        var untracked = await OpenDiffAsync(window, "Unstaged (2)", "café.zasm — Untracked", "New file");
+        Assert.IsTrue(untracked.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("ret", StringComparison.Ordinal)));
+        var documentDock = untracked.Owner!;
+        Assert.IsTrue(shell.CmdCloseDocument.CanExecute());
+        shell.CmdCloseDocument.Execute();
+        Assert.IsFalse(((Dock.Model.Core.IDock)documentDock).VisibleDockables!.Contains(untracked));
+
+        await UseGitMenuAsync(window, panel, "Unstaged (2)", "café.zasm — Untracked", "Stage", "Staged (3)");
+        Assert.IsTrue(panel.Items[0].Children!.Any(item => item.Label == "café.zasm — Added"));
+        await UseGitMenuAsync(window, panel, "Staged (3)", "café.zasm — Added", "Unstage", "Staged (2)");
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "café.zasm — Untracked"));
+
+        await UseGitMenuAsync(window, panel, "Staged (2)", "old name.zasm → new name.zasm — Renamed", "Unstage", "Staged (1)");
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "old name.zasm — Deleted"));
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "new name.zasm — Untracked"));
+        Assert.AreEqual("nop", File.ReadAllText(Path.Combine(workspace, "new name.zasm")));
+
+        await WaitForPanelAsync(panel, "not in a Git repository", shell.CmdOpenFolder.Execute);
+        Assert.DoesNotContain("Branch: topic", panel.Text);
+        Assert.IsEmpty(panel.Items);
+      }
+      finally
+      {
+        host.Dispose();
+        window.Close();
+      }
+    });
+  }
+
+  /// <summary>Double-clicks a rendered file leaf and waits for its diff to appear in the document dock.</summary>
+  /// <param name="window">The headless window containing the Git tree and document dock.</param>
+  /// <param name="section">The section heading containing the leaf.</param>
+  /// <param name="label">The displayed file label.</param>
+  /// <param name="leftTitle">The left side heading identifying the expected comparison.</param>
+  /// <returns>The docked document displaying the selected file's comparison.</returns>
+  private static async Task<AddinDiffDocument> OpenDiffAsync(Window window, string section, string label, string leftTitle)
+  {
+    var (_, point) = FindFileRow(window, section, label);
+    for (var i = 0; i < 2; i++)
+    {
+      window.MouseDown(point, MouseButton.Left);
+      window.MouseUp(point, MouseButton.Left);
+    }
+
+    var timer = Stopwatch.StartNew();
+    while (timer.Elapsed < TimeSpan.FromSeconds(10))
+    {
+      window.UpdateLayout();
+      if (window.GetVisualDescendants().OfType<Views.AddinDiffView>()
+        .FirstOrDefault(view => view.IsEffectivelyVisible)?.DataContext is AddinDiffDocument diff && diff.Diff.LeftTitle == leftTitle)
+        return diff;
+
+      await Task.Delay(20);
+    }
+
+    Assert.Fail($"No visible diff opened with heading '{leftTitle}'.");
+    return null!;
+  }
+
+  /// <summary>Uses a rendered file row's context menu and waits for the updated staged count.</summary>
+  /// <param name="window">The headless window containing the tree.</param>
+  /// <param name="panel">The panel receiving the refreshed Git status.</param>
+  /// <param name="section">The heading containing the selected file.</param>
+  /// <param name="label">The displayed file label.</param>
+  /// <param name="action">The expected action in the menu.</param>
+  /// <param name="expectedSection">The new staged heading.</param>
+  private static async Task UseGitMenuAsync(Window window, AddinTreePanel panel, string section, string label, string action,
+    string expectedSection)
+  {
+    var (item, point) = FindFileRow(window, section, label);
+    window.MouseDown(point, MouseButton.Right);
+    window.MouseUp(point, MouseButton.Right);
+    Dispatcher.UIThread.RunJobs();
+
+    var menu = item.ContextMenu;
+    Assert.IsNotNull(menu);
+    Assert.IsTrue(menu.IsOpen);
+
+    var entry = (MenuItem)menu.Items.Single()!;
+    Assert.AreEqual(action, entry.Header);
+    entry.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+    menu.Close();
+
+    var timer = Stopwatch.StartNew();
+    while (panel.Items.FirstOrDefault()?.Label != expectedSection && timer.Elapsed < TimeSpan.FromSeconds(10))
+      await Task.Delay(20);
+
+    Assert.AreEqual(expectedSection, panel.Items.FirstOrDefault()?.Label, panel.Text);
+  }
+
+  /// <summary>Finds a rendered file row and its input position in the window.</summary>
+  /// <param name="window">The headless window containing the tree.</param>
+  /// <param name="section">The heading containing the file.</param>
+  /// <param name="label">The displayed file label.</param>
+  /// <returns>The file row and a point within its label.</returns>
+  private static (TreeViewItem Item, Point Position) FindFileRow(Window window, string section, string label)
+  {
+    Dispatcher.UIThread.RunJobs();
+    window.UpdateLayout();
+
+    var item = window.GetVisualDescendants().OfType<TreeViewItem>()
+      .Single(node => node.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var name } && name == label &&
+        node.FindAncestorOfType<TreeViewItem>()?.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var group } && group == section);
+
+    var text = item.GetVisualDescendants().OfType<TextBlock>().First(block => block.Text == label);
+    return (item, text.TranslatePoint(new Point(5, text.Bounds.Height / 2), window)!.Value);
+  }
+
+  /// <summary>Runs a Git command in an isolated test repository.</summary>
+  /// <param name="directory">The temporary repository directory.</param>
+  /// <param name="arguments">The Git arguments to execute.</param>
+  private static async Task RunGitAsync(string directory, params string[] arguments)
+  {
+    var start = new ProcessStartInfo("git") { WorkingDirectory = directory, UseShellExecute = false, RedirectStandardError = true };
+    foreach (var argument in arguments)
+      start.ArgumentList.Add(argument);
+
+    using var process = Process.Start(start)!;
+    var error = process.StandardError.ReadToEndAsync();
+    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    Assert.AreEqual(0, process.ExitCode, await error);
+  }
+
+  /// <summary>Waits for a triggered workspace operation to update the add-in panel.</summary>
+  /// <param name="panel">The docked panel whose text is observed.</param>
+  /// <param name="expected">The expected substring of the resulting panel text.</param>
+  /// <param name="trigger">The operation that changes the workspace.</param>
+  private static async Task WaitForPanelAsync(AddinTextPanel panel, string expected, Action trigger)
+  {
+    var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var observable = (INotifyPropertyChanged)panel;
+    PropertyChangedEventHandler handler = (_, args) =>
+    {
+      if (args.PropertyName == nameof(panel.Text) && panel.Text.Contains(expected, StringComparison.Ordinal))
+        changed.TrySetResult();
+    };
+    observable.PropertyChanged += handler;
+    try
+    {
+      trigger();
+      await changed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+    finally
+    {
+      observable.PropertyChanged -= handler;
+    }
+  }
+
   /// <summary>Loads the sample through the real registry and checks the rendered dock panel after a Lite.EventIPC notification.</summary>
   [TestMethod]
   public async Task BuildMonitorDiscoversAndRendersCompilerResultAsync()
@@ -90,7 +308,20 @@ public class AddinIntegrationTests
     /// <summary>Gets the absolute path of the registry created just for this test.</summary>
     public string Path { get; } = Directory.CreateTempSubdirectory("zero-addins-test-").FullName;
 
-    /// <summary>Deletes the test registry after the add-in engine has shut down.</summary>
-    public void Dispose() => Directory.Delete(Path, recursive: true);
+    /// <summary>Deletes the fixture, including Git objects that are read-only on Windows.</summary>
+    public void Dispose()
+    {
+      if (OperatingSystem.IsWindows())
+      {
+        foreach (var file in Directory.EnumerateFiles(Path, "*", SearchOption.AllDirectories))
+        {
+          var attributes = File.GetAttributes(file);
+          if ((attributes & FileAttributes.ReadOnly) != 0)
+            File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
+        }
+      }
+
+      Directory.Delete(Path, recursive: true);
+    }
   }
 }

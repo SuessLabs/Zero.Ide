@@ -30,6 +30,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private readonly IUpdateService? _updates;
 
   private EditorDocument? _activeDocument;
+  private AddinDiffDocument? _activeDiff;
   private string _buildConfiguration = BuildConstants.DebugConfiguration;
   private string _buildOutput = string.Empty;
   private EditorBuildState _buildState;
@@ -67,11 +68,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     CmdSaveAs = CreateCommand(async () => { if (ActiveDocument is { } document) await SaveAsync(document, true); }, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
     CmdSaveAll = CreateCommand(SaveAllAsync);
 
-    CmdCloseDocument = CreateCommand(async () =>
-    {
-      if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
-        RemoveDocument(document);
-    }, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
+    CmdCloseDocument = CreateCommand(CloseActiveDocumentAsync, () => HasClosableDocument)
+      .ObservesProperty(() => HasClosableDocument);
 
     CmdOpenFolder = CreateCommand(OpenFolderAsync);
     CmdShowSolutionExplorer = CreateCommand(ShowSolutionExplorerAsync);
@@ -178,6 +176,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public ObservableCollection<EditorDocument> Documents { get; } = [];
   public EditorViewModel Editor => ActiveDocument?.Editor ?? _emptyEditor;
   public bool HasActiveDocument => ActiveDocument is not null;
+  /// <summary>Gets whether the active source or comparison tab can be closed.</summary>
+  public bool HasClosableDocument => HasActiveDocument || _activeDiff is not null;
   public bool HasBuildFailed => BuildState == EditorBuildState.Failed;
   public bool HasRunFailed => BuildState == EditorBuildState.RunFailed;
   public bool IsBuilding => BuildState == EditorBuildState.Building;
@@ -213,6 +213,30 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       return;
 
     _activeDocument = document;
+    _activeDiff = null;
+    NotifyActiveDocumentChanged();
+  }
+
+  /// <summary>Activates a read-only comparison and clears the active source editor.</summary>
+  /// <param name="diff">The comparison taking focus.</param>
+  internal void ActivateDiff(AddinDiffDocument diff)
+  {
+    if (ReferenceEquals(_activeDiff, diff))
+      return;
+
+    _activeDocument = null;
+    _activeDiff = diff;
+    NotifyActiveDocumentChanged();
+  }
+
+  /// <summary>Clears a closed comparison if another document has yet to take focus.</summary>
+  /// <param name="diff">The comparison that was closed.</param>
+  internal void OnDiffClosed(AddinDiffDocument diff)
+  {
+    if (!ReferenceEquals(_activeDiff, diff))
+      return;
+
+    _activeDiff = null;
     NotifyActiveDocumentChanged();
   }
 
@@ -528,6 +552,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     RaisePropertyChanged(nameof(ActiveDocument));
     RaisePropertyChanged(nameof(Editor));
     RaisePropertyChanged(nameof(HasActiveDocument));
+    RaisePropertyChanged(nameof(HasClosableDocument));
     RaisePropertyChanged(nameof(Title));
   }
 
@@ -586,6 +611,15 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     SolutionExplorer.LoadFolder(path);
     DockFactory.ShowExplorer();
     _events?.Publish(new WorkspaceOpenedEvent(Path.GetFullPath(path)));
+  }
+
+  /// <summary>Closes the active comparison or prompts for unsaved source changes before closing.</summary>
+  private async Task CloseActiveDocumentAsync()
+  {
+    if (_activeDiff is { } diff)
+      DockFactory.RemoveDiff(diff);
+    else if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
+      RemoveDocument(document);
   }
 
   private void RemoveDocument(EditorDocument document)

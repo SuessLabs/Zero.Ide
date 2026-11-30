@@ -1,0 +1,11 @@
+<Addin id="Zero.Ide.Addins.Git" version="1.0" name="Git">
+  <Runtime>
+    <Import assembly="Zero.Ide.Addins.Git.dll" />
+  </Runtime>
+  <Dependencies>
+    <Addin id="Zero.Ide" version="1.0" />
+  </Dependencies>
+  <Extension path="/Zero/Ide/Commands">
+    <Command id="Zero.Ide.Git.ShowStatus" label="Git" class="Zero.Ide.Addins.Git.ShowGitCommand" />
+  </Extension>
+</Addin>

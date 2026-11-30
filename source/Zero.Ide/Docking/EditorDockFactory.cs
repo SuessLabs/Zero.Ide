@@ -10,6 +10,7 @@ using Dock.Model.Core;
 using Dock.Model.Mvvm;
 using Dock.Model.Mvvm.Controls;
 using Zero.Ide.Input;
+using Zero.Ide.Extensibility;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Docking;
@@ -54,7 +55,7 @@ public sealed class EditorDockFactory : Factory
   public override void CloseAllDockables(IDockable dockable)
   {
     if (dockable.Owner is IDock dock && dock.VisibleDockables is { } visible)
-      _ = _owner.CloseDocumentsAsync(DocumentsInRange(visible, 0, visible.Count));
+      _ = CloseDocumentsInRangeAsync(visible, 0, visible.Count);
   }
 
   public override void CloseDockable(IDockable dockable)
@@ -65,7 +66,12 @@ public sealed class EditorDockFactory : Factory
       return;
     }
 
-    if (!_owner.IsBusy)
+    if (_owner.IsBusy)
+      return;
+
+    if (dockable is AddinDiffDocument diff)
+      RemoveDiff(diff);
+    else
       base.CloseDockable(dockable);
   }
 
@@ -82,19 +88,19 @@ public sealed class EditorDockFactory : Factory
   public override void CloseLeftDockables(IDockable dockable)
   {
     if (dockable.Owner is IDock dock && dock.VisibleDockables is { } visible)
-      _ = _owner.CloseDocumentsAsync(DocumentsInRange(visible, 0, visible.IndexOf(dockable)));
+      _ = CloseDocumentsInRangeAsync(visible, 0, visible.IndexOf(dockable));
   }
 
   public override void CloseOtherDockables(IDockable dockable)
   {
     if (dockable.Owner is IDock dock && dock.VisibleDockables is { } visible)
-      _ = _owner.CloseDocumentsAsync(DocumentsInRange(visible, 0, visible.Count, dockable));
+      _ = CloseDocumentsInRangeAsync(visible, 0, visible.Count, dockable);
   }
 
   public override void CloseRightDockables(IDockable dockable)
   {
     if (dockable.Owner is IDock dock && dock.VisibleDockables is { } visible)
-      _ = _owner.CloseDocumentsAsync(DocumentsInRange(visible, visible.IndexOf(dockable) + 1, visible.Count));
+      _ = CloseDocumentsInRangeAsync(visible, visible.IndexOf(dockable) + 1, visible.Count);
   }
 
   public override IRootDock CreateLayout()
@@ -155,6 +161,10 @@ public sealed class EditorDockFactory : Factory
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
     }
+    else if (dockable is AddinDiffDocument diff)
+    {
+      _owner.ActivateDiff(diff);
+    }
   }
 
   public override void OnFocusedDockableChanged(IDockable? dockable)
@@ -164,6 +174,10 @@ public sealed class EditorDockFactory : Factory
     {
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
+    }
+    else if (dockable is AddinDiffDocument diff)
+    {
+      _owner.ActivateDiff(diff);
     }
   }
 
@@ -187,6 +201,14 @@ public sealed class EditorDockFactory : Factory
   }
 
   public void RemoveDocument(EditorDocument document) => base.CloseDockable(document);
+
+  /// <summary>Removes a comparison tab and updates the active editor selection.</summary>
+  /// <param name="diff">The read-only comparison to close.</param>
+  internal void RemoveDiff(AddinDiffDocument diff)
+  {
+    base.CloseDockable(diff);
+    _owner.OnDiffClosed(diff);
+  }
 
   public void SetDebuggerVisible(bool visible)
   {
@@ -264,14 +286,55 @@ public sealed class EditorDockFactory : Factory
       window.Title = $"{document.DisplayTitle} — Zero IDE";
   }
 
-  private static List<EditorDocument> DocumentsInRange(IList<IDockable> items, int start, int end, IDockable? exclude = null)
+  /// <summary>Shows a read-only diff in the document dock and reuses the tab for the same comparison.</summary>
+  /// <param name="id">The comparison identifier.</param>
+  /// <param name="title">The document tab title.</param>
+  /// <param name="diff">The headings and aligned lines to display.</param>
+  internal void ShowAddinDiff(string id, string title, IdeDiff diff)
+  {
+    if (_documents.VisibleDockables is { } documents)
+    {
+      foreach (var item in documents)
+      {
+        if (item is AddinDiffDocument existing && existing.Id == id)
+        {
+          existing.Diff = diff;
+          SetActiveDockable(existing);
+          SetFocusedDockable(_documents, existing);
+          return;
+        }
+      }
+    }
+
+    var document = new AddinDiffDocument { Id = id, Title = title, Diff = diff, CanClose = true, CanFloat = false, CanPin = false };
+    AddDockable(_documents, document);
+    SetActiveDockable(document);
+    SetFocusedDockable(_documents, document);
+  }
+
+  /// <summary>Closes a set of source and comparison tabs after any required save confirmations succeed.</summary>
+  /// <param name="items">The visible dock items at the start of the close operation.</param>
+  /// <param name="start">The first item index to close.</param>
+  /// <param name="end">The exclusive end index.</param>
+  /// <param name="exclude">The item to leave open for Close Other Tabs.</param>
+  private async Task CloseDocumentsInRangeAsync(IList<IDockable> items, int start, int end, IDockable? exclude = null)
   {
     var documents = new List<EditorDocument>();
+    var diffs = new List<AddinDiffDocument>();
     for (int i = start; i < end; i++)
-      if (items[i] is EditorDocument document && !ReferenceEquals(document, exclude))
-        documents.Add(document);
+    {
+      if (ReferenceEquals(items[i], exclude))
+        continue;
 
-    return documents;
+      if (items[i] is EditorDocument document)
+        documents.Add(document);
+      else if (items[i] is AddinDiffDocument diff)
+        diffs.Add(diff);
+    }
+
+    if (await _owner.CloseDocumentsAsync(documents))
+      foreach (var diff in diffs)
+        RemoveDiff(diff);
   }
 
   private static IDockable? FirstContent(IList<IDockable>? items)

@@ -78,6 +78,9 @@ public sealed class SolutionExplorerViewModel : Tool
 
   public ObservableCollection<WorkspaceNode> Roots { get; } = [];
 
+  /// <summary>Gets the folder currently open in Solution Explorer, if any.</summary>
+  internal string? WorkspacePath => _workspacePath;
+
   /// <summary>Gets or sets the workspace item targeted by the context menu.</summary>
   public WorkspaceNode? SelectedNode { get => _selectedNode; set => SetProperty(ref _selectedNode, value); }
 

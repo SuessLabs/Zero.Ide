@@ -7,7 +7,7 @@ using Zero.Ide.Extensibility;
 namespace Zero.Ide.Docking;
 
 /// <summary>Adapts an SDK text panel to a Dock tool owned by the IDE.</summary>
-internal sealed class AddinTextPanel : Tool, IIdeTextPanel
+internal class AddinTextPanel : Tool, IIdeTextPanel
 {
   private string _text = string.Empty;
 
