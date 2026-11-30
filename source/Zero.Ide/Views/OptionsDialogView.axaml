@@ -145,12 +145,6 @@
                   VerticalAlignment="Bottom"
                   Orientation="Horizontal"
                   Spacing="8">
-        <StackPanel.Styles>
-          <Style Selector="Button">
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-          </Style>
-        </StackPanel.Styles>
 
         <Button Content="OK"
                 MinWidth="80"
