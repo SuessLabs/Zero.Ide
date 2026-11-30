@@ -54,7 +54,20 @@ public interface IIdeTreePanel : IIdeTextPanel
 {
   /// <summary>Gets or sets the tree roots on the UI thread.</summary>
   IReadOnlyList<IdeTreeItem> Items { get; set; }
+
+  /// <summary>Gets or sets an optional text input and submit action on the UI thread.</summary>
+  IdeTreePanelInput? Input { get; set; }
+
+  /// <summary>Gets or sets the current text in the panel's input field on the UI thread.</summary>
+  string InputText { get; set; }
 }
+
+/// <summary>Describes a text input with a submit button for a tree panel.</summary>
+/// <param name="Prompt">The placeholder and accessible name of the input field.</param>
+/// <param name="ButtonLabel">The text displayed on the submit button.</param>
+/// <param name="Submit">The callback receiving the entered text.</param>
+/// <param name="CanSubmit">Whether the add-in currently allows submission.</param>
+public sealed record IdeTreePanelInput(string Prompt, string ButtonLabel, Action<string> Submit, bool CanSubmit = false);
 
 /// <summary>Describes a tree section or an item that can be opened.</summary>
 /// <param name="Label">The text displayed in the tree.</param>
