@@ -8,4 +8,11 @@
     <Project Path="Addins/Zero.Ide.Addins.Sample/Zero.Ide.Addins.Sample.csproj" />
     <Project Path="Addins/Zero.Ide.Addins.ZeroCompiler/Zero.Ide.Addins.ZeroCompiler.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../libs/ZeroCompiler/source/Zero/Zero.csproj" />
+    <Project Path="../libs/ZeroCompiler/source/Zero.Dbg/Zero.Dbg.csproj" />
+    <Project Path="../libs/ZeroCompiler/source/Zero.Dbg.WinPe/Zero.Dbg.WinPe.csproj" />
+    <Project Path="../libs/Lite.Addins/Lite.Addins/Lite.Addins.csproj" />
+    <Project Path="../libs/Lite.Addins/Lite.Addins.CecilReflector/Lite.Addins.CecilReflector.csproj" />
+  </Folder>
 </Solution>
