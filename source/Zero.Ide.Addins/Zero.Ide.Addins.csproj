@@ -1,13 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <DotNetAddinsProject Condition="'$(DotNetAddinsProject)' == ''">$(MSBuildThisFileDirectory)../../libs/DotNet.Addins/Mono.Addins/Mono.Addins.csproj</DotNetAddinsProject>
-    <DotNetAddinsReflectorProject>$([System.IO.Path]::GetDirectoryName('$(DotNetAddinsProject)'))/../Mono.Addins.CecilReflector/Mono.Addins.CecilReflector.csproj</DotNetAddinsReflectorProject>
+    <LiteAddinsProject Condition="'$(LiteAddinsProject)' == ''">$(MSBuildThisFileDirectory)../../libs/Lite.Addins/Lite.Addins/Lite.Addins.csproj</LiteAddinsProject>
+    <LiteAddinsReflectorProject>$([System.IO.Path]::GetDirectoryName('$(LiteAddinsProject)'))/../Lite.Addins.CecilReflector/Lite.Addins.CecilReflector.csproj</LiteAddinsReflectorProject>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
-    <ProjectReference Include="$(DotNetAddinsProject)" Condition="Exists('$(DotNetAddinsProject)')" />
-    <ProjectReference Include="$(DotNetAddinsReflectorProject)" Condition="Exists('$(DotNetAddinsProject)')" />
-    <PackageReference Include="Mono.Addins" Condition="!Exists('$(DotNetAddinsProject)')" />
-    <PackageReference Include="Mono.Addins.CecilReflector" Condition="!Exists('$(DotNetAddinsProject)')" />
+    <ProjectReference Include="$(LiteAddinsProject)" />
+    <ProjectReference Include="$(LiteAddinsReflectorProject)" />
   </ItemGroup>
 </Project>
