@@ -37,12 +37,14 @@ public class AddinIntegrationTests
     var workspace = Directory.CreateDirectory(Path.Combine(fixture.Path, "workspace with spaces")).FullName;
     var outside = Directory.CreateDirectory(Path.Combine(fixture.Path, "ordinary folder")).FullName;
     await RunGitAsync(workspace, "init", "--initial-branch=topic");
+    await RunGitAsync(workspace, "config", "user.name", "IDE Test");
+    await RunGitAsync(workspace, "config", "user.email", "ide@example.invalid");
+    await RunGitAsync(workspace, "config", "commit.gpgsign", "false");
+    await RunGitAsync(workspace, "config", "core.hooksPath", Path.Combine(fixture.Path, "no-hooks"));
     File.WriteAllText(Path.Combine(workspace, "tracked.zasm"), "ret");
     File.WriteAllText(Path.Combine(workspace, "old name.zasm"), "nop");
     await RunGitAsync(workspace, "add", ".");
-    await RunGitAsync(workspace, "-c", "user.name=IDE Test", "-c", "user.email=ide@example.invalid",
-      "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + Path.Combine(fixture.Path, "no-hooks"),
-      "commit", "-m", "Fixture");
+    await RunGitAsync(workspace, "commit", "-m", "Fixture");
     File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nnop");
     await RunGitAsync(workspace, "add", "tracked.zasm");
     File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nint3");
@@ -111,9 +113,49 @@ public class AddinIntegrationTests
         Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "new name.zasm — Untracked"));
         Assert.AreEqual("nop", File.ReadAllText(Path.Combine(workspace, "new name.zasm")));
 
+        var message = view.FindControl<TextBox>("PanelInput")!;
+        var commit = view.FindControl<Button>("PanelSubmit")!;
+        Assert.AreEqual("Commit", commit.Content);
+        Assert.IsFalse(commit.IsEffectivelyEnabled);
+        const string commitMessage = "Update the staged file\n\nKeep working tree edits.";
+        message.Text = commitMessage;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsTrue(commit.IsEffectivelyEnabled);
+
+        var indexLock = Path.Combine(workspace, ".git", "index.lock");
+        File.WriteAllText(indexLock, string.Empty);
+        try
+        {
+          await WaitForPanelAsync(panel, "Unable to commit staged files", ClickCommit);
+          Assert.AreEqual(commitMessage, message.Text);
+          Assert.AreEqual("Staged (1)", panel.Items[0].Label);
+        }
+        finally
+        {
+          File.Delete(indexLock);
+        }
+
+        await WaitForPanelAsync(panel, "Committed staged files.", ClickCommit);
+        Assert.AreEqual(string.Empty, message.Text);
+        Assert.AreEqual("Staged (0)", panel.Items[0].Label);
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "tracked.zasm — Modified"));
+        message.Text = "Another commit";
+        Assert.IsFalse(commit.IsEffectivelyEnabled);
+        Assert.AreEqual(commitMessage, (await RunGitAsync(workspace, "log", "-1", "--format=%B")).TrimEnd().Replace("\r\n", "\n"));
+        Assert.AreEqual("ret\nnop", await RunGitAsync(workspace, "show", "HEAD:tracked.zasm"));
+
         await WaitForPanelAsync(panel, "not in a Git repository", shell.CmdOpenFolder.Execute);
         Assert.DoesNotContain("Branch: topic", panel.Text);
         Assert.IsEmpty(panel.Items);
+
+        void ClickCommit()
+        {
+          window.UpdateLayout();
+          var position = commit.TranslatePoint(new Point(commit.Bounds.Width / 2, commit.Bounds.Height / 2), window)!.Value;
+          window.MouseDown(position, MouseButton.Left);
+          window.MouseUp(position, MouseButton.Left);
+        }
       }
       finally
       {
@@ -205,16 +247,25 @@ public class AddinIntegrationTests
   /// <summary>Runs a Git command in an isolated test repository.</summary>
   /// <param name="directory">The temporary repository directory.</param>
   /// <param name="arguments">The Git arguments to execute.</param>
-  private static async Task RunGitAsync(string directory, params string[] arguments)
+  /// <returns>The command's standard output.</returns>
+  private static async Task<string> RunGitAsync(string directory, params string[] arguments)
   {
-    var start = new ProcessStartInfo("git") { WorkingDirectory = directory, UseShellExecute = false, RedirectStandardError = true };
+    var start = new ProcessStartInfo("git")
+    {
+      WorkingDirectory = directory,
+      UseShellExecute = false,
+      RedirectStandardError = true,
+      RedirectStandardOutput = true,
+    };
     foreach (var argument in arguments)
       start.ArgumentList.Add(argument);
 
     using var process = Process.Start(start)!;
     var error = process.StandardError.ReadToEndAsync();
+    var output = process.StandardOutput.ReadToEndAsync();
     await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
     Assert.AreEqual(0, process.ExitCode, await error);
+    return await output;
   }
 
   /// <summary>Waits for a triggered workspace operation to update the add-in panel.</summary>

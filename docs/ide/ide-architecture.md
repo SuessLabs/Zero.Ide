@@ -128,6 +128,7 @@ Zero compiler support ships as the default add-in.
 * Untracked files appear under Unstaged. Double-click a file to open a read-only, side-by-side diff in a docked editor tab.
 * Staged diffs compare HEAD with the index, and unstaged diffs compare the index with the working tree.
 * Right-click a file to Stage or Unstage it.
-* The panel refreshes after either action, when the workspace changes, or when the command is used again.
+* Enter a commit message and click **Commit** to commit staged files. A successful commit clears the message.
+* The panel refreshes after staging, unstaging, or committing, when the workspace changes, or when the command is used again.
 * The add-in uses the Git executable on the system PATH.
 
