@@ -6,39 +6,33 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Headless;
 
+[assembly: AvaloniaTestApplication(typeof(Zero.Ide.Tests.DebuggerDockRenderingTests.DockingTestApp))]
+
 namespace Zero.Ide.Tests;
 
-/// <summary>Runs complete UI test callbacks and shuts down their headless session without blocking its own dispatcher thread.</summary>
+/// <summary>Runs UI callbacks through Avalonia's assembly-scoped session with an isolated application for each dispatch.</summary>
 internal static class HeadlessTest
 {
-  /// <summary>Runs a synchronous UI test with safe session cleanup even when an assertion fails.</summary>
+  /// <summary>Runs a synchronous UI test and propagates assertions to the test runner.</summary>
   /// <param name="action">The test assertions and UI operations to execute on the headless dispatcher.</param>
-  /// <returns>A task that completes after the test callback and session cleanup finish.</returns>
+  /// <returns>A task that completes when the callback finishes.</returns>
   public static Task RunAsync(Action action) => RunAsync(() =>
   {
     action();
     return Task.CompletedTask;
   });
 
-  /// <summary>Awaits every asynchronous UI operation and disposes the session on a worker thread to avoid dispatcher self-deadlocks.</summary>
-  /// <param name="action">The asynchronous test callback whose full completion or failure must be observed.</param>
-  /// <returns>A task that propagates callback failures after the headless session has shut down.</returns>
+  /// <summary>Awaits an asynchronous UI test using the session shared by the test assembly.</summary>
+  /// <param name="action">The asynchronous callback to execute on the headless dispatcher.</param>
+  /// <returns>A task that propagates callback failures to the test runner.</returns>
   public static async Task RunAsync(Func<Task> action)
   {
-    var session = HeadlessUnitTestSession.StartNew(typeof(DebuggerDockRenderingTests.DockingTestApp));
-    try
+    // Each dispatch gets its own application scope. The session's worker belongs to the assembly.
+    var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(HeadlessTest).Assembly);
+    await session.Dispatch<int>(async () =>
     {
-      // The library has no Func<Task> overload: explicitly use Func<Task<int>> to avoid returning an unawaited nested task.
-      await session.Dispatch<int>(async () =>
-      {
-        await action();
-        return 0;
-      }, CancellationToken.None).ConfigureAwait(false);
-    }
-    finally
-    {
-      // Failed dispatches can resume their caller inline on the UI thread, where synchronous Dispose would wait for itself.
-      await Task.Run(session.Dispose).ConfigureAwait(false);
-    }
+      await action();
+      return 0;
+    }, CancellationToken.None).ConfigureAwait(false);
   }
 }
