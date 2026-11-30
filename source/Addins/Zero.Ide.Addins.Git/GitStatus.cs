@@ -31,7 +31,20 @@ internal static class GitStatus
       : result.Error, []);
   }
 
-  /// <summary>Runs a read-only Git command and captures both output streams.</summary>
+  /// <summary>Finds the repository root so porcelain paths can be used from nested workspaces.</summary>
+  /// <param name="workspacePath">The open workspace directory.</param>
+  /// <param name="token">Cancels repository discovery.</param>
+  /// <returns>The absolute path of the repository root.</returns>
+  internal static async Task<string> FindRootAsync(string workspacePath, CancellationToken token)
+  {
+    var result = await RunAsync(workspacePath, ["rev-parse", "--show-toplevel"], token).ConfigureAwait(false);
+    if (result.ExitCode != 0)
+      throw new InvalidOperationException(result.Error);
+
+    return result.Output.TrimEnd('\r', '\n');
+  }
+
+  /// <summary>Runs Git and captures both output streams.</summary>
   /// <param name="workspacePath">The directory Git should operate in.</param>
   /// <param name="arguments">The command and its arguments, passed without shell expansion.</param>
   /// <param name="cancellationToken">Cancels a superseded or timed-out command.</param>

@@ -20,9 +20,7 @@ internal static class GitDiff
   /// <returns>The aligned diff and its version labels.</returns>
   internal static async Task<IdeDiff> ReadAsync(string workspacePath, GitChange change, CancellationToken token)
   {
-    var root = await GitStatus.RunAsync(workspacePath, ["rev-parse", "--show-toplevel"], token).ConfigureAwait(false);
-    if (root.ExitCode != 0)
-      throw new InvalidOperationException(root.Error);
+    var root = await GitStatus.FindRootAsync(workspacePath, token).ConfigureAwait(false);
 
     List<string> arguments = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--unified=3"];
     if (change.Staged)
@@ -47,7 +45,7 @@ internal static class GitDiff
         arguments.Add(original);
     }
 
-    var patch = await GitStatus.RunAsync(root.Output.TrimEnd('\r', '\n'), arguments, token).ConfigureAwait(false);
+    var patch = await GitStatus.RunAsync(root, arguments, token).ConfigureAwait(false);
     if (patch.ExitCode != 0 && !(change.Code == '?' && patch.ExitCode == 1 && patch.Output.Length != 0))
       throw new InvalidOperationException(patch.Error);
 

@@ -6,7 +6,7 @@
              x:DataType="dock:AddinTreePanel">
   <Grid Background="{DynamicResource IdePanelBrush}" RowDefinitions="Auto,*">
     <TextBlock Margin="8" Text="{Binding Text}" TextWrapping="Wrap" />
-    <TreeView Grid.Row="1" FontSize="10" ItemsSource="{Binding Items}" DoubleTapped="OnItemDoubleTapped">
+    <TreeView x:Name="PanelTree" Grid.Row="1" FontSize="10" ItemsSource="{Binding Items}" DoubleTapped="OnItemDoubleTapped">
       <TreeView.Styles>
         <Style Selector="TreeViewItem">
           <Setter Property="IsExpanded" Value="True" />

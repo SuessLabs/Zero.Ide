@@ -60,7 +60,16 @@ public interface IIdeTreePanel : IIdeTextPanel
 /// <param name="Label">The text displayed in the tree.</param>
 /// <param name="Children">The child items, if any.</param>
 /// <param name="Open">The optional action invoked when the item is double-clicked.</param>
-public sealed record IdeTreeItem(string Label, IReadOnlyList<IdeTreeItem>? Children = null, Action? Open = null);
+public sealed record IdeTreeItem(string Label, IReadOnlyList<IdeTreeItem>? Children = null, Action? Open = null)
+{
+  /// <summary>Gets the optional action shown in the item's context menu.</summary>
+  public IdeTreeItemAction? ContextAction { get; init; }
+}
+
+/// <summary>Describes an action available from a tree item's context menu.</summary>
+/// <param name="Label">The text displayed in the menu.</param>
+/// <param name="Execute">The callback invoked when the action is chosen.</param>
+public sealed record IdeTreeItemAction(string Label, Action Execute);
 
 /// <summary>Describes the contents of an aligned, read-only diff.</summary>
 /// <param name="LeftTitle">The label for the original version.</param>

@@ -11,6 +11,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
@@ -100,6 +101,16 @@ public class AddinIntegrationTests
         shell.CmdCloseDocument.Execute();
         Assert.IsFalse(((Dock.Model.Core.IDock)documentDock).VisibleDockables!.Contains(untracked));
 
+        await UseGitMenuAsync(window, panel, "Unstaged (2)", "café.zasm — Untracked", "Stage", "Staged (3)");
+        Assert.IsTrue(panel.Items[0].Children!.Any(item => item.Label == "café.zasm — Added"));
+        await UseGitMenuAsync(window, panel, "Staged (3)", "café.zasm — Added", "Unstage", "Staged (2)");
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "café.zasm — Untracked"));
+
+        await UseGitMenuAsync(window, panel, "Staged (2)", "old name.zasm → new name.zasm — Renamed", "Unstage", "Staged (1)");
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "old name.zasm — Deleted"));
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "new name.zasm — Untracked"));
+        Assert.AreEqual("nop", File.ReadAllText(Path.Combine(workspace, "new name.zasm")));
+
         await WaitForPanelAsync(panel, "not in a Git repository", shell.CmdOpenFolder.Execute);
         Assert.DoesNotContain("Branch: topic", panel.Text);
         Assert.IsEmpty(panel.Items);
@@ -120,13 +131,7 @@ public class AddinIntegrationTests
   /// <returns>The docked document displaying the selected file's comparison.</returns>
   private static async Task<AddinDiffDocument> OpenDiffAsync(Window window, string section, string label, string leftTitle)
   {
-    Dispatcher.UIThread.RunJobs();
-    window.UpdateLayout();
-    var item = window.GetVisualDescendants().OfType<TreeViewItem>()
-      .Single(node => node.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var name } && name == label &&
-        node.FindAncestorOfType<TreeViewItem>()?.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var group } && group == section);
-    var text = item.GetVisualDescendants().OfType<TextBlock>().First(block => block.Text == label);
-    var point = text.TranslatePoint(new Point(5, text.Bounds.Height / 2), window)!.Value;
+    var (_, point) = FindFileRow(window, section, label);
     for (var i = 0; i < 2; i++)
     {
       window.MouseDown(point, MouseButton.Left);
@@ -146,6 +151,55 @@ public class AddinIntegrationTests
 
     Assert.Fail($"No visible diff opened with heading '{leftTitle}'.");
     return null!;
+  }
+
+  /// <summary>Uses a rendered file row's context menu and waits for the updated staged count.</summary>
+  /// <param name="window">The headless window containing the tree.</param>
+  /// <param name="panel">The panel receiving the refreshed Git status.</param>
+  /// <param name="section">The heading containing the selected file.</param>
+  /// <param name="label">The displayed file label.</param>
+  /// <param name="action">The expected action in the menu.</param>
+  /// <param name="expectedSection">The new staged heading.</param>
+  private static async Task UseGitMenuAsync(Window window, AddinTreePanel panel, string section, string label, string action,
+    string expectedSection)
+  {
+    var (item, point) = FindFileRow(window, section, label);
+    window.MouseDown(point, MouseButton.Right);
+    window.MouseUp(point, MouseButton.Right);
+    Dispatcher.UIThread.RunJobs();
+
+    var menu = item.ContextMenu;
+    Assert.IsNotNull(menu);
+    Assert.IsTrue(menu.IsOpen);
+
+    var entry = (MenuItem)menu.Items.Single()!;
+    Assert.AreEqual(action, entry.Header);
+    entry.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+    menu.Close();
+
+    var timer = Stopwatch.StartNew();
+    while (panel.Items.FirstOrDefault()?.Label != expectedSection && timer.Elapsed < TimeSpan.FromSeconds(10))
+      await Task.Delay(20);
+
+    Assert.AreEqual(expectedSection, panel.Items.FirstOrDefault()?.Label, panel.Text);
+  }
+
+  /// <summary>Finds a rendered file row and its input position in the window.</summary>
+  /// <param name="window">The headless window containing the tree.</param>
+  /// <param name="section">The heading containing the file.</param>
+  /// <param name="label">The displayed file label.</param>
+  /// <returns>The file row and a point within its label.</returns>
+  private static (TreeViewItem Item, Point Position) FindFileRow(Window window, string section, string label)
+  {
+    Dispatcher.UIThread.RunJobs();
+    window.UpdateLayout();
+
+    var item = window.GetVisualDescendants().OfType<TreeViewItem>()
+      .Single(node => node.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var name } && name == label &&
+        node.FindAncestorOfType<TreeViewItem>()?.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var group } && group == section);
+
+    var text = item.GetVisualDescendants().OfType<TextBlock>().First(block => block.Text == label);
+    return (item, text.TranslatePoint(new Point(5, text.Bounds.Height / 2), window)!.Value);
   }
 
   /// <summary>Runs a Git command in an isolated test repository.</summary>
