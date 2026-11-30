@@ -1,0 +1,37 @@
+# Zero IDE
+
+Zero IDE is an Avalonia editor for Zero assembly with docked documents, syntax highlighting, build/run/debug commands, and add-ins.
+
+## Getting started
+
+Install the .NET 10 SDK and PowerShell 7.2 or later, then run
+
+```powershell
+git clone --recurse-submodules https://github.com/SuessLabs/Zero.Ide.git
+cd Zero.Ide
+./build.ps1
+dotnet test source/Zero.Ide.Tests/Zero.Ide.Tests.csproj -c Release --no-build
+dotnet run --project source/Zero.Ide/Zero.Ide.csproj
+```
+
+Open `source/Zero.Ide.slnx` in Visual Studio. After pulling a dependency update, run `git submodule update --init --recursive`.
+
+The bundled Zero provider references the compiler and debugger through the pinned `libs/ZeroCompiler` submodule. Lite.Addins is pinned independently at `libs/Lite.Addins`. Local overrides can set the MSBuild `ZeroCompilerSourceRoot` property to another compiler checkout's `source` directory.
+
+During development, select the Zero CLI executable in Tools > Options > Compiler. `./publish.ps1 -Runtime win-x64` builds self-contained IDE and native CLI payloads and their Windows installers. `-StageOnly` creates payloads without installer tools. The portable release places `ide` and `bin` beside one another for automatic compiler discovery.
+
+## Automation
+
+Pull requests and pushes to `develop` and `master` build and run the IDE tests on Windows and Linux. Tests include the rendered headless UI, Git integration, compiler provider, and debugger behavior. PR version automation and installer update checks are also tested.
+
+Merged PRs into `develop` increment the fourth IDE version component. Merged PRs into `master` increment the third component, reset the fourth, create an annotated `v<version>` tag, and publish Windows installers and a portable archive. Repeated runs reuse the PR's version commit. Compiler and debugger versions come from the pinned compiler checkout.
+
+Actions uses the repository token with write access to contents. A `VERSION_TOKEN` secret is optional for repositories whose branch rules require another identity to push version commits. Repository rules must permit the versioning identity to push to the release branches. Versioning runs only on PR merges.
+
+The repository is currently private. The updater requires release assets accessible through its unauthenticated GitHub requests. It will become usable for published public releases when the repository or a release distribution endpoint is public.
+
+## Repository extraction
+
+The IDE history was extracted from ZeroCompiler commit `e4699dc0328c2ec4fd9841f19c41d060303be836`. The original Zero.Ide license history was merged into that history. Relevant authors, dates, and commit messages were retained. Filtered commits have new hashes. The compiler repository retains its complete existing history.
+
+See [IDE architecture](docs/ide/ide-architecture.md) for extension points and implementation notes.

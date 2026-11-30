@@ -23,6 +23,11 @@ describe planned work.
 
 ## Project structure
 
+The standalone checkout uses `source/Zero.Ide.slnx`. Compiler and debugger
+projects are referenced from the pinned `libs/ZeroCompiler` submodule.
+Lite.Addins is maintained independently under `libs/Lite.Addins`.
+The IDE version and its PR merge automation belong to this repository.
+
 ```text
 source/
   Zero.Ide/                       # Shell and application workflows

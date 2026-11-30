@@ -1,0 +1,93 @@
+name: Version merged IDE pull requests
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [develop, master]
+
+permissions:
+  contents: write
+
+# Every merge receives its own bump. Fast-forward retries handle competing runs.
+jobs:
+  version-and-release:
+    if: github.event.pull_request.merged == true
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      GH_TOKEN: ${{ secrets.VERSION_TOKEN || github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check out merged base branch
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:TARGET_BRANCH -notin @('develop', 'master')) { throw 'Unsupported target branch.' }
+          $credentials = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$env:GH_TOKEN"))
+          $authorization = "AUTHORIZATION: basic $credentials"
+          Write-Output "::add-mask::$credentials"
+          Write-Output "::add-mask::$authorization"
+          $env:GIT_CONFIG_COUNT = '1'
+          $env:GIT_CONFIG_KEY_0 = "http.$env:GITHUB_SERVER_URL/.extraheader"
+          $env:GIT_CONFIG_VALUE_0 = $authorization
+          @('GIT_CONFIG_COUNT=1', "GIT_CONFIG_KEY_0=$env:GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0=$authorization") |
+            Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          git init .
+          git remote add origin "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY.git"
+          git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags
+          git switch --detach "refs/remotes/origin/$env:TARGET_BRANCH"
+
+      - name: Test IDE version automation
+        run: ./.github/scripts/test-ide-version.ps1
+
+      - name: Increment IDE version and tag master release
+        id: version
+        run: ./.github/scripts/update-version.ps1
+
+      - name: Initialize pinned release submodules
+        run: |
+          git submodule update --init --recursive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install .NET 10 SDK
+        run: ./.github/scripts/install-dotnet.ps1
+
+      - name: Build and test versioned IDE
+        run: |
+          ./build.ps1
+          dotnet test source/Zero.Ide.Tests/Zero.Ide.Tests.csproj -c Release --no-build --no-restore --blame-hang-timeout 2m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./installer/tests/test-update-check.ps1
+
+      - name: Build native compiler and IDE installers
+        if: env.TARGET_BRANCH == 'master'
+        run: ./publish.ps1 -Runtime win-x64
+
+      - name: Publish IDE GitHub Release
+        if: env.TARGET_BRANCH == 'master'
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = "zero-ide-$env:RELEASE_TAG-win-x64.zip"
+          $stage = Get-Content output/installers/win-x64/staging.json -Raw | ConvertFrom-Json
+          $portable = Join-Path $env:RUNNER_TEMP 'zero-ide-portable'
+          New-Item -ItemType Directory -Path $portable | Out-Null
+          Copy-Item "$($stage.Cli)/*" $portable -Recurse
+          Copy-Item "$($stage.Ide)/*" $portable -Recurse -Force
+          Compress-Archive -Path "$portable/*" -DestinationPath $archive
+          $installers = @(Get-ChildItem publish -Filter '*-win-x64-Setup.exe' -File)
+          if ($installers.Count -ne 2) { throw 'Expected IDE and bundled compiler installers.' }
+          $assets = @($archive, 'publish/SHA256SUMS') + @($installers.FullName)
+          gh release view $env:RELEASE_TAG --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:RELEASE_TAG @assets --clobber
+          } else {
+            gh release create $env:RELEASE_TAG @assets --verify-tag --generate-notes --title "Zero IDE $env:RELEASE_TAG"
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

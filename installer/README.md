@@ -28,7 +28,7 @@ Installer builds require three- or four-component numeric release versions.
 # Download verified, pinned packaging dependencies into the Git-ignored tools folder.
 ./ud.ps1
 
-# Build, validate samples, and generate both installers (also runs ud.ps1).
+# Build the pinned CLI and IDE and generate both installers (also runs ud.ps1).
 ./publish.ps1
 
 # Windows packaging only: automatically uses tools/nsis/<version>/.../makensis.exe.
@@ -46,17 +46,16 @@ Installer builds require three- or four-component numeric release versions.
 ./installer/build-installers.ps1 -CompilerVersion 0.0.5.0 -IdeVersion 0.1.1.0 -StageOnly
 ```
 
-Installers and their `SHA256SUMS` appear directly in `publish/`, alongside the
-portable compiler output. Staged payloads remain under `output/installers/<runtime>/`;
+Installers and their `SHA256SUMS` appear directly in `publish/`.
+Staged payloads remain under `output/installers/<runtime>/`;
 `staging.json` there records their paths and versions. Both directories are ignored
 by Git. The installer checksum file covers installer packages, not the portable
 compiler executable. Standalone packaging can override `-Destination`.
 
-`publish.ps1` defaults to the host runtime and forwards `-Configuration`, `-Runtime`,
-`-OptimizationPreference`, `-CompilerVersion` (alias `-Version`), and `-IdeVersion`.
-It stops on dependency/build/packaging failure and reuses the compiler just built by
-`build.ps1`, avoiding a second Native AOT publish. It does not upload releases or
-install the generated packages. Run unit tests separately before releasing.
+`publish.ps1` defaults to the host runtime and accepts `-Configuration`, `-Runtime`,
+`-IdeVersion`, and `-StageOnly`. It builds the compiler from `libs/ZeroCompiler`
+and reads its version from that pinned checkout. The IDE has its own version in
+`source/Version.props`. Run the IDE tests before releasing.
 
 `ud.ps1` downloads only packaging tools for the host: NSIS on Windows and nFPM on
 Linux. Versions, source URLs, and SHA-256 hashes are pinned in

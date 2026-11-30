@@ -1,0 +1,11 @@
+<Solution>
+  <Project Path="Zero.Ide/Zero.Ide.csproj" />
+  <Project Path="Zero.Ide.Tests/Zero.Ide.Tests.csproj" />
+  <Project Path="Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
+  <Project Path="Zero.Ide.Addins/Zero.Ide.Addins.csproj" />
+  <Folder Name="/Addins/">
+    <Project Path="Addins/Zero.Ide.Addins.Git/Zero.Ide.Addins.Git.csproj" />
+    <Project Path="Addins/Zero.Ide.Addins.Sample/Zero.Ide.Addins.Sample.csproj" />
+    <Project Path="Addins/Zero.Ide.Addins.ZeroCompiler/Zero.Ide.Addins.ZeroCompiler.csproj" />
+  </Folder>
+</Solution>

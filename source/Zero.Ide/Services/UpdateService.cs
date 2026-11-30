@@ -17,7 +17,7 @@ namespace Zero.Ide.Services;
 
 public sealed class UpdateService : IUpdateService
 {
-  private const string AssetPrefix = "/SuessLabs/ZeroCompiler/releases/download/";
+  private const string AssetPrefix = "/SuessLabs/Zero.Ide/releases/download/";
   private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(5) };
   private static readonly Regex InstallerName = new(@"^Zero\.IDE-(\d+\.\d+\.\d+(?:\.\d+)?)-win-x64-Setup\.exe$", RegexOptions.CultureInvariant);
   private readonly HttpClient _client;
@@ -40,7 +40,7 @@ public sealed class UpdateService : IUpdateService
   public async Task<IdeUpdate?> CheckAsync()
   {
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-    using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/SuessLabs/ZeroCompiler/releases/latest");
+    using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/SuessLabs/Zero.Ide/releases/latest");
     request.Headers.UserAgent.ParseAdd("Zero-IDE-Update-Check");
     request.Headers.Accept.ParseAdd("application/vnd.github+json");
     using var response = await _client.SendAsync(request, timeout.Token);

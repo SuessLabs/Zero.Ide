@@ -24,7 +24,7 @@ namespace Zero.Ide.Tests;
 public class UpdateTests
 {
   private const string Asset = "Zero.IDE-0.1.0.12-win-x64-Setup.exe";
-  private const string ReleaseRoot = "https://github.com/SuessLabs/ZeroCompiler/releases/download/v0.0.4.12/";
+  private const string ReleaseRoot = "https://github.com/SuessLabs/Zero.Ide/releases/download/v0.0.4.12/";
   private static readonly byte[] Payload = Encoding.UTF8.GetBytes("installer test bytes");
   private static readonly string Hash = Convert.ToHexString(SHA256.HashData(Payload));
 

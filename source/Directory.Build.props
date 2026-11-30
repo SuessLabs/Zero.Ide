@@ -2,6 +2,7 @@
   <Import Project="$(MSBuildThisFileDirectory)Version.props" />
 
   <PropertyGroup>
+    <ZeroCompilerSourceRoot Condition="'$(ZeroCompilerSourceRoot)' == ''">$(MSBuildThisFileDirectory)../libs/ZeroCompiler/source</ZeroCompilerSourceRoot>
     <Company>Xeno Innovations, Inc.</Company>
     <Authors>Damian Suess</Authors>
     <Copyright>Copyright © Xeno Innovations, Inc. 2001-$([System.DateTime]::Now.ToString(yyyy))</Copyright>
@@ -16,7 +17,7 @@
     <Nullable>enable</Nullable>
     <EnforceCodeStyleInBuild>True</EnforceCodeStyleInBuild>
 
-    <BaseOutputPath>../../output/$(MSBuildProjectName)</BaseOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../output/$(MSBuildProjectName)/</BaseOutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
 
     <Deterministic>true</Deterministic>

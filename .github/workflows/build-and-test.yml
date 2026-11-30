@@ -1,0 +1,53 @@
+name: Build and test IDE
+
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ide-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out source and pinned submodules
+        env:
+          CHECKOUT_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $credentials = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$env:CHECKOUT_TOKEN"))
+          Write-Output "::add-mask::$credentials"
+          $env:GIT_CONFIG_COUNT = '1'
+          $env:GIT_CONFIG_KEY_0 = "http.$env:GITHUB_SERVER_URL/.extraheader"
+          $env:GIT_CONFIG_VALUE_0 = "AUTHORIZATION: basic $credentials"
+          git init .
+          git remote add origin "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin $env:GITHUB_SHA
+          git checkout --detach FETCH_HEAD
+          git submodule update --init --recursive
+
+      - name: Install .NET 10 SDK
+        run: ./.github/scripts/install-dotnet.ps1
+
+      - name: Build IDE
+        run: ./build.ps1
+
+      - name: Test IDE and headless UI
+        run: dotnet test source/Zero.Ide.Tests/Zero.Ide.Tests.csproj -c Release --no-build --no-restore --blame-hang-timeout 2m --logger trx --results-directory output/test-results
+
+      - name: Test PR versioning and installer update checks
+        run: |
+          ./.github/scripts/test-ide-version.ps1
+          ./installer/tests/test-update-check.ps1

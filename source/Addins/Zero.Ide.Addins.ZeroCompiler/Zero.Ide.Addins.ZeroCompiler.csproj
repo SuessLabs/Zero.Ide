@@ -4,6 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
-    <ProjectReference Include="../../Zero/Zero.csproj" />
+    <ProjectReference Include="$(ZeroCompilerSourceRoot)/Zero/Zero.csproj" />
   </ItemGroup>
 </Project>

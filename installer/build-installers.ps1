@@ -17,6 +17,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
+$compilerRepo = Join-Path $repo 'libs/ZeroCompiler'
 . (Join-Path $PSScriptRoot 'dependencies.ps1')
 if (!$Destination) { $Destination = Join-Path $repo 'publish' }
 $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
@@ -41,7 +42,8 @@ function Invoke-Checked([string]$Command, [string[]]$Arguments)
 
 function Read-Version([string]$Project)
 {
-  $result = & dotnet msbuild (Join-Path $repo "source/$Project/$Project.csproj") -nologo -getProperty:Version @versions
+  $projectRoot = if ($Project -eq 'Zero.Ide') { $repo } else { $compilerRepo }
+  $result = & dotnet msbuild (Join-Path $projectRoot "source/$Project/$Project.csproj") -nologo -getProperty:Version @versions
   if ($LASTEXITCODE -ne 0) { throw "Cannot read $Project version" }
   return ($result -join '').Trim()
 }
@@ -102,7 +104,7 @@ if ($CliPublishDirectory)
 }
 else
 {
-  Invoke-Checked 'dotnet' (@('publish', (Join-Path $repo 'source/Zero.Cli/Zero.Cli.csproj'), '-c', $Configuration,
+  Invoke-Checked 'dotnet' (@('publish', (Join-Path $compilerRepo 'source/Zero.Cli/Zero.Cli.csproj'), '-c', $Configuration,
     '-r', $Runtime, '--self-contained', 'true', '-o', $rawCli, '--disable-build-servers', '--maxcpucount:1', "-p:OptimizationPreference=$OptimizationPreference") + $versions)
 }
 
@@ -113,13 +115,13 @@ Copy-Item -LiteralPath "$rawCli/zero$extension" -Destination "$cli/bin/zero$exte
 
 foreach ($folder in @('include', 'samples'))
 {
-  Copy-Content (Join-Path $repo $folder) (Join-Path $cli $folder)
+  Copy-Content (Join-Path $compilerRepo $folder) (Join-Path $cli $folder)
 }
 
 # Ship source documentation and its images, without site build/cache folders.
-Copy-Content (Join-Path $repo 'docs') "$cli/docs/compiler"
-Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination "$cli/docs/LICENSE.txt"
-Copy-Item -LiteralPath (Join-Path $repo 'readme.md') -Destination "$cli/docs/readme.md"
+Copy-Content (Join-Path $compilerRepo 'docs') "$cli/docs/compiler"
+Copy-Item -LiteralPath (Join-Path $compilerRepo 'LICENSE') -Destination "$cli/docs/LICENSE.txt"
+Copy-Item -LiteralPath (Join-Path $compilerRepo 'readme.md') -Destination "$cli/docs/readme.md"
 
 Invoke-Checked 'dotnet' (@('publish', (Join-Path $repo 'source/Zero.Ide/Zero.Ide.csproj'), '-c', $Configuration,
   '-r', $Runtime, '--self-contained', 'true', '-o', "$ide/ide", '--disable-build-servers', '--maxcpucount:1') + $versions)
