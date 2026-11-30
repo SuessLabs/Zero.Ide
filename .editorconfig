@@ -35,9 +35,9 @@
 # Top-most EditorConfig file
 root = true
 
-# All generic files should use MSDOS style endings, not Unix (lf)
+# All generic files should use Unix (LF) line endings
 [*]
-end_of_line = crlf
+end_of_line = lf
 indent_style = space
 
 # Visual Studio's Spell Checker (Edit > Advanced > Toggle Spell Checker)
