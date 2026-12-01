@@ -6,6 +6,17 @@
 
 The [Zero programming language and compiler project](https://github.com/SuessLabs/ZeroCompiler) (_AKA: Null Compiler_). **Zero** is a simple, fast, and efficient programming language for the x86-64 architecture.
 
+## Zero Language Suite
+
+* **Zero** - _Zero Assembly and command line compiler tooling (Zero.Cli)_
+* **Zero.Ide** - _Integrated Development Environment with debugger support_
+* **Zero.Dbg** - _Debugger_
+
+![ZIDE](docs/images/Zero.IDE-Sample-1.png)
+
+Read the [Zero Assembly Programmers Guide]([docs/zasm/index.md](https://suesslabs.github.io/ZeroCompiler/)) for companion book
+for the Zero programming language (ZASM), Zero.IDE, and Zero.DBG.
+
 ## Getting started
 
 Install the .NET 10 SDK and PowerShell 7.2 or later, then run
