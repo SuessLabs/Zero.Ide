@@ -1,6 +1,6 @@
 # Zero IDE
 
-Zero IDE is an Avalonia editor for Zero assembly with docked documents, syntax highlighting, build/run/debug commands, and add-ins.
+[Zero IDE](https://github.com/SuessLabs/Zero.Ide) is an extensable IDE for the [Zero programming language](https://github.com/SuessLabs/ZeroCompiler). Featuring dockable windows, syntax highlighting, build/run/debug commands, and add-ins.
 
 ## Getting started
 
