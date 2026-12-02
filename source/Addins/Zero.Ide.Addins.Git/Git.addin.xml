@@ -1,4 +1,5 @@
-<Addin id="Zero.Ide.Addins.Git" version="1.0" name="Git">
+<Addin id="Zero.Ide.Addins.Git" version="1.0" name="Git"
+       category="Version Control" description="View Git status and diffs for the current workspace.">
   <Runtime>
     <Import assembly="Zero.Ide.Addins.Git.dll" />
   </Runtime>

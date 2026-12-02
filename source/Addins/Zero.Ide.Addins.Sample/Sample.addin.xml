@@ -1,4 +1,5 @@
-<Addin id="Zero.Ide.Addins.Sample" version="1.0" name="Build Monitor">
+<Addin id="Zero.Ide.Addins.Sample" version="1.0" name="Build Monitor"
+       category="Build Tools" description="Track build activity for the current workspace.">
   <Runtime>
     <Import assembly="Zero.Ide.Addins.Sample.dll" />
   </Runtime>

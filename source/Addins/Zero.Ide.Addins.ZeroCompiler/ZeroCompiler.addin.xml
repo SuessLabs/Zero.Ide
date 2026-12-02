@@ -1,4 +1,5 @@
-<Addin id="Zero.Ide.Addins.ZeroCompiler" version="1.0" name="Zero Compiler">
+<Addin id="Zero.Ide.Addins.ZeroCompiler" version="1.0" name="Zero Compiler"
+       category="Build Tools" description="Provides the compiler Zero IDE uses to build and clean projects.">
   <Runtime>
     <Import assembly="Zero.Ide.Addins.ZeroCompiler.dll" />
   </Runtime>
