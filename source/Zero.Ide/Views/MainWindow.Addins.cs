@@ -10,61 +10,60 @@ using Zero.Ide.Addins;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
-namespace Zero.Ide.Views
+namespace Zero.Ide.Views;
+
+public partial class MainWindow
 {
-  public partial class MainWindow
+  private readonly List<MenuItem> _addinMenuItems = [];
+
+  /// <summary>Gets or sets the application-owned registry shared with the compiler service.</summary>
+  internal AddinHost? Addins { get; set; }
+
+  /// <summary>Loads Tools menu metadata from the IDE installation and the user's add-in directory.</summary>
+  private void InitializeAddins()
   {
-    private readonly List<MenuItem> _addinMenuItems = [];
+    if (_addinMenuItems.Count != 0 || Addins is not { } host ||
+        DataContext is not MainWindowViewModel { Events: { } events } shell)
+      return;
 
-    /// <summary>Gets or sets the application-owned registry shared with the compiler service.</summary>
-    internal AddinHost? Addins { get; set; }
-
-    private async void OnAddinManagerClickAsync(object? sender, RoutedEventArgs e)
+    try
     {
-      if (Addins is { } host)
-        await new AddinManagerWindow(host).ShowDialog(this);
-    }
+      var commands = host.Discover();
+      var context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
 
-    /// <summary>Loads Tools menu metadata from the IDE installation and the user's add-in directory.</summary>
-    private void InitializeAddins()
-    {
-      if (_addinMenuItems.Count != 0 || Addins is not { } host ||
-          DataContext is not MainWindowViewModel { Events: { } events } shell)
-        return;
-
-      try
+      foreach (var command in commands)
       {
-        var commands = host.Discover();
-        var context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
+        var item = new MenuItem { Header = command.Label };
 
-        foreach (var command in commands)
+        item.Click += (_, _) =>
         {
-          var item = new MenuItem { Header = command.Label };
+          try { command.Execute(context); }
+          catch (Exception ex) { Trace.TraceError(ex.ToString()); }
+        };
 
-          item.Click += (_, _) =>
-          {
-            try { command.Execute(context); }
-            catch (Exception ex) { Trace.TraceError(ex.ToString()); }
-          };
-
-          ToolsMenu.Items.Add(item);
-          _addinMenuItems.Add(item);
-        }
-      }
-      catch (Exception ex)
-      {
-        RemoveAddinMenuItems();
-        Trace.TraceError(ex.ToString());
+        ToolsMenu.Items.Add(item);
+        _addinMenuItems.Add(item);
       }
     }
-
-    /// <summary>Removes contributed menu items before their command instances are disposed.</summary>
-    private void RemoveAddinMenuItems()
+    catch (Exception ex)
     {
-      foreach (var item in _addinMenuItems)
-        ToolsMenu.Items.Remove(item);
-
-      _addinMenuItems.Clear();
+      RemoveAddinMenuItems();
+      Trace.TraceError(ex.ToString());
     }
+  }
+
+  private async void OnAddinManagerClickAsync(object? sender, RoutedEventArgs e)
+  {
+    if (Addins is { } host)
+      await new AddinManagerWindow(host).ShowDialog(this);
+  }
+
+  /// <summary>Removes contributed menu items before their command instances are disposed.</summary>
+  private void RemoveAddinMenuItems()
+  {
+    foreach (var item in _addinMenuItems)
+      ToolsMenu.Items.Remove(item);
+
+    _addinMenuItems.Clear();
   }
 }

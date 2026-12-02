@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Lite.Addins;
 using Lite.Addins.Setup;
 using Moq;
@@ -65,7 +66,40 @@ public class AddinManagementTests
 
           Assert.AreEqual("Git", list.Items.OfType<AddinManagerEntry>().Single().Name);
           sections.SelectedIndex = 2;
-          Assert.IsTrue(manager.FindControl<ComboBox>("Repositories")!.IsVisible);
+          var repositories = manager.FindControl<ComboBox>("Repositories")!;
+          Assert.IsTrue(repositories.IsVisible);
+          Assert.HasCount(5, repositories.Items);
+          var choices = repositories.Items.OfType<ComboBoxItem>().ToArray();
+          Assert.AreEqual("All Repositories", choices[0].Content);
+          Assert.AreEqual("Zero IDE Extensions Repository", choices[1].Content);
+          Assert.AreEqual("Zero IDE Extensions Repository (Beta)", choices[2].Content);
+          Assert.IsInstanceOfType<Separator>(choices[3].Content);
+          Assert.IsFalse(choices[3].IsEnabled);
+          Assert.AreEqual("Manage Repositories ...", choices[4].Content);
+
+          repositories.SelectedItem = choices[4];
+          var repositoryManager = (ExtensionRepositoryManagerWindow)manager.OwnedWindows.Single();
+          Assert.AreEqual("Extension Repository Manager", repositoryManager.Title);
+          var rows = repositoryManager.FindControl<ListBox>("RepositoryList")!.Items.OfType<AddinRepository>().ToArray();
+          Assert.HasCount(3, rows);
+          Assert.IsTrue(rows[0].Enabled);
+          Assert.AreEqual("https://addins.monodevelop.com/Stable/Win32/7.8.4/main.mrep", rows[0].Url);
+          Assert.IsTrue(rows[1].Enabled);
+          Assert.AreEqual("Zero IDE Extensions Repository (Alpha)", rows[2].Title);
+          Assert.IsFalse(rows[2].Enabled);
+
+          repositoryManager.UpdateLayout();
+          var alpha = repositoryManager.GetVisualDescendants().OfType<CheckBox>()
+            .Single(checkBox => Equals(checkBox.DataContext, rows[2]));
+          alpha.IsChecked = true;
+          alpha.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+          repositoryManager.Close();
+
+          for (var attempt = 0; attempt < 100 && !repositories.IsEnabled; attempt++)
+            await Task.Delay(10);
+
+          Assert.AreEqual("All Repositories", ((ComboBoxItem)repositories.SelectedItem!).Content);
+          Assert.AreEqual("Zero IDE Extensions Repository (Alpha)", ((ComboBoxItem)repositories.Items[3]!).Content);
           manager.Close();
         }
         finally
@@ -122,9 +156,10 @@ public class AddinManagementTests
     Publish("1.0");
     using var manager = host.OpenManagement();
     var repositoryUrl = new Uri(Path.Combine(repository, "main.mrep")).AbsoluteUri;
-    manager.AddRepository(repositoryUrl);
+    manager.SaveRepository(null, "Test Repository", repositoryUrl);
+    manager.RefreshRepositories(repositoryUrl);
 
-    Assert.HasCount(1, manager.Read().Repositories);
+    Assert.HasCount(4, manager.Read().Repositories);
     Assert.HasCount(1, manager.Read().Gallery);
     Assert.HasCount(1, manager.Read(repositoryUrl).Gallery);
 
@@ -139,7 +174,7 @@ public class AddinManagementTests
     Assert.IsTrue(Installed().Enabled);
 
     Publish("2.0");
-    manager.RefreshRepositories();
+    manager.RefreshRepositories(repositoryUrl);
     await manager.InstallAsync(manager.Read().Updates.Single());
 
     Assert.AreEqual("2.0", Installed().Version);
@@ -148,5 +183,23 @@ public class AddinManagementTests
     manager.Uninstall(Installed());
     Assert.IsFalse(manager.Read().Installed.Any(entry => entry.Name == "Manager Test Package"));
     Assert.AreEqual("2.0", manager.Read().Gallery.Single().Version);
+
+    var defaults = manager.ReadRepositories();
+    manager.RemoveRepository(defaults[0].Url);
+    manager.SetRepositoryEnabled(defaults[2].Url, true);
+    manager.SetRepositoryEnabled(repositoryUrl, false);
+    Assert.HasCount(0, manager.Read().Gallery);
+
+    var replacementUrl = new Uri(Path.Combine(repository, "renamed.mrep")).AbsoluteUri;
+    manager.SaveRepository(repositoryUrl, "Renamed Repository", replacementUrl);
+    using var reopened = host.OpenManagement();
+    var saved = reopened.ReadRepositories();
+    Assert.HasCount(3, saved);
+    Assert.IsFalse(saved.Any(entry => entry.Url == defaults[0].Url));
+    Assert.IsTrue(saved.Single(entry => entry.Url == defaults[2].Url).Enabled);
+    Assert.IsFalse(saved.Any(entry => entry.Url == repositoryUrl));
+    var renamed = saved.Single(entry => entry.Url == replacementUrl);
+    Assert.AreEqual("Renamed Repository", renamed.Title);
+    Assert.IsFalse(renamed.Enabled);
   }
 }

@@ -3,103 +3,182 @@
         xmlns:addins="using:Zero.Ide.Addins"
         x:Class="Zero.Ide.Views.AddinManagerWindow"
         Title="Add-in Manager"
-        Width="850" Height="565"
-        MinWidth="680" MinHeight="450"
+        Width="850"
+        Height="565"
+        MinWidth="680"
+        MinHeight="450"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner">
-  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="22,16,22,16" RowSpacing="12">
-    <Grid x:Name="Navigation" ColumnDefinitions="*,230" ColumnSpacing="12">
-      <TabControl x:Name="Sections" SelectionChanged="OnSectionChangedAsync" VerticalAlignment="Center">
+  <Grid Margin="22,16,22,16"
+        RowDefinitions="Auto,*,Auto"
+        RowSpacing="12">
+    <Grid x:Name="Navigation"
+          ColumnDefinitions="*,230"
+          ColumnSpacing="12">
+      <TabControl x:Name="Sections"
+                  VerticalAlignment="Center"
+                  SelectionChanged="OnSectionChanged">
         <TabItem Header="Installed" />
         <TabItem Header="Updates" />
         <TabItem Header="Gallery" />
       </TabControl>
 
-      <TextBox x:Name="Search" Grid.Column="1" Watermark="Search add-ins"
-               VerticalAlignment="Center" TextChanged="OnSearchChanged"
-               AutomationProperties.Name="Search add-ins" />
+      <TextBox x:Name="Search"
+               Grid.Column="1"
+               VerticalAlignment="Center"
+               AutomationProperties.Name="Search add-ins"
+               TextChanged="OnSearchChanged"
+               Watermark="Search add-ins" />
     </Grid>
 
-    <Grid x:Name="RepositoryBar" Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="False">
-      <TextBlock Text="Gallery sources" VerticalAlignment="Center" />
-      <Button Grid.Column="1" Content="Add source" Click="OnShowRepositoryEditor" />
-      <Button x:Name="RemoveSource" Grid.Column="2" Content="Remove source" Click="OnRemoveRepositoryAsync" />
-    </Grid>
-
-    <Grid Grid.Row="2" ColumnDefinitions="3*,8,2*">
+    <Grid Grid.Row="1" ColumnDefinitions="3*,8,2*">
       <Border BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
-              BorderThickness="1" CornerRadius="6">
+              BorderThickness="1"
+              CornerRadius="6">
         <Grid RowDefinitions="Auto,*">
-          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="12,9">
-            <TextBlock x:Name="ListHeading" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <ComboBox x:Name="Repositories" HorizontalAlignment="Stretch" PlaceholderText="All repositories"
-                      IsVisible="False" SelectionChanged="OnRepositorySelectedAsync"
-                      AutomationProperties.Name="Filter by repository" />
-            <TextBlock x:Name="ResultCount" Grid.Column="1" Opacity="0.7" VerticalAlignment="Center" />
-            <Button x:Name="RefreshButton" Grid.Column="2" Content="Refresh" Click="OnRefreshAsync" IsVisible="False" />
+          <Grid Margin="12,9"
+                ColumnDefinitions="*,Auto,Auto"
+                ColumnSpacing="10">
+            <TextBlock x:Name="ListHeading"
+                       VerticalAlignment="Center"
+                       FontWeight="SemiBold" />
+            <ComboBox x:Name="Repositories"
+                      HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="Filter by repository"
+                      IsVisible="False"
+                      PlaceholderText="All Repositories"
+                      SelectionChanged="OnRepositorySelectedAsync" />
+            <TextBlock x:Name="ResultCount"
+                       Grid.Column="1"
+                       VerticalAlignment="Center"
+                       Opacity="0.7" />
+            <Button Content="Refresh"
+                    x:Name="RefreshButton"
+                    Grid.Column="2"
+                    Click="OnRefreshAsync"
+                    IsVisible="False" />
           </Grid>
-          <ListBox x:Name="AddinsList" Grid.Row="1" Margin="5,0,5,5" Background="Transparent"
-                   SelectionChanged="OnAddinSelected" AutomationProperties.Name="Add-ins">
+
+          <ListBox x:Name="AddinsList"
+                   Grid.Row="1"
+                   Margin="5,0,5,5"
+                   AutomationProperties.Name="Add-ins"
+                   Background="Transparent"
+                   SelectionChanged="OnAddinSelected">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="addins:AddinManagerEntry">
-                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Margin="5,4">
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Row="1" Text="{Binding Category}" FontSize="12" Opacity="0.72" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="1" Text="{Binding Version}" FontSize="12" Opacity="0.72" />
+                <Grid Margin="5,4"
+                      ColumnDefinitions="*,Auto"
+                      ColumnSpacing="8"
+                      RowDefinitions="Auto,Auto">
+                  <TextBlock Text="{Binding Name}"
+                             FontWeight="SemiBold"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Category}"
+                             Grid.Row="1"
+                             FontSize="12"
+                             Opacity="0.72"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Version}"
+                             Grid.Column="1"
+                             FontSize="12"
+                             Opacity="0.72" />
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-          <TextBlock x:Name="EmptyList" Grid.Row="1" Margin="14,12" TextWrapping="Wrap" IsHitTestVisible="False" />
+          <TextBlock x:Name="EmptyList"
+                     Grid.Row="1"
+                     Margin="14,12"
+                     IsHitTestVisible="False"
+                     TextWrapping="Wrap" />
         </Grid>
       </Border>
 
-      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+      <GridSplitter Grid.Column="1"
+                    Background="Transparent"
+                    ResizeDirection="Columns" />
 
-      <Border Grid.Column="2" Padding="16" CornerRadius="6"
-              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1"
-              Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+      <Border Grid.Column="2"
+              Padding="16"
+              Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+              BorderThickness="1"
+              CornerRadius="6">
         <Grid RowDefinitions="*,Auto" RowSpacing="14">
           <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <Grid>
-              <TextBlock x:Name="NoSelection" Text="Select an add-in to see its details." TextWrapping="Wrap" />
-              <StackPanel x:Name="Details" Spacing="9" IsVisible="False">
-                <TextBlock x:Name="AddinName" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock x:Name="AddinVersion" Opacity="0.78" TextWrapping="Wrap" />
+              <TextBlock Text="Select an add-in to see its details."
+                         x:Name="NoSelection"
+                         TextWrapping="Wrap" />
+              <StackPanel x:Name="Details"
+                          IsVisible="False"
+                          Spacing="9">
+                <TextBlock x:Name="AddinName"
+                           FontSize="21"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap" />
+                <TextBlock x:Name="AddinVersion"
+                           Opacity="0.78"
+                           TextWrapping="Wrap" />
                 <TextBlock x:Name="AddinAuthor" TextWrapping="Wrap" />
-                <TextBlock x:Name="AddinSource" FontSize="12" Opacity="0.72" TextWrapping="Wrap" />
-                <TextBlock x:Name="AddinDescription" Margin="0,4,0,0" TextWrapping="Wrap" />
+                <TextBlock x:Name="AddinSource"
+                           FontSize="12"
+                           Opacity="0.72"
+                           TextWrapping="Wrap" />
+                <TextBlock x:Name="AddinDescription"
+                           Margin="0,4,0,0"
+                           TextWrapping="Wrap" />
               </StackPanel>
             </Grid>
           </ScrollViewer>
 
-          <WrapPanel x:Name="Actions" Grid.Row="1" Orientation="Horizontal" ItemSpacing="8" IsVisible="False">
-            <Button x:Name="PrimaryAction" Classes="accent" Click="OnPrimaryActionAsync" />
-            <Button x:Name="Uninstall" Content="Uninstall" Click="OnUninstallAsync" />
+          <WrapPanel x:Name="Actions"
+                     Grid.Row="1"
+                     IsVisible="False"
+                     ItemSpacing="8"
+                     Orientation="Horizontal">
+            <Button x:Name="PrimaryAction"
+                    Classes="accent"
+                    Click="OnPrimaryActionAsync" />
+            <Button Content="Uninstall"
+                    x:Name="Uninstall"
+                    Click="OnUninstallAsync" />
           </WrapPanel>
         </Grid>
       </Border>
     </Grid>
 
-    <Grid Grid.Row="3" RowDefinitions="Auto,Auto" RowSpacing="8">
-      <Grid x:Name="RepositoryEditor" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="False">
-        <TextBox x:Name="RepositoryAddress" Watermark="Lite.Addins repository URL"
-                 AutomationProperties.Name="Repository URL" />
-        <Button Grid.Column="1" Content="Add" Classes="accent" Click="OnAddRepositoryAsync" />
-        <Button Grid.Column="2" Content="Cancel" Click="OnHideRepositoryEditor" />
-      </Grid>
+    <Grid Grid.Row="2"
+          ColumnDefinitions="Auto,*,Auto"
+          ColumnSpacing="12">
+      <Button Content="Install from file…"
+              x:Name="InstallFile"
+              VerticalAlignment="Center"
+              Click="OnInstallFileAsync" />
 
-      <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-        <Button x:Name="InstallFile" Content="Install from file…" Click="OnInstallFileAsync" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1"
+                  VerticalAlignment="Center"
+                  Spacing="4">
+        <TextBlock x:Name="Status"
+                   AutomationProperties.LiveSetting="Polite"
+                   TextWrapping="Wrap" />
+        <TextBlock Text="Restart Zero IDE to apply add-in changes."
+                   x:Name="RestartNotice"
+                   IsVisible="False"
+                   TextWrapping="Wrap" />
+        <ProgressBar x:Name="Progress"
+                     Height="3"
+                     IsIndeterminate="True"
+                     IsVisible="False" />
+      </StackPanel>
 
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-          <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-          <TextBlock x:Name="RestartNotice" Text="Restart Zero IDE to apply add-in changes." TextWrapping="Wrap" IsVisible="False" />
-          <ProgressBar x:Name="Progress" IsIndeterminate="True" Height="3" IsVisible="False" />
-        </StackPanel>
-
-        <Button x:Name="CloseButton" Grid.Column="2" Content="Close" Click="OnClose" VerticalAlignment="Center" IsCancel="True" />
-      </Grid>
+      <Button Content="Close"
+              x:Name="CloseButton"
+              Grid.Column="2"
+              VerticalAlignment="Center"
+              Click="OnClose"
+              IsCancel="True" />
     </Grid>
   </Grid>
 </Window>
