@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Zero.Ide.Addins;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
@@ -17,6 +18,12 @@ namespace Zero.Ide.Views
 
     /// <summary>Gets or sets the application-owned registry shared with the compiler service.</summary>
     internal AddinHost? Addins { get; set; }
+
+    private async void OnAddinManagerClickAsync(object? sender, RoutedEventArgs e)
+    {
+      if (Addins is { } host)
+        await new AddinManagerWindow(host).ShowDialog(this);
+    }
 
     /// <summary>Loads Tools menu metadata from the IDE installation and the user's add-in directory.</summary>
     private void InitializeAddins()

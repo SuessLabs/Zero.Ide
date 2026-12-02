@@ -20,6 +20,7 @@ public sealed class AddinHost : IDisposable
   private bool _disposed;
   private bool _registryScanned;
   private ICompilerProvider? _defaultCompiler;
+  private string? _startupPath;
 
   /// <summary>Discovers Tools commands from the installation and the current user's add-in directory.</summary>
   /// <returns>The menu contributions available for activation.</returns>
@@ -27,6 +28,15 @@ public sealed class AddinHost : IDisposable
   {
     EnsureDefaultRegistry();
     return ReadCommands();
+  }
+
+  /// <summary>Opens a setup registry without changing the extension instances running in this session.</summary>
+  public AddinManagement OpenManagement()
+  {
+    EnsureDefaultRegistry();
+    var registry = _engine.Registry;
+    return new AddinManagement(new AddinRegistry(registry.RegistryPath, _startupPath!,
+      registry.DefaultAddinsFolder, registry.RegistryPath));
   }
 
   /// <summary>Scans installed manifests and returns menu metadata without activating commands.</summary>
@@ -83,6 +93,7 @@ public sealed class AddinHost : IDisposable
     }
 
     _engine.Registry.Update();
+    _startupPath = startupPath;
     _registryScanned = true;
   }
 

@@ -14,5 +14,6 @@
     <Project Path="../libs/ZeroCompiler/source/Zero.Dbg.WinPe/Zero.Dbg.WinPe.csproj" />
     <Project Path="../libs/Lite.Addins/Lite.Addins/Lite.Addins.csproj" />
     <Project Path="../libs/Lite.Addins/Lite.Addins.CecilReflector/Lite.Addins.CecilReflector.csproj" />
+    <Project Path="../libs/Lite.Addins/Lite.Addins.Setup/Lite.Addins.Setup.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,384 @@
+// Copyright Xeno Innovations, Inc. 2026
+// See the LICENSE file in the project root for more information.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using Lite.Addins;
+using Lite.Addins.Description;
+using Lite.Addins.Setup;
+
+namespace Zero.Ide.Addins;
+
+/// <summary>Manages the IDE's add-in packages and repository cache.</summary>
+public sealed class AddinManagement : IDisposable
+{
+  private const string CompilerId = "Zero.Ide.Addins.ZeroCompiler";
+  private static readonly HttpClient Downloads = new();
+  private readonly AddinRegistry _registry;
+  private readonly SetupService _setup;
+
+  internal AddinManagement(AddinRegistry registry)
+  {
+    _registry = registry;
+    _setup = new SetupService(registry);
+  }
+
+  public AddinManagerSnapshot Read(string? galleryRepository = null)
+  {
+    var repositories = Array.ConvertAll(_setup.Repositories.GetRepositories(), repository => repository.Url);
+    if (Array.IndexOf(repositories, galleryRepository) < 0)
+      galleryRepository = null;
+
+    var entries = new List<AddinManagerEntry>();
+    var installedIds = new HashSet<string>();
+    var updateIds = new HashSet<string>();
+    foreach (var root in _registry.GetAddinRoots())
+      installedIds.Add(Addin.GetIdName(root.Id));
+
+    foreach (var addin in _registry.GetAddins())
+    {
+      var id = Addin.GetIdName(addin.Id);
+      installedIds.Add(id);
+      if (addin.Description.IsHidden)
+        continue;
+
+      var canUninstall = CanUninstall(addin);
+      if (canUninstall)
+        updateIds.Add(id);
+      entries.Add(new AddinManagerEntry(SetupService.GetAddinHeader(addin), addin)
+      {
+        CanToggle = addin.Description.CanDisable && id != CompilerId,
+        CanUninstall = canUninstall,
+      });
+    }
+
+    SortByName(entries);
+    return new AddinManagerSnapshot(
+      entries,
+      ReadRepositoryEntries(_setup.Repositories.GetAvailableUpdates(),
+        entry => updateIds.Contains(Addin.GetIdName(entry.Addin.Id))),
+      ReadRepositoryEntries(_setup.Repositories.GetAvailableAddins(galleryRepository),
+        entry => !installedIds.Contains(Addin.GetIdName(entry.Addin.Id))),
+      repositories);
+  }
+
+  public void SetEnabled(AddinManagerEntry entry, bool enabled)
+  {
+    if (!entry.CanToggle)
+      throw new InvalidOperationException("This add-in is required by Zero IDE.");
+
+    if (enabled)
+      _registry.EnableAddin(entry.Id);
+    else
+      _registry.DisableAddin(entry.Id);
+
+    if (_registry.IsAddinEnabled(entry.Id) != enabled)
+      throw new InvalidOperationException("The add-in's enabled state could not be changed.");
+  }
+
+  public void Uninstall(AddinManagerEntry entry)
+  {
+    var addin = _registry.GetAddin(entry.Id, true);
+    if (addin is null || !CanUninstall(addin))
+      throw new InvalidOperationException("This add-in cannot be uninstalled.");
+
+    var dependents = _setup.GetDependentAddins(Addin.GetIdName(addin.Id), true);
+    if (dependents.Length > 0)
+      throw new InvalidOperationException($"Uninstall these dependent add-ins first: {string.Join(", ", Array.ConvertAll(dependents, dependent => dependent.Name))}.");
+
+    ValidateInstalledPaths(addin);
+    var progress = new OperationStatus();
+    _setup.Uninstall(progress, addin.Id);
+    progress.ThrowIfFailed();
+  }
+
+  public void AddRepository(string address)
+  {
+    if (!Uri.TryCreate(address.Trim(), UriKind.Absolute, out var url) ||
+        !(url.Scheme is "http" or "https" || url.IsFile) || url.Query.Length != 0 || url.Fragment.Length != 0)
+      throw new ArgumentException("Enter an HTTP, HTTPS, or file URL for a Lite.Addins repository.");
+
+    var repositoryUrl = url.AbsolutePath.EndsWith(".mrep", StringComparison.OrdinalIgnoreCase)
+      ? url
+      : new Uri(url.AbsoluteUri.TrimEnd('/') + "/main.mrep");
+
+    var repositories = _setup.Repositories;
+    var alreadyRegistered = repositories.ContainsRepository(repositoryUrl.AbsoluteUri);
+    var progress = new OperationStatus();
+    repositories.RegisterRepository(progress, repositoryUrl.AbsoluteUri, false, "MonoAddins");
+    try
+    {
+      repositories.UpdateRepository(progress, repositoryUrl.AbsoluteUri);
+      progress.ThrowIfFailed();
+    }
+    catch
+    {
+      if (!alreadyRegistered)
+        repositories.RemoveRepository(repositoryUrl.AbsoluteUri);
+      throw;
+    }
+  }
+
+  public void RemoveRepository(string address) => _setup.Repositories.RemoveRepository(address);
+
+  public void RefreshRepositories()
+  {
+    var progress = new OperationStatus();
+    _setup.Repositories.UpdateAllRepositories(progress);
+    progress.ThrowIfFailed();
+  }
+
+  public Task InstallAsync(AddinManagerEntry entry) => InstallAsync(entry.RepositoryEntry!, null);
+
+  public Task InstallFileAsync(string path) => InstallAsync(null, path);
+
+  public void Dispose() => _registry.Dispose();
+
+  private AddinManagerEntry[] ReadRepositoryEntries(
+    IAddinRepositoryEntry[] entries, Func<IAddinRepositoryEntry, bool> include)
+  {
+    var latest = new Dictionary<string, IAddinRepositoryEntry>();
+    foreach (var entry in entries)
+    {
+      if (!include(entry) || !IsCompatibleWithIde(entry.Addin))
+        continue;
+
+      var id = Addin.GetIdName(entry.Addin.Id);
+      if (!latest.TryGetValue(id, out var previous) || Addin.CompareVersions(previous.Addin.Version, entry.Addin.Version) > 0)
+        latest[id] = entry;
+    }
+
+    var results = new List<AddinManagerEntry>(latest.Count);
+    foreach (var entry in latest.Values)
+      results.Add(new AddinManagerEntry(entry.Addin, repositoryEntry: entry));
+
+    SortByName(results);
+    return results.ToArray();
+  }
+
+  private static void SortByName(List<AddinManagerEntry> entries) =>
+    entries.Sort((left, right) => StringComparer.CurrentCultureIgnoreCase.Compare(left.Name, right.Name));
+
+  private bool IsCompatibleWithIde(IAddinHeader header)
+  {
+    var host = Array.Find(_registry.GetAddinRoots(), root => Addin.GetIdName(root.Id) == "Zero.Ide");
+    foreach (Dependency dependency in header.Dependencies)
+    {
+      if (dependency is AddinDependency addin && Addin.GetFullId(header.Namespace, addin.AddinId, null) == "Zero.Ide" &&
+          host?.SupportsVersion(addin.Version) != true)
+        return false;
+    }
+
+    return true;
+  }
+
+  private bool CanUninstall(Addin? addin) => addin is not null && addin.Description.CanUninstall &&
+    Addin.GetIdName(addin.Id) != CompilerId && IsChildPath(_setup.InstallDirectory, addin.AddinFile);
+
+  private async Task InstallAsync(IAddinRepositoryEntry? entry, string? sourcePath)
+  {
+    using var staging = new PackageStaging();
+    var progress = new OperationStatus();
+    var packages = new PackageCollection();
+    var local = sourcePath is null ? null : await staging.StageAsync(new Uri(Path.GetFullPath(sourcePath)));
+    packages.Add(local?.Package ?? Package.FromRepository(entry!));
+    var requested = local?.Header ?? entry!.Addin;
+    if (!IsCompatibleWithIde(requested))
+      throw new InvalidOperationException("The package targets an incompatible version of the Zero IDE add-in API.");
+
+    if (!_setup.ResolveDependencies(progress, packages, out _, out var unresolved))
+    {
+      var names = new List<string>();
+      foreach (Dependency dependency in unresolved)
+        names.Add(dependency.Name);
+      throw new InvalidOperationException($"Unable to resolve add-in dependencies: {string.Join(", ", names)}.");
+    }
+
+    var available = _setup.Repositories.GetAvailableAddins();
+    var verified = new List<StagedPackage>();
+    foreach (Package package in packages)
+    {
+      if (local is not null && ReferenceEquals(package, local.Package))
+      {
+        verified.Add(local);
+        continue;
+      }
+
+      var repositoryEntry = entry is not null && ReferenceEquals(package, packages[0])
+        ? entry
+        : Array.Find(available, candidate => Package.FromRepository(candidate).Equals(package));
+      if (repositoryEntry is null)
+        throw new InvalidOperationException($"No repository package was found for {package.Name}.");
+
+      var repositoryUri = new Uri(repositoryEntry.RepositoryUrl);
+      var packageUri = new Uri(repositoryUri, repositoryEntry.Url);
+      if (!(packageUri.Scheme is "http" or "https" || (repositoryUri.IsFile && packageUri.IsFile)))
+        throw new InvalidOperationException("The repository returned an unsupported package URL.");
+
+      var downloaded = await staging.StageAsync(packageUri);
+      if (!downloaded.Package.Equals(package))
+        throw new InvalidDataException("The package identity differs from its repository entry.");
+      if (!IsCompatibleWithIde(downloaded.Header))
+        throw new InvalidDataException("The downloaded package targets an incompatible version of the Zero IDE add-in API.");
+
+      verified.Add(downloaded);
+    }
+
+    var staged = new PackageCollection();
+    foreach (var verifiedPackage in verified)
+      staged.Add(verifiedPackage.Package);
+
+    if (!_setup.ResolveDependencies(progress, staged, out var replacements, out _) || staged.Count != verified.Count)
+      throw new InvalidDataException("The downloaded packages have different dependencies from the repository entries.");
+
+    var upgradeIds = new HashSet<string>();
+    foreach (var package in verified)
+    {
+      var id = Addin.GetIdName(package.Header.Id);
+      if (Array.Exists(_registry.GetAddinRoots(), root => Addin.GetIdName(root.Id) == id))
+        throw new InvalidOperationException("An add-in package cannot replace the Zero IDE host.");
+
+      var existing = _registry.GetAddin(id);
+      if (existing is null)
+        continue;
+
+      if (Addin.CompareVersions(existing.Version, package.Header.Version) <= 0)
+        throw new InvalidOperationException($"An equal or newer version of {existing.Name} is already installed.");
+      upgradeIds.Add(existing.Id);
+    }
+
+    var installed = _registry.GetAddins();
+    foreach (Package replacement in replacements)
+    {
+      var candidates = Array.FindAll(installed, addin => $"{addin.Name} v{addin.Version}" == replacement.Name);
+      if (candidates.Length != 1 || !CanUninstall(candidates[0]) || !upgradeIds.Contains(candidates[0].Id))
+        throw new InvalidOperationException($"Installing this package would remove {replacement.Name}.");
+      ValidateInstalledPaths(candidates[0]);
+    }
+
+    var result = _setup.Install(progress, staged);
+    progress.ThrowIfFailed();
+    if (!result)
+      throw new InvalidOperationException("The add-in installation failed.");
+  }
+
+  private static void ValidateInstalledPaths(Addin addin)
+  {
+    var directory = Path.GetDirectoryName(addin.AddinFile)!;
+    var description = addin.Description;
+    foreach (var path in description.AllFiles)
+    {
+      if (path is null || !IsChildPath(directory, Path.Combine(directory, path.Replace('\\', Path.DirectorySeparatorChar))))
+        throw new InvalidDataException("The installed add-in references files outside its package directory.");
+    }
+
+    foreach (var property in description.Properties)
+    {
+      if (property?.Value is not { Length: > 0 } value)
+        continue;
+
+      var candidate = Path.Combine(directory, value);
+      if (File.Exists(candidate) && !IsChildPath(directory, candidate))
+        throw new InvalidDataException("The installed add-in references files outside its package directory.");
+    }
+  }
+
+  private static bool IsChildPath(string directory, string path)
+  {
+    var relative = Path.GetRelativePath(directory, path);
+    return relative is not ("." or "..") && !Path.IsPathRooted(relative) &&
+      !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+  }
+
+  private sealed record StagedPackage(Package Package, IAddinHeader Header);
+
+  private sealed class PackageStaging : IDisposable
+  {
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("zero-addins-");
+
+    public async Task<StagedPackage> StageAsync(Uri uri)
+    {
+      var file = Path.Combine(_directory.FullName, $"{Guid.NewGuid():N}.mpack");
+      await using (var input = uri.IsFile ? File.OpenRead(uri.LocalPath) : await Downloads.GetStreamAsync(uri))
+      await using (var output = File.Create(file))
+        await input.CopyToAsync(output);
+
+      using (var archive = ZipFile.OpenRead(file))
+      {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in archive.Entries)
+        {
+          var name = entry.FullName.Replace('\\', '/');
+          if (Array.Exists(name.Split('/'), part => part is "" or "." or ".." ||
+              part.EndsWith('.') || part.EndsWith(' ') || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+              part.Contains(':')) || !names.Add(name))
+            throw new InvalidDataException("The add-in package contains an invalid file path.");
+        }
+      }
+
+      var header = SetupService.ReadAddinHeader(file);
+      if (!Regex.IsMatch(header.Id, @"\A[A-Za-z0-9_.-]+,[0-9]+(?:\.[0-9]+)*\z"))
+        throw new InvalidDataException("The package has an invalid add-in identifier or version.");
+      return new StagedPackage(Package.FromFile(file), header);
+    }
+
+    public void Dispose() => _directory.Delete(true);
+  }
+
+  private sealed class OperationStatus : IProgressStatus
+  {
+    private readonly List<string> _errors = [];
+
+    public int LogLevel => 0;
+    public bool IsCanceled { get; private set; }
+    public void Cancel() => IsCanceled = true;
+    public void SetMessage(string message) { }
+    public void SetProgress(double progress) { }
+    public void Log(string message) { }
+    public void ReportWarning(string message) => System.Diagnostics.Trace.TraceWarning(message);
+    public void ReportError(string? message, Exception? exception) =>
+      _errors.Add($"{message} {exception?.Message}".Trim());
+
+    public void ThrowIfFailed()
+    {
+      if (_errors.Count > 0)
+        throw new InvalidOperationException(string.Join(Environment.NewLine, _errors));
+    }
+  }
+}
+
+public sealed record AddinManagerSnapshot(
+  IReadOnlyList<AddinManagerEntry> Installed, IReadOnlyList<AddinManagerEntry> Updates,
+  IReadOnlyList<AddinManagerEntry> Gallery, IReadOnlyList<string> Repositories);
+
+public sealed class AddinManagerEntry
+{
+  private readonly IAddinHeader _header;
+
+  internal AddinManagerEntry(IAddinHeader header, Addin? installed = null, IAddinRepositoryEntry? repositoryEntry = null)
+  {
+    _header = header;
+    RepositoryEntry = repositoryEntry;
+    Enabled = installed?.Enabled ?? false;
+    IsInstalled = installed is not null;
+    Source = repositoryEntry?.RepositoryUrl ?? (installed!.IsUserAddin ? "User package" : "Bundled with Zero IDE");
+  }
+
+  public string Id => _header.Id;
+  public string Name => _header.Name;
+  public string Version => _header.Version;
+  public string Description => _header.Description;
+  public string Category => string.IsNullOrWhiteSpace(_header.Category) ? "General" : _header.Category;
+  public string Author => _header.Author;
+  public bool Enabled { get; }
+  public bool IsInstalled { get; }
+  public bool CanToggle { get; init; }
+  public bool CanUninstall { get; init; }
+  public string Source { get; }
+  internal IAddinRepositoryEntry? RepositoryEntry { get; }
+}
