@@ -9,6 +9,12 @@
         MinHeight="450"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="TextBlock#Status.operation-error">
+      <Setter Property="Foreground" Value="IndianRed" />
+    </Style>
+  </Window.Styles>
+
   <Grid Margin="22,16,22,16"
         RowDefinitions="Auto,*,Auto"
         RowSpacing="12">

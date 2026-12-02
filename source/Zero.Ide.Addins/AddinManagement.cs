@@ -19,7 +19,11 @@ public sealed class AddinManagement : IDisposable
 {
   private const string CompilerId = "Zero.Ide.Addins.ZeroCompiler";
   private const string DefaultRepositoryTitle = "Zero IDE Extensions Repository";
-  private const string RepositoryUrlSuffix = "/Win32/0.5.0/main.mrep";
+  private const string MainRepositoryFile = $"main.{RepositoryExt}";
+  private const string RepositoryDefaultAddinManagerVer = "0.5.0";
+  private const string RepositoryDefaultPlatform = "win64";
+  private const string RepositoryExt = ".mrep";
+  private const string RepositoryUrlRoot = "https://addins.suesslabs.com";
 
   private static readonly HttpClient Downloads = new();
   private readonly AddinRegistry _registry;
@@ -86,7 +90,7 @@ public sealed class AddinManagement : IDisposable
     _setup.Repositories.GetRepositories(),
     repository => new AddinRepository(repository.Title, repository.Url, repository.Enabled));
 
-  public void RefreshRepositories(string? address = null)
+  public string? RefreshRepositories(string? address = null)
   {
     var progress = new OperationStatus();
     if (address is null)
@@ -94,7 +98,7 @@ public sealed class AddinManagement : IDisposable
     else
       _setup.Repositories.UpdateRepository(progress, address);
 
-    progress.ThrowIfFailed();
+    return progress.ErrorMessage;
   }
 
   public void RemoveRepository(string address) => _setup.Repositories.RemoveRepository(address);
@@ -109,9 +113,9 @@ public sealed class AddinManagement : IDisposable
         !(url.Scheme is "http" or "https" || url.IsFile) || url.Query.Length != 0 || url.Fragment.Length != 0)
       throw new ArgumentException("Enter an HTTP, HTTPS, or file URL for a Lite.Addins repository.");
 
-    var repositoryUrl = url.AbsolutePath.EndsWith(".mrep", StringComparison.Ordinal)
+    var repositoryUrl = url.AbsolutePath.EndsWith(RepositoryExt, StringComparison.Ordinal)
       ? url.AbsoluteUri
-      : new Uri(url.AbsoluteUri.TrimEnd('/') + "/main.mrep").AbsoluteUri;
+      : new Uri(url.AbsoluteUri.TrimEnd('/') + "/" + MainRepositoryFile).AbsoluteUri;
 
     var existing = Array.Find(_setup.Repositories.GetRepositories(), repository => repository.Url == existingUrl);
     if (existingUrl is not null && existing is null)
@@ -189,9 +193,10 @@ public sealed class AddinManagement : IDisposable
     }
   }
 
-  private void AddDefaultRepository(string channel, string title, bool enabled)
+  private void AddDefaultRepository(string channel, string title, bool enabled, string platform = "win64", string addinMngrVer = "0.5.0")
   {
-    var url = $"https://addins.monodevelop.com/{channel}{RepositoryUrlSuffix}";
+    var url = GetRepositoryUrl(channel, platform, addinMngrVer);
+
     var existing = Array.Find(_setup.Repositories.GetRepositories(), repository => repository.Url == url);
     if (existing is not null || !_setup.Repositories.ContainsRepository(url))
       StoreRepository(title, url, existing?.Enabled ?? enabled);
@@ -199,6 +204,9 @@ public sealed class AddinManagement : IDisposable
 
   private bool CanUninstall(Addin? addin) => addin is not null && addin.Description.CanUninstall &&
     Addin.GetIdName(addin.Id) != CompilerId && IsChildPath(_setup.InstallDirectory, addin.AddinFile);
+
+  private string GetRepositoryUrl(string channel, string platform = RepositoryDefaultPlatform, string addinMngrVer = RepositoryDefaultAddinManagerVer) =>
+    $"{RepositoryUrlRoot}/{channel}/{platform}/{addinMngrVer}/{MainRepositoryFile}";
 
   private void InitializeRepositories()
   {
@@ -209,6 +217,7 @@ public sealed class AddinManagement : IDisposable
     AddDefaultRepository("Stable", DefaultRepositoryTitle, true);
     AddDefaultRepository("Beta", DefaultRepositoryTitle + " (Beta)", true);
     AddDefaultRepository("Alpha", DefaultRepositoryTitle + " (Alpha)", false);
+
     File.WriteAllText(marker, string.Empty);
   }
 
@@ -353,6 +362,8 @@ public sealed class AddinManagement : IDisposable
   {
     private readonly List<string> _errors = [];
 
+    public string? ErrorMessage => _errors.Count > 0 ? string.Join(Environment.NewLine, _errors) : null;
+
     public bool IsCanceled { get; private set; }
 
     public int LogLevel => 0;
@@ -378,8 +389,8 @@ public sealed class AddinManagement : IDisposable
 
     public void ThrowIfFailed()
     {
-      if (_errors.Count > 0)
-        throw new InvalidOperationException(string.Join(Environment.NewLine, _errors));
+      if (ErrorMessage is { } error)
+        throw new InvalidOperationException(error);
     }
   }
 

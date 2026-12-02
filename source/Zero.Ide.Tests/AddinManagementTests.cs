@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Lite.Addins;
 using Lite.Addins.Setup;
@@ -130,6 +131,84 @@ public class AddinManagementTests
   }
 
   [TestMethod]
+  public async Task FailedRefreshShowsRedStatusAndAllowsRetryAsync()
+  {
+    var fixture = Directory.CreateTempSubdirectory("zero-addin-refresh-test-");
+    try
+    {
+      var registry = Path.Combine(fixture.FullName, "registry");
+      var packages = Path.Combine(fixture.FullName, "packages");
+      var source = Directory.CreateDirectory(Path.Combine(fixture.FullName, "repository")).FullName;
+      var address = new Uri(Path.Combine(source, "main.mrep")).AbsoluteUri;
+
+      using var host = new AddinHost();
+      host.Discover(registry, AppContext.BaseDirectory, packages);
+      using (var management = host.OpenManagement())
+      {
+        management.SaveRepository(null, "Test repository", address);
+        Assert.IsNotNull(management.RefreshRepositories(address));
+      }
+
+      await HeadlessTest.RunAsync(async () =>
+      {
+        var owner = new Window();
+        owner.Show();
+        var dialog = new AddinManagerWindow(host);
+        var showing = dialog.ShowDialog(owner);
+        try
+        {
+          var dropdown = dialog.FindControl<ComboBox>("Repositories")!;
+          var refresh = dialog.FindControl<Button>("RefreshButton")!;
+          var status = dialog.FindControl<TextBlock>("Status")!;
+          var sections = dialog.FindControl<TabControl>("Sections")!;
+
+          for (var attempt = 0; attempt < 100 && !dropdown.IsEnabled; attempt++)
+            await Task.Delay(10);
+
+          sections.SelectedIndex = 2;
+          dropdown.SelectedItem = dropdown.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, address));
+
+          for (var attempt = 0; attempt < 100 && !refresh.IsEnabled; attempt++)
+            await Task.Delay(10);
+
+          refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+          for (var attempt = 0; attempt < 100 && !refresh.IsEnabled; attempt++)
+            await Task.Delay(10);
+
+          Assert.IsTrue(dialog.IsVisible);
+          Assert.IsTrue(refresh.IsEnabled);
+          Assert.Contains("Could not get information from repository", status.Text!);
+          Assert.AreEqual(Colors.IndianRed, ((ISolidColorBrush)status.Foreground!).Color);
+
+          using var setupRegistry = new AddinRegistry(registry, AppContext.BaseDirectory, packages);
+          new SetupService(setupRegistry).BuildRepository(new ConsoleProgressStatus(0), source);
+
+          refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+          for (var attempt = 0; attempt < 100 && !refresh.IsEnabled; attempt++)
+            await Task.Delay(10);
+
+          Assert.IsTrue(refresh.IsEnabled);
+          Assert.AreEqual(string.Empty, status.Text);
+          Assert.IsFalse(status.Classes.Contains("operation-error"));
+        }
+        finally
+        {
+          dialog.Close();
+          owner.Close();
+        }
+
+        await showing;
+      });
+    }
+    finally
+    {
+      fixture.Delete(recursive: true);
+    }
+  }
+
+  [TestMethod]
   public async Task RepositoryPackageCanBeInstalledUpdatedAndRemovedAsync()
   {
     var fixture = Directory.CreateTempSubdirectory("zero-addin-manager-tests-");
@@ -171,7 +250,7 @@ public class AddinManagementTests
     using var manager = host.OpenManagement();
     var repositoryUrl = new Uri(Path.Combine(repository, "main.mrep")).AbsoluteUri;
     manager.SaveRepository(null, "Test Repository", repositoryUrl);
-    manager.RefreshRepositories(repositoryUrl);
+    Assert.IsNull(manager.RefreshRepositories(repositoryUrl));
 
     Assert.HasCount(4, manager.Read().Repositories);
     Assert.HasCount(1, manager.Read().Gallery);
@@ -188,7 +267,7 @@ public class AddinManagementTests
     Assert.IsTrue(Installed().Enabled);
 
     Publish("2.0");
-    manager.RefreshRepositories(repositoryUrl);
+    Assert.IsNull(manager.RefreshRepositories(repositoryUrl));
     await manager.InstallAsync(manager.Read().Updates.Single());
 
     Assert.AreEqual("2.0", Installed().Version);

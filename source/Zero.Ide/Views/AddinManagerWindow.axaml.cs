@@ -166,7 +166,14 @@ public partial class AddinManagerWindow : Window
       return;
 
     var address = Sections.SelectedIndex == 2 ? _selectedRepository : null;
-    await RunAsync("Checking repositories…", () => manager.RefreshRepositories(address));
+    string? error = null;
+    await RunAsync("Checking repositories…", () =>
+    {
+      error = manager.RefreshRepositories(address);
+    });
+
+    if (error is not null)
+      ShowError(error);
   }
 
   private void RenderDetails()
@@ -238,8 +245,14 @@ public partial class AddinManagerWindow : Window
 
   private void ReportError(Exception exception)
   {
-    Status.Text = exception.Message;
+    ShowError(exception.Message);
     Trace.TraceError(exception.ToString());
+  }
+
+  private void ShowError(string message)
+  {
+    Status.Classes.Set("operation-error", true);
+    Status.Text = message;
   }
 
   private Task<bool> RunAsync(string status, Action operation, bool changesAddins = false) =>
@@ -255,6 +268,7 @@ public partial class AddinManagerWindow : Window
       return false;
 
     SetBusy(true);
+    Status.Classes.Set("operation-error", false);
     Status.Text = status;
     var changed = false;
 
