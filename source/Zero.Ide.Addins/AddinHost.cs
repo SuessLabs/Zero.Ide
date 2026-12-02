@@ -15,8 +15,10 @@ public sealed class AddinHost : IDisposable
   private const string CommandsPath = "/Zero/Ide/Commands";
   private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
   private const string DefaultCompilerId = "Zero.Ide.Compiler.Zero";
+
   private readonly AddinEngine _engine = new();
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
+
   private bool _disposed;
   private bool _registryScanned;
   private ICompilerProvider? _defaultCompiler;
@@ -35,8 +37,13 @@ public sealed class AddinHost : IDisposable
   {
     EnsureDefaultRegistry();
     var registry = _engine.Registry;
-    return new AddinManagement(new AddinRegistry(registry.RegistryPath, _startupPath!,
-      registry.DefaultAddinsFolder, registry.RegistryPath));
+
+    return new AddinManagement(
+      new AddinRegistry(
+        registry.RegistryPath,
+        _startupPath!,
+        registry.DefaultAddinsFolder,
+        registry.RegistryPath));
   }
 
   /// <summary>Scans installed manifests and returns menu metadata without activating commands.</summary>
@@ -72,6 +79,7 @@ public sealed class AddinHost : IDisposable
   private void EnsureDefaultRegistry()
   {
     var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZeroIDE", "Addins");
+
     // The Lite.Addins cache contains engine type names and cannot reuse Mono.Addins scan data.
     InitializeRegistry(Path.Combine(directory, "Registry-Lite"), AppContext.BaseDirectory, Path.Combine(directory, "Packages"));
   }

@@ -14,10 +14,9 @@ namespace Zero.Ide.Views;
 
 public partial class AddinManagerWindow : Window
 {
-  private readonly ComboBoxItem _manageRepositories = new() { Content = "Manage Repositories ..." };
+  private static readonly object ManageRepositoriesAction = new();
   private bool _busy;
   private AddinManagement? _manager;
-  private bool _restoringRepositorySelection;
   private string? _selectedRepository;
   private AddinManagerSnapshot _snapshot = new([], [], [], []);
 
@@ -50,6 +49,20 @@ public partial class AddinManagerWindow : Window
     }
 
     return false;
+  }
+
+  private static bool SameRepositories(IReadOnlyList<AddinRepository> previous, IReadOnlyList<AddinRepository> current)
+  {
+    if (previous.Count != current.Count)
+      return false;
+
+    for (var index = 0; index < previous.Count; index++)
+    {
+      if (previous[index] != current[index])
+        return false;
+    }
+
+    return true;
   }
 
   private bool HasEnabledRepositories()
@@ -106,18 +119,22 @@ public partial class AddinManagerWindow : Window
 
   private async void OnRepositorySelectedAsync(object? sender, SelectionChangedEventArgs e)
   {
-    if (_busy || _restoringRepositorySelection || _manager is not { } manager)
+    if (_busy || _manager is not { } manager || Repositories.SelectedItem is not ComboBoxItem item)
       return;
 
-    if (ReferenceEquals(Repositories.SelectedItem, _manageRepositories))
+    if (ReferenceEquals(item.Tag, ManageRepositoriesAction))
     {
       Repositories.IsDropDownOpen = false;
-      UpdateRepositoryChoices();
+      Repositories.SelectedItem = e.RemovedItems.Count > 0 ? e.RemovedItems[0] : Repositories.Items[0];
       await new ExtensionRepositoryManagerWindow(manager).ShowDialog(this);
     }
     else
     {
-      _selectedRepository = (Repositories.SelectedItem as ComboBoxItem)?.Tag as string;
+      var address = item.Tag as string;
+      if (address == _selectedRepository)
+        return;
+
+      _selectedRepository = address;
     }
 
     await RunAsync("Loading add-ins…", () => { });
@@ -158,6 +175,7 @@ public partial class AddinManagerWindow : Window
     NoSelection.IsVisible = entry is null;
     Details.IsVisible = entry is not null;
     Actions.IsVisible = entry is not null;
+
     if (entry is null)
       return;
 
@@ -239,6 +257,7 @@ public partial class AddinManagerWindow : Window
     SetBusy(true);
     Status.Text = status;
     var changed = false;
+
     try
     {
       await Task.Run(operation);
@@ -259,8 +278,10 @@ public partial class AddinManagerWindow : Window
         if (_manager is { } manager)
         {
           var selectedRepository = _selectedRepository;
+          var previousRepositories = _snapshot.Repositories;
           _snapshot = await Task.Run(() => manager.Read(selectedRepository));
-          UpdateRepositoryChoices();
+          if (Repositories.ItemCount == 0 || !SameRepositories(previousRepositories, _snapshot.Repositories))
+            UpdateRepositoryChoices();
         }
 
         RestartNotice.IsVisible |= changed;
@@ -295,6 +316,7 @@ public partial class AddinManagerWindow : Window
     var all = new ComboBoxItem { Content = "All Repositories" };
     var choices = new List<ComboBoxItem> { all };
     var selected = all;
+
     foreach (var repository in _snapshot.Repositories)
     {
       if (!repository.Enabled)
@@ -302,6 +324,7 @@ public partial class AddinManagerWindow : Window
 
       var item = new ComboBoxItem { Content = repository.Title, Tag = repository.Url };
       choices.Add(item);
+
       if (repository.Url == _selectedRepository)
         selected = item;
     }
@@ -312,17 +335,10 @@ public partial class AddinManagerWindow : Window
       Content = new Separator { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch },
       HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
     });
-    choices.Add(_manageRepositories);
+
+    choices.Add(new ComboBoxItem { Content = "Manage Repositories ...", Tag = ManageRepositoriesAction });
     _selectedRepository = selected.Tag as string;
-    _restoringRepositorySelection = true;
-    try
-    {
-      Repositories.ItemsSource = choices;
-      Repositories.SelectedItem = selected;
-    }
-    finally
-    {
-      _restoringRepositorySelection = false;
-    }
+    Repositories.ItemsSource = choices;
+    Repositories.SelectedItem = selected;
   }
 }

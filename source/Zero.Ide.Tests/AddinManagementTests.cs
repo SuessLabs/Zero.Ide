@@ -77,13 +77,27 @@ public class AddinManagementTests
           Assert.IsFalse(choices[3].IsEnabled);
           Assert.AreEqual("Manage Repositories ...", choices[4].Content);
 
+          var repositoryItemsSource = repositories.ItemsSource;
+          foreach (var choice in choices[1..3])
+          {
+            repositories.IsDropDownOpen = true;
+            repositories.SelectedItem = choice;
+            repositories.IsDropDownOpen = false;
+            for (var attempt = 0; attempt < 100 && !repositories.IsEnabled; attempt++)
+              await Task.Delay(10);
+
+            Assert.AreSame(choice, repositories.SelectedItem);
+            Assert.AreSame(repositoryItemsSource, repositories.ItemsSource);
+            Assert.AreSame(choices[4], repositories.Items[^1]);
+          }
+
           repositories.SelectedItem = choices[4];
           var repositoryManager = (ExtensionRepositoryManagerWindow)manager.OwnedWindows.Single();
           Assert.AreEqual("Extension Repository Manager", repositoryManager.Title);
           var rows = repositoryManager.FindControl<ListBox>("RepositoryList")!.Items.OfType<AddinRepository>().ToArray();
           Assert.HasCount(3, rows);
           Assert.IsTrue(rows[0].Enabled);
-          Assert.AreEqual("https://addins.monodevelop.com/Stable/Win32/7.8.4/main.mrep", rows[0].Url);
+          Assert.AreEqual(choices[1].Tag, rows[0].Url);
           Assert.IsTrue(rows[1].Enabled);
           Assert.AreEqual("Zero IDE Extensions Repository (Alpha)", rows[2].Title);
           Assert.IsFalse(rows[2].Enabled);
@@ -98,7 +112,7 @@ public class AddinManagementTests
           for (var attempt = 0; attempt < 100 && !repositories.IsEnabled; attempt++)
             await Task.Delay(10);
 
-          Assert.AreEqual("All Repositories", ((ComboBoxItem)repositories.SelectedItem!).Content);
+          Assert.AreEqual("Zero IDE Extensions Repository (Beta)", ((ComboBoxItem)repositories.SelectedItem!).Content);
           Assert.AreEqual("Zero IDE Extensions Repository (Alpha)", ((ComboBoxItem)repositories.Items[3]!).Content);
           manager.Close();
         }
