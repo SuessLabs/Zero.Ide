@@ -148,12 +148,22 @@ function Update-ZeroVersion {
     if ($previous) {
       $props = Get-GitText @('show', "${previous}:$script:VersionPath")
       $version = Get-PropsVersion $props 'IdeVersion'
-      if ($Branch -eq 'master' -and
-          (Get-GitText @('rev-parse', "refs/tags/v${version}^{commit}")) -ne $previous) {
-        throw "Release tag v$version does not point to the version commit."
+      $tag = "v$version"
+      $tagRef = "refs/tags/$tag"
+      $existingTag = Invoke-VersionGit -Directory $Directory -Arguments @('rev-parse', '--verify', "${tagRef}^{commit}") -AllowFailure
+      if ($existingTag.ExitCode -ne 0 -and $Branch -eq 'develop') {
+        # Develop bumps created before prereleases were enabled have no tag.
+        $null = Get-GitText @('tag', '-a', $tag, '-m', "Zero IDE $tag", $previous)
+        $push = Invoke-VersionGit -Directory $Directory -Arguments @('push', 'origin', $tagRef) -AllowFailure
+        if ($push.ExitCode -ne 0) {
+          $null = Get-GitText @('tag', '-d', $tag)
+          throw "Unable to tag the existing develop version $version. $($push.Error)"
+        }
+      } elseif ($existingTag.Output -ne $previous) {
+        throw "Release tag $tag does not point to the version commit."
       }
       $null = Get-GitText @('switch', '--detach', $previous)
-      return [pscustomobject]@{ version = $version; tag = "v$version"; commit = $previous; reused = $true }
+      return [pscustomobject]@{ version = $version; tag = $tag; commit = $previous; reused = $true }
     }
 
     $null = Get-GitText @('switch', '--detach', $remoteRef)
@@ -176,16 +186,16 @@ function Update-ZeroVersion {
     $null = Get-GitText @('commit', '-m', "chore: bump IDE to v$version", '-m', $marker)
     $commit = Get-GitText @('rev-parse', 'HEAD')
     $tag = "v$version"
-    $refspecs = @("HEAD:refs/heads/$Branch")
-    if ($Branch -eq 'master') {
-      $null = Get-GitText @('tag', '-a', $tag, '-m', "Zero IDE $tag")
-      $refspecs += "refs/tags/$tag"
-    }
+    $null = Get-GitText @('tag', '-a', $tag, '-m', "Zero IDE $tag")
+    $refspecs = @("HEAD:refs/heads/$Branch", "refs/tags/$tag")
     $push = Invoke-VersionGit -Directory $Directory -Arguments (@('push', '--atomic', 'origin') + $refspecs) -AllowFailure
     if ($push.ExitCode -eq 0) {
       return [pscustomobject]@{ version = $version; tag = $tag; commit = $commit; reused = $false }
     }
-    if ($Branch -eq 'master') { $null = Get-GitText @('tag', '-d', $tag) }
+    $null = Get-GitText @('tag', '-d', $tag)
+    if ($push.Error -match 'GH006|GH013') {
+      throw "Branch rules blocked the version commit. Configure VERSION_TOKEN with contents write access and permission to bypass the pull request requirement. $($push.Error)"
+    }
     if ($attempt -eq 11) { throw "Unable to push version after 12 attempts: $($push.Error)" }
     Start-Sleep -Milliseconds ([Math]::Min(500 * ($attempt + 1), 5000))
   }

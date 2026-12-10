@@ -1,63 +1,102 @@
 name: Version merged IDE pull requests
 
 on:
-  pull_request_target:
-    types: [closed]
+  workflow_run:
+    workflows: [Build and test IDE]
+    types: [completed]
     branches: [develop, master]
 
 permissions:
   contents: write
+  pull-requests: read
 
 # Every merge receives its own bump. Fast-forward retries handle competing runs.
 jobs:
   version-and-release:
-    if: github.event.pull_request.merged == true
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
       run:
         shell: pwsh
     env:
-      TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      GH_TOKEN: ${{ secrets.VERSION_TOKEN || github.token }}
+      TARGET_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      MERGE_SHA: ${{ github.event.workflow_run.head_sha }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Check out merged base branch
+      - name: Identify the merged pull request
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          if ($env:TARGET_BRANCH -notin @('develop', 'master')) { throw 'Unsupported target branch.' }
+          if ($env:TARGET_BRANCH -notin @('develop', 'master') -or $env:MERGE_SHA -notmatch '^[0-9a-f]{40}$') {
+            throw 'Unexpected branch or commit from the build workflow.'
+          }
+          $verifiedMerges = @(gh api --paginate "repos/$env:GH_REPO/commits/$env:MERGE_SHA/pulls" --jq '.[] | select(.merged_at != null)' |
+            ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object {
+              $_.base.repo.full_name -eq $env:GH_REPO -and $_.base.ref -eq $env:TARGET_BRANCH -and
+              $_.merge_commit_sha -eq $env:MERGE_SHA
+            })
+          if ($verifiedMerges.Count -eq 0) {
+            Write-Host 'The successful push did not come from a merged pull request.'
+            return
+          }
+          if ($verifiedMerges.Count -ne 1) { throw 'Expected exactly one merged pull request for this branch and commit.' }
+          "pr_number=$($verifiedMerges[0].number)" >> $env:GITHUB_OUTPUT
+
+      - name: Check out merged base branch
+        if: steps.merge.outputs.pr_number != ''
+        env:
+          GH_TOKEN: ${{ secrets.VERSION_TOKEN || github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $remote = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY.git"
           $credentials = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$env:GH_TOKEN"))
           $authorization = "AUTHORIZATION: basic $credentials"
           Write-Output "::add-mask::$credentials"
           Write-Output "::add-mask::$authorization"
           $env:GIT_CONFIG_COUNT = '1'
-          $env:GIT_CONFIG_KEY_0 = "http.$env:GITHUB_SERVER_URL/.extraheader"
+          $env:GIT_CONFIG_KEY_0 = "http.$remote.extraheader"
           $env:GIT_CONFIG_VALUE_0 = $authorization
           @('GIT_CONFIG_COUNT=1', "GIT_CONFIG_KEY_0=$env:GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0=$authorization") |
             Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           git init .
-          git remote add origin "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY.git"
+          git remote add origin $remote
           git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags
-          git switch --detach "refs/remotes/origin/$env:TARGET_BRANCH"
+          $targetRef = "refs/remotes/origin/$env:TARGET_BRANCH"
+          git merge-base --is-ancestor $env:MERGE_SHA $targetRef
+          git switch --detach $targetRef
 
       - name: Test IDE version automation
+        if: steps.merge.outputs.pr_number != ''
         run: ./.github/scripts/test-ide-version.ps1
 
-      - name: Increment IDE version and tag master release
+      - name: Increment IDE version and tag release
+        if: steps.merge.outputs.pr_number != ''
         id: version
+        env:
+          PR_NUMBER: ${{ steps.merge.outputs.pr_number }}
         run: ./.github/scripts/update-version.ps1
 
       - name: Initialize pinned release submodules
+        if: steps.merge.outputs.pr_number != ''
         run: |
           git submodule update --init --recursive
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install .NET 10 SDK
+        if: steps.merge.outputs.pr_number != ''
         run: ./.github/scripts/install-dotnet.ps1
 
       - name: Build and test versioned IDE
+        if: steps.merge.outputs.pr_number != ''
         run: |
           ./build.ps1
           dotnet test source/Zero.Ide.Tests/Zero.Ide.Tests.csproj -c Release --no-build --no-restore --blame-hang-timeout 2m
@@ -65,12 +104,13 @@ jobs:
           ./installer/tests/test-update-check.ps1
 
       - name: Build native compiler and IDE installers
-        if: env.TARGET_BRANCH == 'master'
+        if: steps.merge.outputs.pr_number != ''
         run: ./publish.ps1 -Runtime win-x64
 
       - name: Publish IDE GitHub Release
-        if: env.TARGET_BRANCH == 'master'
+        if: steps.merge.outputs.pr_number != ''
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -88,6 +128,8 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:RELEASE_TAG @assets --clobber
           } else {
-            gh release create $env:RELEASE_TAG @assets --verify-tag --generate-notes --title "Zero IDE $env:RELEASE_TAG"
+            $releaseType = @()
+            if ($env:TARGET_BRANCH -eq 'develop') { $releaseType = @('--prerelease', '--latest=false') }
+            gh release create $env:RELEASE_TAG @assets @releaseType --verify-tag --generate-notes --title "Zero IDE $env:RELEASE_TAG"
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
