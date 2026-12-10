@@ -2,6 +2,16 @@
   <Project Path="Zero.Ide/Zero.Ide.csproj" />
   <Project Path="Zero.Ide.Tests/Zero.Ide.Tests.csproj" />
   <Project Path="Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
+  <Folder Name="/Solution Items/">
+    <File Path="../README.md" />
+    <File Path=".editorconfig" />
+    <File Path="codemaid.config" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+    <File Path="Directory.Packages.props" />
+    <File Path="stylecop.json" />
+    <File Path="Version.props" />
+  </Folder>
   <Project Path="Zero.Ide.Addins/Zero.Ide.Addins.csproj" />
   <Folder Name="/Addins/">
     <Project Path="Addins/Zero.Ide.Addins.Git/Zero.Ide.Addins.Git.csproj" />
@@ -14,5 +24,6 @@
     <Project Path="../libs/ZeroCompiler/source/Zero.Dbg.WinPe/Zero.Dbg.WinPe.csproj" />
     <Project Path="../libs/Lite.Addins/Lite.Addins/Lite.Addins.csproj" />
     <Project Path="../libs/Lite.Addins/Lite.Addins.CecilReflector/Lite.Addins.CecilReflector.csproj" />
+    <Project Path="../libs/Lite.Addins/Lite.Addins.Setup/Lite.Addins.Setup.csproj" />
   </Folder>
 </Solution>

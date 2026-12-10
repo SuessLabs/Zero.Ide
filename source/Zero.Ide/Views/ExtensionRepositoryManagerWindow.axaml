@@ -1,0 +1,103 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:addins="using:Zero.Ide.Addins"
+        x:Class="Zero.Ide.Views.ExtensionRepositoryManagerWindow"
+        Title="Extension Repository Manager"
+        Width="660"
+        Height="420"
+        MinWidth="525"
+        MinHeight="380"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+  <Grid Margin="18"
+        RowDefinitions="*,Auto,Auto"
+        RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <ListBox x:Name="RepositoryList"
+               AutomationProperties.Name="Extension repositories"
+               SelectionChanged="OnSelectionChanged">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="addins:AddinRepository">
+            <Grid Margin="2,4"
+                  ColumnDefinitions="Auto,*"
+                  ColumnSpacing="8">
+              <CheckBox VerticalAlignment="Top"
+                        AutomationProperties.Name="{Binding Title}"
+                        Click="OnToggleRepository"
+                        IsChecked="{Binding Enabled, Mode=OneWay}" />
+              <StackPanel Grid.Column="1" Spacing="3">
+                <TextBlock Text="{Binding Title}"
+                           FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Url}"
+                           FontSize="12"
+                           Opacity="0.75"
+                           TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <StackPanel x:Name="RepositoryActions"
+                  Grid.Column="1"
+                  Spacing="6">
+        <Button Content="Add"
+                HorizontalAlignment="Stretch"
+                Click="OnAdd" />
+        <Button Content="Delete"
+                x:Name="DeleteButton"
+                HorizontalAlignment="Stretch"
+                Click="OnDelete"
+                IsEnabled="False" />
+        <Button Content="Edit"
+                x:Name="EditButton"
+                HorizontalAlignment="Stretch"
+                Click="OnEdit"
+                IsEnabled="False" />
+      </StackPanel>
+    </Grid>
+
+    <Grid x:Name="Editor"
+          Grid.Row="1"
+          ColumnDefinitions="Auto,*"
+          ColumnSpacing="10"
+          IsVisible="False"
+          RowDefinitions="Auto,Auto,Auto"
+          RowSpacing="8">
+      <TextBlock Text="Title" VerticalAlignment="Center" />
+      <TextBox x:Name="RepositoryTitle"
+               Grid.Column="1"
+               AutomationProperties.Name="Repository title" />
+      <TextBlock Text="URL"
+                 Grid.Row="1"
+                 VerticalAlignment="Center" />
+      <TextBox x:Name="RepositoryUrl"
+               Grid.Row="1"
+               Grid.Column="1"
+               AutomationProperties.Name="Repository URL" />
+      <StackPanel Grid.Row="2"
+                  Grid.Column="1"
+                  Orientation="Horizontal"
+                  Spacing="8">
+        <Button Content="Save"
+                Classes="accent"
+                Click="OnSave" />
+        <Button Content="Cancel" Click="OnCancelEdit" />
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="2"
+          ColumnDefinitions="*,Auto"
+          ColumnSpacing="12">
+      <TextBlock x:Name="Status"
+                 VerticalAlignment="Center"
+                 AutomationProperties.LiveSetting="Polite"
+                 TextWrapping="Wrap" />
+      <Button Content="Close"
+              Grid.Column="1"
+              Click="OnClose"
+              IsCancel="True" />
+    </Grid>
+  </Grid>
+</Window>
