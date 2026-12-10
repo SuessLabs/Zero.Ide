@@ -1,3 +1,7 @@
+---
+title: IDE Architecture and Extensibility
+---
+
 # IDE architecture and extensibility
 
 Zero IDE's extensibility add-in model follows:

@@ -164,6 +164,8 @@
       </MenuItem>
 
       <MenuItem x:Name="ToolsMenu" Header="_Tools">
+        <MenuItem Click="OnAddinManagerClickAsync" Header="_Add-in Manager" />
+        <Separator />
         <MenuItem Command="{Binding CmdOptions}" Header="_Options..." />
         <MenuItem Header="_Themes">
           <MenuItem Command="{Binding CmdThemeSystem}"

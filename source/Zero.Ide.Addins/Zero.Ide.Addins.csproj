@@ -2,10 +2,12 @@
   <PropertyGroup>
     <LiteAddinsProject Condition="'$(LiteAddinsProject)' == ''">$(MSBuildThisFileDirectory)../../libs/Lite.Addins/Lite.Addins/Lite.Addins.csproj</LiteAddinsProject>
     <LiteAddinsReflectorProject>$([System.IO.Path]::GetDirectoryName('$(LiteAddinsProject)'))/../Lite.Addins.CecilReflector/Lite.Addins.CecilReflector.csproj</LiteAddinsReflectorProject>
+    <LiteAddinsSetupProject>$([System.IO.Path]::GetDirectoryName('$(LiteAddinsProject)'))/../Lite.Addins.Setup/Lite.Addins.Setup.csproj</LiteAddinsSetupProject>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
     <ProjectReference Include="$(LiteAddinsProject)" />
     <ProjectReference Include="$(LiteAddinsReflectorProject)" />
+    <ProjectReference Include="$(LiteAddinsSetupProject)" />
   </ItemGroup>
 </Project>

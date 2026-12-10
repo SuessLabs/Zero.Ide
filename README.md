@@ -1,6 +1,28 @@
 # Zero IDE
 
+![logo](docs/images/zero-logo.png)
+
 [Zero IDE](https://github.com/SuessLabs/Zero.Ide) is an extensable IDE for the [Zero programming language](https://github.com/SuessLabs/ZeroCompiler). Featuring dockable windows, syntax highlighting, build/run/debug commands, and add-ins.
+
+The [Zero programming language and compiler project](https://github.com/SuessLabs/ZeroCompiler) (_AKA: Null Compiler_). **Zero** is a simple, fast, and efficient programming language for the x86-64 architecture.
+
+## Zero Language Suite
+
+* **Zero** - _Zero Assembly and command line compiler tooling (Zero.Cli)_
+* **Zero.Ide** - _Integrated Development Environment with debugger support_
+* **Zero.Dbg** - _Debugger_
+
+![ZIDE](docs/images/Zero.IDE-Sample-1.png)
+
+## Documentation
+
+Read the [Zero IDE documentation](https://suesslabs.github.io/Zero.Ide/) or browse
+its [Markdown source](docs/index.md). The
+[Zero Assembly Programmers Guide](https://suesslabs.github.io/ZeroCompiler/zasm/)
+covers the assembly language, compiler, and debugger.
+
+To publish the Jekyll site on GitHub Pages, select `master` and `/docs` under
+**Settings > Pages > Deploy from a branch**.
 
 ## Getting started
 
