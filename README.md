@@ -14,8 +14,15 @@ The [Zero programming language and compiler project](https://github.com/SuessLab
 
 ![ZIDE](docs/images/Zero.IDE-Sample-1.png)
 
-Read the [Zero Assembly Programmers Guide]([docs/zasm/index.md](https://suesslabs.github.io/ZeroCompiler/)) for companion book
-for the Zero programming language (ZASM), Zero.IDE, and Zero.DBG.
+## Documentation
+
+Read the [Zero IDE documentation](https://suesslabs.github.io/Zero.Ide/) or browse
+its [Markdown source](docs/index.md). The
+[Zero Assembly Programmers Guide](https://suesslabs.github.io/ZeroCompiler/zasm/)
+covers the assembly language, compiler, and debugger.
+
+To publish the Jekyll site on GitHub Pages, select `master` and `/docs` under
+**Settings > Pages > Deploy from a branch**.
 
 ## Getting started
 
