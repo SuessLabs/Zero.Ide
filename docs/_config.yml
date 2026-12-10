@@ -1,0 +1,20 @@
+title: Zero IDE
+description: Editing, building, and debugging Zero Assembly
+theme: jekyll-theme-slate
+lang: en-US
+logo: /images/zero-logo.png
+repository: SuessLabs/Zero.Ide
+show_downloads: false
+url: https://suesslabs.github.io
+baseurl: /Zero.Ide
+compiler_docs_url: https://suesslabs.github.io/ZeroCompiler/
+
+plugins:
+  - jekyll-relative-links
+
+defaults:
+  - scope:
+      path: ""
+      type: pages
+    values:
+      layout: default

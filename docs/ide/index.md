@@ -1,41 +1,50 @@
 ---
-layout: default
-title: "Zero.IDE User Guide"
+title: Zero IDE User Guide
 ---
 
-# Zero.IDE User Guide
+# Zero IDE User Guide
 
-[Documentation library](../index.md) · [Zero Assembly book](../zasm/index.md)
+## Install on Windows
 
-**Planned companion book.** This page reserves a home and section structure for
-future chapters. The outline is documentation work to come, not a promise that
-every named feature is implemented. Use the current guides below today.
+Use a Windows x64 computer for this walkthrough and source debugging.
 
-## Planned sections
+1. Open the [latest Zero IDE release](https://github.com/SuessLabs/Zero.Ide/releases/latest).
+2. Run the Windows x64 Zero IDE setup, which installs the IDE and the bundled
+   compiler under a shared root. For a portable installation, extract the full
+   archive and keep the `ide` and `bin` directories beside each other.
+3. Launch `ide/Zero.Ide.exe`. If needed, open **Tools > Options > Compiler**
+   to select `bin/zero.exe`. The IDE discovers the sibling compiler when the
+   compiler setting is blank.
 
-### Section 1 — Getting Started
+The IDE and compiler have independent versions. The setup and portable archive
+bundle a compatible pair. See [Build from source](building.md) for development
+and packaging instructions.
 
-Chapter placeholders: Installation, configuration, folders, and a first source file.
+## Create your first project
 
-### Section 2 — Editing
+1. Create a writable folder named `HelloZero`, then select it with **File > Open Folder...**.
+2. Choose **File > New**, then **File > Save As...** and save the file as `hello.zasm`.
+3. Paste and save the program from [Hello, Zero Assembly](https://suesslabs.github.io/ZeroCompiler/zasm/zasm-01-05-hello-zero-assembly.html).
+4. Choose **Build > Build** (`Ctrl+B`). Open **Build > Build Output...** to see the compiler's output and diagnostics.
+5. Choose **Build > Run Without Debugging** to launch the program. To keep
+   console output visible after it exits, run the generated executable from
+   an open terminal.
 
-Chapter placeholders: Documents, shortcuts, appearance, indentation, and cleanup.
+Build artifacts are written under `.zeroide/<Debug|Release>/<source-file>/`
+beside the source file. For a Debug build of this example, open
+`.zeroide/Debug/hello.zasm/hello.exe` from the terminal.
+If the compiler reports a missing header, check the selected compiler path and
+keep the installed `include` directory with the compiler distribution.
 
-### Section 3 — Building and Running
+## Debug a program
 
-Chapter placeholders: Compiler selection, configurations, outputs, and diagnostics.
+Set a breakpoint on an instruction with `F9`, then press `F5` to start
+debugging. The debugger starts paused at entry. Press `F5` again to continue
+to the breakpoint. Use the docked debugger panel to inspect registers while
+execution is paused. Press `F10` to step over the current instruction or call,
+and `Shift+F5` to stop the session.
 
-### Section 4 — Debugging
-
-Chapter placeholders: Breakpoints, stepping, registers, and session controls.
-
-### Section 5 — Reference and Troubleshooting
-
-Chapter placeholders: Settings, updates, workflows, and failures.
-
-## Available documentation
-
-- [Current installation chapter](../zasm/zasm-01-03-installing-zero-ide.md)
-- [Current first-project chapter](../zasm/zasm-01-04-using-zero-ide-my-first-project.md)
-- [Settings and build notes](../building.md)
-- [Execution architecture](../ide-execution.md)
+Debug startup uses the Debug configuration. Save changes to included headers
+before starting. Source editors are read-only during the session. See the
+[debugger guide](https://suesslabs.github.io/ZeroCompiler/debugger/) for
+source maps and current debugger capabilities.
