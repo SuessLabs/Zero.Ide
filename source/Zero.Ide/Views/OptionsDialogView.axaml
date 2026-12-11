@@ -66,7 +66,7 @@
                        FontSize="19"
                        FontWeight="SemiBold" />
 
-            <ContentControl Content="{Binding SelectedCategory.Page}" />
+            <pages:OptionsPageHost Page="{Binding SelectedCategory.Page}" />
           </StackPanel>
         </ScrollViewer>
       </Grid>

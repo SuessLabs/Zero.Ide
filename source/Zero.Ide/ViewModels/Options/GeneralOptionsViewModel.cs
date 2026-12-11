@@ -9,6 +9,15 @@ public sealed class GeneralOptionsViewModel : ViewModelBase
   private bool _checkForUpdatesOnStartup;
   private bool _includePrereleaseUpdates;
 
-  public bool CheckForUpdatesOnStartup { get => _checkForUpdatesOnStartup; set => SetProperty(ref _checkForUpdatesOnStartup, value); }
-  public bool IncludePrereleaseUpdates { get => _includePrereleaseUpdates; set => SetProperty(ref _includePrereleaseUpdates, value); }
+  public bool CheckForUpdatesOnStartup
+  {
+    get => _checkForUpdatesOnStartup;
+    set => SetProperty(ref _checkForUpdatesOnStartup, value);
+  }
+
+  public bool IncludePrereleaseUpdates
+  {
+    get => _includePrereleaseUpdates;
+    set => SetProperty(ref _includePrereleaseUpdates, value);
+  }
 }

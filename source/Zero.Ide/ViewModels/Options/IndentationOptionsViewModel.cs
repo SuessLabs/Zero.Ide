@@ -9,6 +9,15 @@ public sealed class IndentationOptionsViewModel : ViewModelBase
   private bool _convertTabsToSpaces;
   private int _indentationSize;
 
-  public bool ConvertTabsToSpaces { get => _convertTabsToSpaces; set => SetProperty(ref _convertTabsToSpaces, value); }
-  public int IndentationSize { get => _indentationSize; set => SetProperty(ref _indentationSize, value); }
+  public bool ConvertTabsToSpaces
+  {
+    get => _convertTabsToSpaces;
+    set => SetProperty(ref _convertTabsToSpaces, value);
+  }
+
+  public int IndentationSize
+  {
+    get => _indentationSize;
+    set => SetProperty(ref _indentationSize, value);
+  }
 }

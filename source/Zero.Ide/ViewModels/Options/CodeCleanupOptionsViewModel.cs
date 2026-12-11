@@ -8,5 +8,9 @@ public sealed class CodeCleanupOptionsViewModel : ViewModelBase
 {
   private bool _trimTrailingWhitespaceOnSave;
 
-  public bool TrimTrailingWhitespaceOnSave { get => _trimTrailingWhitespaceOnSave; set => SetProperty(ref _trimTrailingWhitespaceOnSave, value); }
+  public bool TrimTrailingWhitespaceOnSave
+  {
+    get => _trimTrailingWhitespaceOnSave;
+    set => SetProperty(ref _trimTrailingWhitespaceOnSave, value);
+  }
 }

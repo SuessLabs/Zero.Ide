@@ -4,9 +4,7 @@
              x:Class="Zero.Ide.Views.Options.GeneralOptionsView"
              x:DataType="vm:GeneralOptionsViewModel">
   <StackPanel Spacing="8">
-    <CheckBox IsChecked="{Binding CheckForUpdatesOnStartup, Mode=TwoWay}"
-              Content="Check for updates on startup" />
-    <CheckBox IsChecked="{Binding IncludePrereleaseUpdates, Mode=TwoWay}"
-              Content="Include pre-release updates" />
+    <CheckBox Content="Check for updates on startup" IsChecked="{Binding CheckForUpdatesOnStartup, Mode=TwoWay}" />
+    <CheckBox Content="Include pre-release updates" IsChecked="{Binding IncludePrereleaseUpdates, Mode=TwoWay}" />
   </StackPanel>
 </UserControl>

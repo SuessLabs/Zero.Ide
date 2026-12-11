@@ -99,9 +99,20 @@ public class SettingsTests
         tree.SelectedItem = options.Categories[2].Children[2];
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
-        Assert.IsTrue(view.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single()
+        Assert.IsTrue(view.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single(page => page.IsEffectivelyVisible)
           .GetVisualDescendants().OfType<CheckBox>().Single().IsChecked);
         Assert.IsFalse(File.Exists(_filePath));
+
+        tree.SelectedItem = options.Categories[2];
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.AreSame(overview, view.GetVisualDescendants().OfType<EditorOptionsView>().Single(page => page.IsEffectivelyVisible));
+        Assert.AreSame(cleanup, overview.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single());
+
+        tree.SelectedItem = options.Categories[0].Children[0];
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.AreSame(general, view.GetVisualDescendants().OfType<GeneralOptionsView>().Single(page => page.IsEffectivelyVisible));
 
         var apply = view.GetVisualDescendants().OfType<Button>().Single(button => button.Content is "Apply");
         apply.Command!.Execute(null);

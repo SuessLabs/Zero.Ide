@@ -12,9 +12,9 @@ namespace Zero.Ide.ViewModels.Options;
 public sealed class CompilerOptionsViewModel : ViewModelBase
 {
   private readonly IEditorDialogService _dialogs;
+  private string _browseError = string.Empty;
   private string _compilerPath = string.Empty;
   private bool _isBrowsing;
-  private string _browseError = string.Empty;
 
   /// <summary>Creates the compiler page and its Browse command.</summary>
   /// <param name="dialogs">The service used to select the compiler executable.</param>
@@ -25,16 +25,32 @@ public sealed class CompilerOptionsViewModel : ViewModelBase
       .ObservesProperty(() => IsBrowsing);
   }
 
+  public string BrowseError
+  {
+    get => _browseError;
+    private set => SetProperty(ref _browseError, value);
+  }
+
   public AsyncDelegateCommand CmdBrowseCompiler { get; }
-  public string CompilerPath { get => _compilerPath; set => SetProperty(ref _compilerPath, value); }
-  public bool IsBrowsing { get => _isBrowsing; private set => SetProperty(ref _isBrowsing, value); }
-  public string BrowseError { get => _browseError; private set => SetProperty(ref _browseError, value); }
+
+  public string CompilerPath
+  {
+    get => _compilerPath;
+    set => SetProperty(ref _compilerPath, value);
+  }
+
+  public bool IsBrowsing
+  {
+    get => _isBrowsing;
+    private set => SetProperty(ref _isBrowsing, value);
+  }
 
   /// <summary>Updates the draft path after a successful file selection.</summary>
   private async Task BrowseCompilerAsync()
   {
     IsBrowsing = true;
     BrowseError = string.Empty;
+
     try
     {
       var path = await _dialogs.BrowseCompilerAsync();

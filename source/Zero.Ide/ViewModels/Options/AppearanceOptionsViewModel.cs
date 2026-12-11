@@ -11,17 +11,22 @@ namespace Zero.Ide.ViewModels.Options;
 /// <summary>Holds the draft theme and editor display settings.</summary>
 public sealed class AppearanceOptionsViewModel : ViewModelBase
 {
-  private ThemeChoice _selectedTheme = IdeThemes.Choices[0];
   private string _fontFamily = string.Empty;
   private double _fontSize;
+  private ThemeChoice _selectedTheme = IdeThemes.Choices[0];
   private bool _showLineNumbers;
   private bool _wordWrap;
 
-  public IReadOnlyList<ThemeChoice> Themes => IdeThemes.Choices;
-  public ThemeChoice SelectedTheme { get => _selectedTheme; set => SetProperty(ref _selectedTheme, value); }
   public string FontFamily { get => _fontFamily; set => SetProperty(ref _fontFamily, value); }
+
   public double FontSize { get => _fontSize; set => SetProperty(ref _fontSize, value); }
+
+  public ThemeChoice SelectedTheme { get => _selectedTheme; set => SetProperty(ref _selectedTheme, value); }
+
   public bool ShowLineNumbers { get => _showLineNumbers; set => SetProperty(ref _showLineNumbers, value); }
+
+  public IReadOnlyList<ThemeChoice> Themes => IdeThemes.Choices;
+
   public bool WordWrap { get => _wordWrap; set => SetProperty(ref _wordWrap, value); }
 
   /// <summary>Selects the theme matching the saved preference.</summary>
