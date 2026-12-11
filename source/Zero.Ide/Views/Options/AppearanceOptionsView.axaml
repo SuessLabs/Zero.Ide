@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="using:Zero.Ide.Models"
+             xmlns:vm="using:Zero.Ide.ViewModels.Options"
+             x:Class="Zero.Ide.Views.Options.AppearanceOptionsView"
+             x:DataType="vm:AppearanceOptionsViewModel">
+  <StackPanel Spacing="12">
+    <TextBlock Text="Color theme (IDE and editor)" FontWeight="SemiBold" />
+    <ComboBox HorizontalAlignment="Stretch"
+              ItemsSource="{Binding Themes}"
+              SelectedItem="{Binding SelectedTheme, Mode=TwoWay}">
+      <ComboBox.ItemTemplate>
+        <DataTemplate DataType="models:ThemeChoice">
+          <TextBlock Text="{Binding Name}" />
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+    <TextBlock Text="Use system setting follows your operating system's light or dark appearance."
+               FontSize="12"
+               Opacity="0.7"
+               TextWrapping="Wrap" />
+    <TextBlock Text="Text and display" FontWeight="SemiBold" />
+    <StackPanel Spacing="6">
+      <TextBlock Text="Font family (comma-separated fallbacks are supported)" FontSize="12" />
+      <TextBox Text="{Binding FontFamily, Mode=TwoWay}" />
+    </StackPanel>
+    <Grid ColumnDefinitions="*,120">
+      <TextBlock Text="Font size" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Column="1"
+                     FormatString="0.#"
+                     Increment="1"
+                     Maximum="48"
+                     Minimum="8"
+                     Value="{Binding FontSize, Mode=TwoWay}" />
+    </Grid>
+    <CheckBox Content="Show line numbers" IsChecked="{Binding ShowLineNumbers, Mode=TwoWay}" />
+    <CheckBox Content="Word wrap" IsChecked="{Binding WordWrap, Mode=TwoWay}" />
+  </StackPanel>
+</UserControl>
