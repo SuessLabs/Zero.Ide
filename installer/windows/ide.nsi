@@ -1,5 +1,7 @@
 !define PRODUCT "Ide"
 !define VERSION "${IDE_VERSION}"
+!define MUI_ICON "${__FILEDIR__}\..\..\source\Zero.Ide\Assets\zero-logo.ico"
+!define MUI_UNICON "${MUI_ICON}"
 
 Name "Zero IDE ${VERSION}"
 OutFile "${OUTPUT}"
