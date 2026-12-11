@@ -39,15 +39,19 @@ public class AddinManagementTests
         ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel)
           ? new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>())
           : Activator.CreateInstance(type)!);
+
         var window = new MainWindow { Addins = host };
         window.Show();
+
         try
         {
           var tools = window.FindControl<MenuItem>("ToolsMenu")!;
           var managerItem = (MenuItem)tools.Items[0]!;
           Assert.AreEqual("_Add-in Manager", managerItem.Header);
           Assert.IsInstanceOfType<Separator>(tools.Items[1]);
-          Assert.AreEqual("_Options...", ((MenuItem)tools.Items[2]!).Header);
+
+          var optionsItem = tools.Items.OfType<MenuItem>().Single(item => item.Header is "_Options...");
+          Assert.AreSame(((MainWindowViewModel)window.DataContext!).CmdOptions, optionsItem.Command);
 
           managerItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
           var manager = (AddinManagerWindow)window.OwnedWindows.Single();
@@ -66,10 +70,13 @@ public class AddinManagementTests
             await Task.Delay(10);
 
           Assert.AreEqual("Git", list.Items.OfType<AddinManagerEntry>().Single().Name);
+
           sections.SelectedIndex = 2;
+
           var repositories = manager.FindControl<ComboBox>("Repositories")!;
           Assert.IsTrue(repositories.IsVisible);
           Assert.HasCount(5, repositories.Items);
+
           var choices = repositories.Items.OfType<ComboBoxItem>().ToArray();
           Assert.AreEqual("All Repositories", choices[0].Content);
           Assert.AreEqual("Zero IDE Extensions Repository", choices[1].Content);

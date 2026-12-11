@@ -28,6 +28,8 @@ public sealed class IniSettingsService : ISettingsService
 
       Current = new IdeSettings
       {
+        CheckForUpdatesOnStartup = ReadBoolean(Get(values, "Environment", "CheckForUpdatesOnStartup", ""), defaults.CheckForUpdatesOnStartup),
+        IncludePrereleaseUpdates = ReadBoolean(Get(values, "Environment", "IncludePrereleaseUpdates", ""), defaults.IncludePrereleaseUpdates),
         Theme = ReadTheme(Get(values, "Appearance", "Theme", "")),
         CompilerPath = string.IsNullOrWhiteSpace(compilerPath) ? defaults.CompilerPath : compilerPath,
         FontFamily = ReadFontFamily(Get(values, "Editor", "FontFamily", defaults.FontFamily)),
@@ -60,6 +62,8 @@ public sealed class IniSettingsService : ISettingsService
     // Re-read so settings owned by future versions or plugins are retained.
     var values = ReadValues();
 
+    Set(values, "Environment", "CheckForUpdatesOnStartup", settings.CheckForUpdatesOnStartup.ToString().ToLowerInvariant());
+    Set(values, "Environment", "IncludePrereleaseUpdates", settings.IncludePrereleaseUpdates.ToString().ToLowerInvariant());
     Set(values, "Compiler", "Path", settings.CompilerPath);
     Set(values, "Appearance", "Theme", settings.Theme.ToString());
     Set(values, "Editor", "FontFamily", settings.FontFamily);

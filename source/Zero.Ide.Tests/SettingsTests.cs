@@ -38,6 +38,13 @@ public class SettingsTests
     DialogUtilities.InitializeListener(options, (IDialogResult _) => closed = true);
     editor.PropertyChanged += (_, e) => changed |= e.PropertyName == nameof(EditorViewModel.Settings);
     options.OnDialogOpened(new DialogParameters());
+    Assert.AreEqual("Environment", options.Categories[0].Title);
+    Assert.AreEqual("General", options.PageTitle);
+    Assert.IsTrue(options.ShowGeneral);
+    Assert.IsTrue(options.CheckForUpdatesOnStartup);
+    Assert.IsFalse(options.IncludePrereleaseUpdates);
+    options.CheckForUpdatesOnStartup = false;
+    options.IncludePrereleaseUpdates = true;
     options.FontSize = 18;
     options.WordWrap = true;
     options.TrimTrailingWhitespaceOnSave = true;
@@ -50,6 +57,8 @@ public class SettingsTests
     Assert.IsTrue(editor.Settings.WordWrap);
     Assert.IsTrue(editor.Settings.TrimTrailingWhitespaceOnSave);
     Assert.AreEqual(IdeTheme.CoolSlate, editor.Settings.Theme);
+    Assert.IsFalse(service.Current.CheckForUpdatesOnStartup);
+    Assert.IsTrue(service.Current.IncludePrereleaseUpdates);
     Assert.AreEqual(service.Current, new IniSettingsService(_filePath).Current);
     Assert.AreEqual("mov eax, 1", editor.Text);
     Assert.IsTrue(editor.Document.UndoStack.CanUndo);
