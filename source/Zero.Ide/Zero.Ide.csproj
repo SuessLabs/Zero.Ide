@@ -14,7 +14,7 @@
 
   <ItemGroup>
     <Folder Include="Models\" />
-    <AvaloniaResource Include="Assets\**" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\zero-logo.legacy.ico" />
     <EmbeddedResource Include="Highlighting\Zasm.xshd" LogicalName="Zero.Ide.Highlighting.Zasm.xshd" />
     <ProjectReference Include="$(ZeroCompilerSourceRoot)/Zero/Zero.csproj" />
     <ProjectReference Include="$(ZeroCompilerSourceRoot)/Zero.Dbg.WinPe/Zero.Dbg.WinPe.csproj" />
