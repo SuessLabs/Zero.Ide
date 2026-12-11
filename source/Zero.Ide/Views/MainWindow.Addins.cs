@@ -41,7 +41,12 @@ public partial class MainWindow
           catch (Exception ex) { Trace.TraceError(ex.ToString()); }
         };
 
-        ToolsMenu.Items.Add(item);
+        // Insert menu items either before or at the end
+        if (command.BeforeOptions)
+          ToolsMenu.Items.Insert(ToolsMenu.Items.IndexOf(ToolsOptionsItem), item);
+        else
+          ToolsMenu.Items.Add(item);
+
         _addinMenuItems.Add(item);
       }
     }

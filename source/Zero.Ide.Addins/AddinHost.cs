@@ -15,6 +15,7 @@ public sealed class AddinHost : IDisposable
   private const string CommandsPath = "/Zero/Ide/Commands";
   private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
   private const string DefaultCompilerId = "Zero.Ide.Compiler.Zero";
+  private const string OptionsAnchorId = "Zero.Ide.Tools.Options";
 
   private readonly AddinEngine _engine = new();
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
@@ -110,8 +111,17 @@ public sealed class AddinHost : IDisposable
   private IReadOnlyList<AddinCommand> ReadCommands()
   {
     var commands = new List<AddinCommand>();
-    foreach (ToolsCommandNode node in _engine.GetExtensionNodes(CommandsPath, typeof(ToolsCommandNode)))
-      commands.Add(new AddinCommand(node.Label, context => Execute(node, context)));
+    var nodes = _engine.GetExtensionNodes(CommandsPath);
+    var optionsAnchor = nodes[OptionsAnchorId];
+    var beforeOptions = optionsAnchor is not null;
+
+    foreach (var node in nodes)
+    {
+      if (ReferenceEquals(node, optionsAnchor))
+        beforeOptions = false;
+      else if (node is ToolsCommandNode command)
+        commands.Add(new AddinCommand(command.Label, context => Execute(command, context)) { BeforeOptions = beforeOptions });
+    }
 
     return commands;
   }
@@ -163,4 +173,8 @@ public sealed class AddinHost : IDisposable
 /// <summary>Contains the metadata and activation callback for a discovered Tools menu command.</summary>
 /// <param name="Label">The text displayed in the Tools menu.</param>
 /// <param name="Execute">The callback that activates or reuses the command and invokes it.</param>
-public sealed record AddinCommand(string Label, Action<IIdeExtensionContext> Execute);
+public sealed record AddinCommand(string Label, Action<IIdeExtensionContext> Execute)
+{
+  /// <summary>Gets whether Lite.Addins placed this command before the Tools Options anchor.</summary>
+  public bool BeforeOptions { get; init; }
+}

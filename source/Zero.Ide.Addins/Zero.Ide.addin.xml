@@ -5,7 +5,12 @@
 
   <ExtensionPoint path="/Zero/Ide/Commands">
     <ExtensionNode name="Command" type="Zero.Ide.Addins.ToolsCommandNode" />
+    <ExtensionNode name="Anchor" type="Lite.Addins.ExtensionNode, Lite.Addins" />
   </ExtensionPoint>
+
+  <Extension path="/Zero/Ide/Commands">
+    <Anchor id="Zero.Ide.Tools.Options" />
+  </Extension>
 
   <ExtensionPoint path="/Zero/Ide/CompilerProviders">
     <ExtensionNode name="CompilerProvider" />
