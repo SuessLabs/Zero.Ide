@@ -194,7 +194,7 @@
                     IsChecked="{Binding IsCoolSlateTheme, Mode=OneWay}"
                     ToggleType="Radio" />
         </MenuItem>
-        <MenuItem Command="{Binding CmdOptions}" Header="_Options..." />
+        <MenuItem x:Name="ToolsOptionsItem" Command="{Binding CmdOptions}" Header="_Options..." />
       </MenuItem>
 
       <!-- Help Menu -->
