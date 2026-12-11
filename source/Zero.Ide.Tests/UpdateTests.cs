@@ -27,8 +27,8 @@ public class UpdateTests
   private const string Asset = "Zero.IDE-0.1.0.12-win-x64-Setup.exe";
   private const string ReleaseRoot = "https://github.com/SuessLabs/Zero.Ide/releases/download/v0.0.4.12/";
 
-  private static readonly string Hash = Convert.ToHexString(SHA256.HashData(Payload));
-  private static readonly byte[] Payload = Encoding.UTF8.GetBytes("installer test bytes");
+  private static readonly byte[] HashPayload = Encoding.UTF8.GetBytes("installer test bytes");
+  private static readonly string HashString = Convert.ToHexString(SHA256.HashData(HashPayload));
 
   [TestMethod]
   public async Task AcceptedUpdateLaunchesThenAllowsWindowToCloseWhileCommandIsBusyAsync()
@@ -239,15 +239,15 @@ public class UpdateTests
     {
       var corrupt = false;
       using var client = ClientFor(request => request.RequestUri!.AbsolutePath.EndsWith("SHA256SUMS", StringComparison.Ordinal)
-        ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Hash + "  " + Asset + "\n") }
-        : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(corrupt ? new byte[Payload.Length] : Payload) });
+        ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(HashString + "  " + Asset + "\n") }
+        : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(corrupt ? new byte[HashPayload.Length] : HashPayload) });
 
       var service = new UpdateService(client, "0.0.0.0", directory);
       var update = Update() with { Sha256 = null };
       var download = await service.DownloadAsync(update);
 
-      Assert.AreSequenceEqual(Payload, await File.ReadAllBytesAsync(download.Path));
-      Assert.AreEqual(Hash, download.Sha256);
+      Assert.AreSequenceEqual(HashPayload, await File.ReadAllBytesAsync(download.Path));
+      Assert.AreEqual(HashString, download.Sha256);
 
       corrupt = true;
       await Assert.ThrowsExactlyAsync<InvalidDataException>(() => service.DownloadAsync(update));
@@ -275,7 +275,7 @@ public class UpdateTests
     service.SetupGet(s => s.IsSupported).Returns(true);
     service.SetupGet(s => s.CurrentVersion).Returns("0.1.0.9");
     service.Setup(s => s.CheckAsync(It.IsAny<bool>())).ReturnsAsync(Update());
-    service.Setup(s => s.DownloadAsync(It.IsAny<IdeUpdate>())).ReturnsAsync(new DownloadedUpdate("test.exe", Hash));
+    service.Setup(s => s.DownloadAsync(It.IsAny<IdeUpdate>())).ReturnsAsync(new DownloadedUpdate("test.exe", HashString));
     return service;
   }
 
@@ -308,16 +308,34 @@ public class UpdateTests
       tag_name = "v99.0.0.0",
       assets = new object[]
       {
-        new { name = asset, state = "uploaded", size = Payload.Length, browser_download_url = uri ?? root + asset, digest = "sha256:" + Hash },
-        new { name = "SHA256SUMS", state = "uploaded", size = 512, browser_download_url = root + "SHA256SUMS" },
+        new {
+          name = asset,
+          state = "uploaded",
+          size = HashPayload.Length,
+          browser_download_url = uri ?? root + asset,
+          digest = "sha256:" + HashString,
+        },
+        new {
+          name = "SHA256SUMS",
+          state = "uploaded",
+          size = 512,
+          browser_download_url = root + "SHA256SUMS",
+        },
       },
     };
   }
 
-  private static IdeUpdate Update() => new("0.1.0.12", Asset, new Uri(ReleaseRoot + Asset), Payload.Length, Hash, new Uri(ReleaseRoot + "SHA256SUMS"));
+  private static IdeUpdate Update() => new(
+    "0.1.0.12",
+    Asset,
+    new Uri(ReleaseRoot + Asset),
+    HashPayload.Length,
+    HashString,
+    new Uri(ReleaseRoot + "SHA256SUMS"));
 
   private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
   {
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(respond(request));
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+      Task.FromResult(respond(request));
   }
 }
