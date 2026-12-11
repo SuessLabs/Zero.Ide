@@ -36,12 +36,17 @@ namespace Zero.Ide.Views
       base.OnClosed(e);
     }
 
-    /// <summary>Discovers Tools menu contributions once when the window opens.</summary>
+    /// <summary>Discovers Tools menu contributions and queues the startup update check after rendering.</summary>
     /// <param name="e">The window open notification.</param>
     protected override void OnOpened(EventArgs e)
     {
       base.OnOpened(e);
       InitializeAddins();
+      Dispatcher.UIThread.Post(async () =>
+      {
+        if (IsVisible && DataContext is MainWindowViewModel viewModel)
+          await viewModel.CheckForUpdatesOnStartupAsync();
+      }, DispatcherPriority.Background);
     }
 
     private async void OnClosingAsync(object? sender, WindowClosingEventArgs e)

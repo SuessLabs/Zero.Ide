@@ -29,13 +29,15 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private readonly ISettingsService? _settings;
   private readonly IUpdateService? _updates;
 
-  private EditorDocument? _activeDocument;
   private AddinDiffDocument? _activeDiff;
+  private EditorDocument? _activeDocument;
   private string _buildConfiguration = BuildConstants.DebugConfiguration;
   private string _buildOutput = string.Empty;
   private EditorBuildState _buildState;
   private bool _closingForUpdate;
   private bool _isBusy;
+  private bool _isCheckingForUpdates;
+  private bool _startupUpdateChecked;
   private string _status = "Ready";
   private int _untitledCount = 1;
 
@@ -53,7 +55,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     settings?.SettingsChanged += (_, _) => NotifyThemeChanged();
 
+    // -----------------------------
     // Wire-up menu/toolbar commands
+    // -----------------------------
+
+    // File Menu Commands
     CmdNew = CreateCommand(() =>
     {
       var model = new EditorViewModel(_settings);
@@ -73,20 +79,50 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     CmdOpenFolder = CreateCommand(OpenFolderAsync);
     CmdShowSolutionExplorer = CreateCommand(ShowSolutionExplorerAsync);
-    CmdExit = new DelegateCommand(() => _dialogs.CloseWindow(), () => !IsBusy).ObservesProperty(() => IsBusy);
-    CmdAbout = CreateCommand(_dialogs.ShowAboutAsync);
-    CmdCheckForUpdates = CreateCommand(CheckForUpdatesAsync, () => _updates is not null);
+    CmdExit = new DelegateCommand(
+      () => _dialogs.CloseWindow(),
+      () => !IsBusy)
+      .ObservesProperty(() => IsBusy);
+
+    // Build Menu Commands
+    CmdBuild = CreateCommand(
+      () => BuildAsync(false),
+      () => HasActiveDocument && _compilerService is not null)
+      .ObservesProperty(() => HasActiveDocument);
+    CmdBuildAndRun = CreateCommand(
+      () => BuildAsync(false, true),
+      () => HasActiveDocument && _compilerService is not null && _programRunner is not null)
+      .ObservesProperty(() => HasActiveDocument);
+    CmdRebuild = CreateCommand(
+      () => BuildAsync(true),
+      () => HasActiveDocument && _compilerService is not null)
+      .ObservesProperty(() => HasActiveDocument);
+    CmdClean = CreateCommand(
+      CleanAsync,
+      () => HasActiveDocument && _compilerService is not null)
+      .ObservesProperty(() => HasActiveDocument);
+    CmdBuildOutput = CreateCommand(
+      () => _dialogs.ShowMessageAsync("Build output", BuildOutput),
+      () => !string.IsNullOrEmpty(BuildOutput))
+      .ObservesProperty(() => BuildOutput);
+
+    // Tools Menu Commands
     CmdOptions = CreateCommand(_dialogs.ShowOptionsAsync);
     CmdThemeSystem = CreateCommand(() => SelectThemeAsync(IdeTheme.System));
     CmdThemeLight = CreateCommand(() => SelectThemeAsync(IdeTheme.Light));
     CmdThemeDark = CreateCommand(() => SelectThemeAsync(IdeTheme.Dark));
     CmdThemeCoolSlate = CreateCommand(() => SelectThemeAsync(IdeTheme.CoolSlate));
-    CmdBuild = CreateCommand(() => BuildAsync(false), () => HasActiveDocument && _compilerService is not null).ObservesProperty(() => HasActiveDocument);
-    CmdBuildAndRun = CreateCommand(() => BuildAsync(false, true), () => HasActiveDocument && _compilerService is not null && _programRunner is not null).ObservesProperty(() => HasActiveDocument);
-    CmdRebuild = CreateCommand(() => BuildAsync(true), () => HasActiveDocument && _compilerService is not null).ObservesProperty(() => HasActiveDocument);
-    CmdClean = CreateCommand(CleanAsync, () => HasActiveDocument && _compilerService is not null).ObservesProperty(() => HasActiveDocument);
-    CmdBuildOutput = CreateCommand(() => _dialogs.ShowMessageAsync("Build output", BuildOutput),
-      () => !string.IsNullOrEmpty(BuildOutput)).ObservesProperty(() => BuildOutput);
+
+    // Help Menu Commands
+    CmdAbout = CreateCommand(_dialogs.ShowAboutAsync);
+    CmdCheckForUpdates = CreateCommand(
+      () => CheckForUpdatesAsync(onStartup: false),
+      () => _updates is not null && !IsCheckingForUpdates)
+      .ObservesProperty(() => IsCheckingForUpdates);
+
+    // ---------------
+    // Initializations
+    // ---------------
 
     InitializeDebugger(debugSession);
 
@@ -105,6 +141,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     DockFactory.InitLayout(Layout);
     DockFactory.SetDebuggerVisible(IsDebugging);
 
+    // Subscriptions to IDE events
     _debugStateSubscription = events?.Subscribe<DebugStateChangedEvent>(OnDebugStateChangedEventAsync);
     _buildStatusSubscription = events?.Subscribe<BuildStatusChangedEvent>(OnBuildStatusChangedEventAsync);
     _programStateSubscription = events?.Subscribe<ProgramStateChangedEvent>(OnProgramStateChangedEventAsync);
@@ -176,16 +213,26 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public ObservableCollection<EditorDocument> Documents { get; } = [];
   public EditorViewModel Editor => ActiveDocument?.Editor ?? _emptyEditor;
   public bool HasActiveDocument => ActiveDocument is not null;
+  public bool HasBuildFailed => BuildState == EditorBuildState.Failed;
+
   /// <summary>Gets whether the active source or comparison tab can be closed.</summary>
   public bool HasClosableDocument => HasActiveDocument || _activeDiff is not null;
-  public bool HasBuildFailed => BuildState == EditorBuildState.Failed;
+
   public bool HasRunFailed => BuildState == EditorBuildState.RunFailed;
   public bool IsBuilding => BuildState == EditorBuildState.Building;
 
+  /// <summary>Gets a value indicating whether an operation is currently in progress.</summary>
   public bool IsBusy
   {
     get => _isBusy;
     private set => SetProperty(ref _isBusy, value);
+  }
+
+  /// <summary>Gets whether an update check or installation is in progress.</summary>
+  public bool IsCheckingForUpdates
+  {
+    get => _isCheckingForUpdates;
+    private set => SetProperty(ref _isCheckingForUpdates, value);
   }
 
   public bool IsCoolSlateTheme => _settings?.Current.Theme == IdeTheme.CoolSlate;
@@ -195,9 +242,6 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public IRootDock Layout { get; }
   public SolutionExplorerViewModel SolutionExplorer { get; }
 
-  /// <summary>Gets the event service used to connect the desktop shell to add-in build notifications.</summary>
-  internal IIdeEventService? Events => _events;
-
   public string Status
   {
     get => _status;
@@ -206,6 +250,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   public string Title => ActiveDocument is { } document ? $"{document.DisplayTitle} — Zero IDE" : "Zero IDE";
 
+  /// <summary>Gets the event service used to connect the desktop shell to add-in build notifications.</summary>
+  internal IIdeEventService? Events => _events;
+
   public void ActivateDocument(EditorDocument document)
   {
     if (!Documents.Contains(document) ||
@@ -213,29 +260,6 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       return;
 
     _activeDocument = document;
-    _activeDiff = null;
-    NotifyActiveDocumentChanged();
-  }
-
-  /// <summary>Activates a read-only comparison and clears the active source editor.</summary>
-  /// <param name="diff">The comparison taking focus.</param>
-  internal void ActivateDiff(AddinDiffDocument diff)
-  {
-    if (ReferenceEquals(_activeDiff, diff))
-      return;
-
-    _activeDocument = null;
-    _activeDiff = diff;
-    NotifyActiveDocumentChanged();
-  }
-
-  /// <summary>Clears a closed comparison if another document has yet to take focus.</summary>
-  /// <param name="diff">The comparison that was closed.</param>
-  internal void OnDiffClosed(AddinDiffDocument diff)
-  {
-    if (!ReferenceEquals(_activeDiff, diff))
-      return;
-
     _activeDiff = null;
     NotifyActiveDocumentChanged();
   }
@@ -344,6 +368,42 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Activates a read-only comparison and clears the active source editor.</summary>
+  /// <param name="diff">The comparison taking focus.</param>
+  internal void ActivateDiff(AddinDiffDocument diff)
+  {
+    if (ReferenceEquals(_activeDiff, diff))
+      return;
+
+    _activeDocument = null;
+    _activeDiff = diff;
+    NotifyActiveDocumentChanged();
+  }
+
+  /// <summary>Starts one automatic update check when enabled in the saved settings.</summary>
+  internal Task CheckForUpdatesOnStartupAsync()
+  {
+    if (_startupUpdateChecked || _disposed)
+      return Task.CompletedTask;
+
+    _startupUpdateChecked = true;
+
+    return _settings?.Current.CheckForUpdatesOnStartup == true
+      ? CheckForUpdatesAsync(onStartup: true)
+      : Task.CompletedTask;
+  }
+
+  /// <summary>Clears a closed comparison if another document has yet to take focus.</summary>
+  /// <param name="diff">The comparison that was closed.</param>
+  internal void OnDiffClosed(AddinDiffDocument diff)
+  {
+    if (!ReferenceEquals(_activeDiff, diff))
+      return;
+
+    _activeDiff = null;
+    NotifyActiveDocumentChanged();
+  }
+
   private void AddDocument(EditorDocument document)
   {
     document.PropertyChanged += OnDocumentChanged;
@@ -353,6 +413,15 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     DockFactory.AddDocument(document);
   }
 
+  /// <summary>
+  ///   Builds the active document using the selected configuration and execution mode, and updates build state, status,
+  ///   and output for build, run, and failure outcomes.
+  /// </summary>
+  /// <remarks>If debugging is requested, debug execution mode is used and takes precedence over run mode.</remarks>
+  /// <param name="cleanFirst">Indicates whether to clean build artifacts before compiling.</param>
+  /// <param name="runAfterBuild">Indicates whether to run the compiled output after a successful build.</param>
+  /// <param name="debugAfterBuild">Indicates whether to start debugging after a successful build.</param>
+  /// <returns>A task that represents the asynchronous build operation.</returns>
   private async Task BuildAsync(bool cleanFirst, bool runAfterBuild = false, bool debugAfterBuild = false)
   {
     try
@@ -427,24 +496,54 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
-  private async Task CheckForUpdatesAsync()
+  /// <summary>Checks for an update and asks before downloading and installing it.</summary>
+  /// <param name="onStartup">Whether to check in the background and only prompt when an update is available.</param>
+  private async Task CheckForUpdatesAsync(bool onStartup)
   {
-    if (!_updates!.IsSupported)
+    if (_updates is null || IsCheckingForUpdates)
+      return;
+
+    if (!_updates.IsSupported)
     {
-      await _dialogs.ShowMessageAsync("Check for updates", "Installing updates from the IDE currently requires Windows x64. Use your platform's installer or package manager to update the IDE and compiler.");
+      if (!onStartup)
+        await _dialogs.ShowMessageAsync(
+          "Check for updates",
+          "Installing updates from the IDE currently requires Windows x64. Use your platform's installer or package manager to update the IDE and compiler.");
+
       return;
     }
 
+    IsCheckingForUpdates = true;
+    var handlingStartupUpdate = false;
     try
     {
-      Status = "Checking for updates...";
+      if (!onStartup)
+        Status = "Checking for updates...";
+
       var update = await _updates.CheckAsync();
+      if (_disposed)
+        return;
 
       if (update is null)
       {
-        Status = "Zero IDE is up to date";
-        await _dialogs.ShowMessageAsync("Check for updates", "You are running the latest available Zero IDE installer version.");
+        if (!onStartup)
+        {
+          Status = "Zero IDE is up to date";
+          await _dialogs.ShowMessageAsync(
+            "Check for updates",
+            "You are running the latest available Zero IDE installer version.");
+        }
+
         return;
+      }
+
+      if (onStartup)
+      {
+        if (IsBusy || IsDebugging)
+          return;
+
+        handlingStartupUpdate = true;
+        IsBusy = true;
       }
 
       if (!await _dialogs.ConfirmUpdateAsync(_updates.CurrentVersion, update.Version))
@@ -474,9 +573,21 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
     catch (Exception ex)
     {
+      if (_disposed || (onStartup && !handlingStartupUpdate))
+      {
+        System.Diagnostics.Trace.TraceWarning("Update check failed: {0}", ex.Message);
+        return;
+      }
+
       _closingForUpdate = false;
       Status = "Update failed";
       await _dialogs.ShowMessageAsync("Unable to update Zero IDE", ex.Message);
+    }
+    finally
+    {
+      IsCheckingForUpdates = false;
+      if (handlingStartupUpdate)
+        IsBusy = false;
     }
   }
 
@@ -496,6 +607,15 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
       await ReportBuildFailureAsync(ex);
     }
+  }
+
+  /// <summary>Closes the active comparison or prompts for unsaved source changes before closing.</summary>
+  private async Task CloseActiveDocumentAsync()
+  {
+    if (_activeDiff is { } diff)
+      DockFactory.RemoveDiff(diff);
+    else if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
+      RemoveDocument(document);
   }
 
   private async Task<bool> ConfirmSaveAsync()
@@ -524,7 +644,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   }
 
   private DelegateCommand CreateCommand(Func<Task> action, Func<bool>? canExecute = null) =>
-      new DelegateCommand(async () =>
+    new DelegateCommand(async () =>
     {
       if (IsBusy || IsDebugging || canExecute?.Invoke() == false)
         return;
@@ -545,7 +665,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         IsBusy = false;
       }
     }, () => !IsBusy && !IsDebugging && canExecute?.Invoke() != false)
-      .ObservesProperty(() => IsBusy).ObservesProperty(() => IsDebugging);
+    .ObservesProperty(() => IsBusy).ObservesProperty(() => IsDebugging);
 
   private void NotifyActiveDocumentChanged()
   {
@@ -611,15 +731,6 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     SolutionExplorer.LoadFolder(path);
     DockFactory.ShowExplorer();
     _events?.Publish(new WorkspaceOpenedEvent(Path.GetFullPath(path)));
-  }
-
-  /// <summary>Closes the active comparison or prompts for unsaved source changes before closing.</summary>
-  private async Task CloseActiveDocumentAsync()
-  {
-    if (_activeDiff is { } diff)
-      DockFactory.RemoveDiff(diff);
-    else if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
-      RemoveDocument(document);
   }
 
   private void RemoveDocument(EditorDocument document)

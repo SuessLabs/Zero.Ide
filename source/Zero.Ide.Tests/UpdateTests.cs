@@ -15,6 +15,7 @@ using Moq;
 using Prism.Commands;
 using Prism.Container.DryIoc;
 using Prism.Ioc;
+using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
@@ -103,6 +104,39 @@ public class UpdateTests
     Assert.IsTrue(start.UseShellExecute);
     Assert.AreEqual("runas", start.Verb);
     Assert.AreEqual($"/WAITPID=1234 /D={root}", start.Arguments);
+  }
+
+  [TestMethod]
+  [DataRow(false, true)]
+  [DataRow(true, false)]
+  [DataRow(true, true)]
+  public async Task StartupCheckIsQuietAndRunsAtMostOnceAsync(bool enabled, bool supported)
+  {
+    var updates = CreateUpdates();
+    updates.SetupGet(s => s.IsSupported).Returns(supported);
+
+    var check = new TaskCompletionSource<IdeUpdate?>();
+    updates.Setup(s => s.CheckAsync()).Returns(check.Task);
+
+    var settings = new Mock<ISettingsService>();
+    settings.SetupGet(s => s.Current).Returns(IdeSettings.Default with { CheckForUpdatesOnStartup = enabled });
+
+    var dialogs = CreateDialogs();
+    using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, settings.Object, updates: updates.Object);
+
+    var pending = shell.CheckForUpdatesOnStartupAsync();
+    Assert.IsFalse(shell.IsBusy);
+
+    if (enabled && supported)
+      Assert.IsFalse(shell.CmdCheckForUpdates.CanExecute());
+
+    check.SetResult(null);
+    await pending;
+    await shell.CheckForUpdatesOnStartupAsync();
+
+    updates.Verify(s => s.CheckAsync(), enabled && supported ? Times.Once() : Times.Never());
+    dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    Assert.IsTrue(shell.CmdCheckForUpdates.CanExecute());
   }
 
   [TestMethod]

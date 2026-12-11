@@ -18,6 +18,9 @@ namespace Zero.Ide.Services;
 public sealed partial class UpdateService : IUpdateService
 {
   private const string AssetPrefix = "/SuessLabs/Zero.Ide/releases/download/";
+  private const string LatestReleasesUri = "https://api.github.com/repos/SuessLabs/Zero.Ide/releases/latest";
+  private const string PropertyName = "name";
+  private const string PropertySize = "size";
   private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(5) };
   private static readonly Regex InstallerName = RegexIdeLatestRelease();
   private readonly HttpClient _client;
@@ -39,10 +42,21 @@ public sealed partial class UpdateService : IUpdateService
   public string CurrentVersion { get; }
   public bool IsSupported => OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
 
+  /// <summary>Checks the latest GitHub release and selects the newest stable Windows installer update.</summary>
+  /// <returns>
+  ///   An <see cref="IdeUpdate"/> for the latest applicable release, or <see langword="null"/> when the current version
+  ///   is up to date or newer.
+  /// </returns>
+  /// <remarks>
+  ///   Uses a 15-second cancellation timeout, ignores draft and prerelease versions, validates installer
+  ///   assets, and includes the checksums file only when it belongs to the same release as the selected
+  ///   installer.
+  /// </remarks>
+  /// <exception cref="InvalidOperationException">No stable release is available, or the latest release does not contain a valid Windows installer asset.</exception>
   public async Task<IdeUpdate?> CheckAsync()
   {
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-    using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/SuessLabs/Zero.Ide/releases/latest");
+    using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleasesUri);
 
     request.Headers.UserAgent.ParseAdd("Zero-IDE-Update-Check");
     request.Headers.Accept.ParseAdd("application/vnd.github+json");
@@ -53,8 +67,12 @@ public sealed partial class UpdateService : IUpdateService
     using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
     var release = document.RootElement;
 
-    if (release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean())
+    // Ignore draft and prerelease versions (for now)
+    if (release.GetProperty("draft").GetBoolean() ||
+        release.GetProperty("prerelease").GetBoolean())
+    {
       throw new InvalidOperationException("No stable update release is available.");
+    }
 
     IdeUpdate? latest = null;
     Uri? checksums = null;
@@ -64,8 +82,8 @@ public sealed partial class UpdateService : IUpdateService
       if (asset.GetProperty("state").GetString() != "uploaded")
         continue;
 
-      var name = asset.GetProperty("name").GetString() ?? "";
-      var size = asset.GetProperty("size").GetInt64();
+      var name = asset.GetProperty(PropertyName).GetString() ?? "";
+      var size = asset.GetProperty(PropertySize).GetInt64();
 
       if (!Uri.TryCreate(asset.GetProperty("browser_download_url").GetString(), UriKind.Absolute, out var uri) || !IsReleaseAsset(uri))
         continue;
