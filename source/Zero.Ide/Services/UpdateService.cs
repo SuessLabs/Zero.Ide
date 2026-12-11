@@ -18,9 +18,16 @@ namespace Zero.Ide.Services;
 public sealed partial class UpdateService : IUpdateService
 {
   private const string AssetPrefix = "/SuessLabs/Zero.Ide/releases/download/";
-  private const string LatestReleasesUri = "https://api.github.com/repos/SuessLabs/Zero.Ide/releases/latest";
-  private const string PropertyName = "name";
-  private const string PropertySize = "size";
+  private const string InstallerWindowsRegex = @"^Zero\.IDE-(\d+\.\d+\.\d+(?:\.\d+)?)-win-x64-Setup\.exe$";
+  private const string JsonPropertyBrowserDownloadUrl = "browser_download_url";
+  private const string JsonPropertyDigest = "digest";
+  private const string JsonPropertyName = "name";
+  private const string JsonPropertySize = "size";
+  private const string ReleaseBuildDraft = "draft";
+  private const string ReleaseBuildLatest = "/latest";
+  private const string ReleaseBuildPrerelease = "prerelease";
+  private const int ReleasePageSize = 100;
+  private const string ReleasesUri = "https://api.github.com/repos/SuessLabs/Zero.Ide/releases";
   private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(5) };
   private static readonly Regex InstallerName = RegexIdeLatestRelease();
   private readonly HttpClient _client;
@@ -39,96 +46,50 @@ public sealed partial class UpdateService : IUpdateService
     _downloadDirectory = downloadDirectory ?? Path.Combine(Path.GetTempPath(), "SuessLabs", "Zero", "Updates");
   }
 
+  /// <summary>Gets the current version.</summary>
   public string CurrentVersion { get; }
+
+  /// <summary>Gets a value indicating whether the current environment is Windows running on an x64 process architecture.</summary>
   public bool IsSupported => OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
 
-  /// <summary>Checks the latest GitHub release and selects the newest stable Windows installer update.</summary>
-  /// <returns>
-  ///   An <see cref="IdeUpdate"/> for the latest applicable release, or <see langword="null"/> when the current version
-  ///   is up to date or newer.
-  /// </returns>
-  /// <remarks>
-  ///   Uses a 15-second cancellation timeout, ignores draft and prerelease versions, validates installer
-  ///   assets, and includes the checksums file only when it belongs to the same release as the selected
-  ///   installer.
-  /// </remarks>
-  /// <exception cref="InvalidOperationException">No stable release is available, or the latest release does not contain a valid Windows installer asset.</exception>
-  public async Task<IdeUpdate?> CheckAsync()
+  /// <inheritdoc />
+  public async Task<IdeUpdate?> CheckAsync(bool includePrereleases = false)
   {
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-    using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleasesUri);
+    IdeUpdate? latest;
+    var isPrerelease = false;
 
-    request.Headers.UserAgent.ParseAdd("Zero-IDE-Update-Check");
-    request.Headers.Accept.ParseAdd("application/vnd.github+json");
-
-    using var response = await _client.SendAsync(request, timeout.Token);
-    response.EnsureSuccessStatusCode();
-
-    using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
-    var release = document.RootElement;
-
-    // Ignore draft and prerelease versions (for now)
-    if (release.GetProperty("draft").GetBoolean() ||
-        release.GetProperty("prerelease").GetBoolean())
+    if (includePrereleases)
     {
-      throw new InvalidOperationException("No stable update release is available.");
+      // Find the latest release OR prerelease
+      (latest, isPrerelease) = await FindLatestPublishedUpdateAsync(timeout.Token);
     }
-
-    IdeUpdate? latest = null;
-    Uri? checksums = null;
-
-    foreach (var asset in release.GetProperty("assets").EnumerateArray())
+    else
     {
-      if (asset.GetProperty("state").GetString() != "uploaded")
-        continue;
+      // Find the latest release ONLY
+      using var document = await ReadReleasesAsync(ReleasesUri + ReleaseBuildLatest, timeout.Token);
+      var release = document.RootElement;
 
-      var name = asset.GetProperty(PropertyName).GetString() ?? "";
-      var size = asset.GetProperty(PropertySize).GetInt64();
-
-      if (!Uri.TryCreate(asset.GetProperty("browser_download_url").GetString(), UriKind.Absolute, out var uri) || !IsReleaseAsset(uri))
-        continue;
-
-      if (Uri.UnescapeDataString(uri.Segments[^1]) != name)
-        continue;
-
-      if (name == "SHA256SUMS" && size is > 0 and <= 0x10_0000)
-        checksums = uri;
-
-      var match = InstallerName.Match(name);
-
-      if (!match.Success || size is <= 0 or > 0x4000_0000 || !TryVersion(match.Groups[1].Value, out var version))
-        continue;
-
-      if (latest is not null && version <= ParseVersion(latest.Version))
-        continue;
-
-      // Extract the SHA-256 hash from the asset's "digest" property if it exists and is valid.
-      string? hash = null;
-      if (asset.TryGetProperty("digest", out var digest) &&
-          digest.ValueKind == JsonValueKind.String)
+      if (release.GetProperty(ReleaseBuildDraft).GetBoolean() ||
+          release.GetProperty(ReleaseBuildPrerelease).GetBoolean())
       {
-        string? digestValue = digest.GetString();
-        if (digestValue is not null && RegexSha256Property().IsMatch(input: digestValue))
-          hash = digestValue[7..];
+        throw new InvalidOperationException("No stable update release is available.");
       }
 
-      latest = new IdeUpdate(match.Groups[1].Value, name, uri, size, hash, null);
+      latest = ReadInstaller(release);
     }
 
     if (latest is null)
-      throw new InvalidOperationException("The latest release does not include a Windows IDE installer yet.");
+      throw new InvalidOperationException("No eligible release includes a Windows IDE installer yet.");
 
     var current = ParseVersion(CurrentVersion.Split('+')[0].Split('-')[0]);
+    var latestVersion = ParseVersion(latest.Version);
 
-    if (ParseVersion(latest.Version) < current ||
-       (ParseVersion(latest.Version) == current && !CurrentVersion.Contains('-')))
+    if (latestVersion < current ||
+        (latestVersion == current && (isPrerelease || !CurrentVersion.Contains('-'))))
       return null;
 
-    // The checksum file must belong to the same tagged release as the installer.
-    if (checksums is not null && new Uri(checksums, ".") != new Uri(latest.InstallerUri, "."))
-      checksums = null;
-
-    return latest with { ChecksumsUri = checksums };
+    return latest;
   }
 
   public async Task<DownloadedUpdate> DownloadAsync(IdeUpdate update)
@@ -246,11 +207,67 @@ public sealed partial class UpdateService : IUpdateService
   }
 
   private static bool IsReleaseAsset(Uri uri) => uri.Scheme == "https" && uri.Host == "github.com" && uri.IsDefaultPort &&
-      uri.UserInfo.Length == 0 && uri.AbsolutePath.StartsWith(AssetPrefix, StringComparison.Ordinal);
+        uri.UserInfo.Length == 0 && uri.AbsolutePath.StartsWith(AssetPrefix, StringComparison.Ordinal);
 
   private static Version ParseVersion(string value) => TryVersion(value, out var version) ? version : throw new InvalidDataException("Invalid IDE version.");
 
-  [GeneratedRegex(@"^Zero\.IDE-(\d+\.\d+\.\d+(?:\.\d+)?)-win-x64-Setup\.exe$", RegexOptions.CultureInvariant)]
+  /// <summary>Finds the highest eligible Windows installer in one release and associates its checksums.</summary>
+  /// <param name="release">The GitHub release whose assets are being inspected.</param>
+  /// <returns>The installer from this release, or null when the release does not include one.</returns>
+  private static IdeUpdate? ReadInstaller(JsonElement release)
+  {
+    IdeUpdate? latest = null;
+    Uri? checksums = null;
+
+    foreach (var asset in release.GetProperty("assets").EnumerateArray())
+    {
+      if (asset.GetProperty("state").GetString() != "uploaded")
+        continue;
+
+      var name = asset.GetProperty(JsonPropertyName).GetString() ?? "";
+      var size = asset.GetProperty(JsonPropertySize).GetInt64();
+
+      if (!Uri.TryCreate(asset.GetProperty(JsonPropertyBrowserDownloadUrl).GetString(), UriKind.Absolute, out var uri) || !IsReleaseAsset(uri))
+        continue;
+
+      if (Uri.UnescapeDataString(uri.Segments[^1]) != name)
+        continue;
+
+      if (name == "SHA256SUMS" && size is > 0 and <= 0x10_0000)
+        checksums = uri;
+
+      var match = InstallerName.Match(name);
+
+      if (!match.Success || size is <= 0 or > 0x4000_0000 || !TryVersion(match.Groups[1].Value, out var version))
+        continue;
+
+      if (latest is not null && version <= ParseVersion(latest.Version))
+        continue;
+
+      // Extract the SHA-256 hash from the asset's "digest" property if it exists and is valid.
+      string? hash = null;
+      if (asset.TryGetProperty(JsonPropertyDigest, out var digest) &&
+          digest.ValueKind == JsonValueKind.String)
+      {
+        string? digestValue = digest.GetString();
+        if (digestValue is not null && RegexSha256Property().IsMatch(input: digestValue))
+          hash = digestValue[7..];
+      }
+
+      latest = new IdeUpdate(match.Groups[1].Value, name, uri, size, hash, null);
+    }
+
+    if (latest is null)
+      return null;
+
+    // The checksum file must belong to the same tagged release as the installer.
+    if (checksums is not null && new Uri(checksums, ".") != new Uri(latest.InstallerUri, "."))
+      checksums = null;
+
+    return latest with { ChecksumsUri = checksums };
+  }
+
+  [GeneratedRegex(InstallerWindowsRegex, RegexOptions.CultureInvariant)]
   private static partial Regex RegexIdeLatestRelease();
 
   [GeneratedRegex("^[a-fA-F0-9]{64}$")]
@@ -269,5 +286,63 @@ public sealed partial class UpdateService : IUpdateService
       return false;
 
     return Version.TryParse(value.Split('.').Length == 3 ? value + ".0" : value, out version!);
+  }
+
+  /// <summary>Selects the highest installer version across published releases, preferring stable releases on ties.</summary>
+  /// <param name="token">The cancellation token for the entire update check.</param>
+  /// <returns>The latest installer and whether its release is a prerelease.</returns>
+  private async Task<(IdeUpdate? Update, bool IsPrerelease)> FindLatestPublishedUpdateAsync(CancellationToken token)
+  {
+    IdeUpdate? latest = null;
+    Version? latestVersion = null;
+    var latestIsPrerelease = false;
+
+    // There for be A LOT of pre-releases
+    for (var page = 1; ; page++)
+    {
+      var address = FormattableString.Invariant($"{ReleasesUri}?per_page={ReleasePageSize}&page={page}");
+      using var document = await ReadReleasesAsync(address, token);
+
+      foreach (var release in document.RootElement.EnumerateArray())
+      {
+        if (release.GetProperty(ReleaseBuildDraft).GetBoolean() ||
+            ReadInstaller(release) is not { } installer)
+          continue;
+
+        var version = ParseVersion(installer.Version);
+        var isPrerelease = release.GetProperty(ReleaseBuildPrerelease).GetBoolean();
+
+        if (latestVersion is not null &&
+            (version < latestVersion ||
+              (version == latestVersion && (!latestIsPrerelease || isPrerelease))))
+        {
+          continue;
+        }
+
+        latest = installer;
+        latestVersion = version;
+        latestIsPrerelease = isPrerelease;
+      }
+
+      if (document.RootElement.GetArrayLength() < ReleasePageSize)
+        return (latest, latestIsPrerelease);
+    }
+  }
+
+  /// <summary>Reads GitHub release metadata from the specified API endpoint.</summary>
+  /// <param name="address">The GitHub Releases API request URL.</param>
+  /// <param name="token">The cancellation token for the entire update check.</param>
+  /// <returns>The release metadata document owned by the caller.</returns>
+  private async Task<JsonDocument> ReadReleasesAsync(string address, CancellationToken token)
+  {
+    using var request = new HttpRequestMessage(HttpMethod.Get, address);
+
+    request.Headers.UserAgent.ParseAdd("Zero-IDE-Update-Check");
+    request.Headers.Accept.ParseAdd("application/vnd.github+json");
+
+    using var response = await _client.SendAsync(request, token);
+    response.EnsureSuccessStatusCode();
+
+    return JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
   }
 }

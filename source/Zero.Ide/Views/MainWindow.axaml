@@ -64,6 +64,7 @@
 
     <!-- Dock Top - Menu area -->
     <Menu DockPanel.Dock="Top">
+      <!-- File Menu -->
       <MenuItem Header="_File">
         <MenuItem Command="{Binding CmdNew}"
                   Header="_New"
@@ -102,6 +103,7 @@
         <MenuItem Command="{Binding CmdExit}" Header="E_xit" />
       </MenuItem>
 
+      <!-- Edit Menu -->
       <MenuItem Header="_Edit" IsEnabled="{Binding !IsBusy}">
         <MenuItem Command="{Binding Editor.CmdUndo}"
                   Header="_Undo"
@@ -131,10 +133,12 @@
                   InputGesture="Ctrl+V" />
       </MenuItem>
 
+      <!-- View Menu -->
       <MenuItem Header="_View">
         <MenuItem Command="{Binding CmdShowSolutionExplorer}" Header="_Solutions Explorer" />
       </MenuItem>
 
+      <!-- Build Menu -->
       <MenuItem Header="_Build">
         <MenuItem Command="{Binding CmdDebugContinue}"
                   Header="Start / _Continue Debugging"
@@ -163,10 +167,10 @@
         <MenuItem Command="{Binding CmdBuildOutput}" Header="Build _Output..." />
       </MenuItem>
 
+      <!-- Tools Menu -->
       <MenuItem x:Name="ToolsMenu" Header="_Tools">
         <MenuItem Click="OnAddinManagerClickAsync" Header="_Add-in Manager" />
         <Separator />
-        <MenuItem Command="{Binding CmdOptions}" Header="_Options..." />
         <MenuItem Header="_Themes">
           <MenuItem Command="{Binding CmdThemeSystem}"
                     GroupName="IdeTheme"
@@ -190,8 +194,10 @@
                     IsChecked="{Binding IsCoolSlateTheme, Mode=OneWay}"
                     ToggleType="Radio" />
         </MenuItem>
+        <MenuItem Command="{Binding CmdOptions}" Header="_Options..." />
       </MenuItem>
 
+      <!-- Help Menu -->
       <MenuItem Header="_Help">
         <MenuItem Command="{Binding CmdCheckForUpdates}" Header="Check for _Updates..." />
         <Separator />

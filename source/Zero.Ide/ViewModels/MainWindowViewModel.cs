@@ -116,7 +116,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     // Help Menu Commands
     CmdAbout = CreateCommand(_dialogs.ShowAboutAsync);
     CmdCheckForUpdates = CreateCommand(
-      () => CheckForUpdatesAsync(onStartup: false),
+      () => CheckForUpdatesAsync(checkOnStartup: false),
       () => _updates is not null && !IsCheckingForUpdates)
       .ObservesProperty(() => IsCheckingForUpdates);
 
@@ -389,7 +389,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     _startupUpdateChecked = true;
 
     return _settings?.Current.CheckForUpdatesOnStartup == true
-      ? CheckForUpdatesAsync(onStartup: true)
+      ? CheckForUpdatesAsync(checkOnStartup: true)
       : Task.CompletedTask;
   }
 
@@ -497,15 +497,15 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   }
 
   /// <summary>Checks for an update and asks before downloading and installing it.</summary>
-  /// <param name="onStartup">Whether to check in the background and only prompt when an update is available.</param>
-  private async Task CheckForUpdatesAsync(bool onStartup)
+  /// <param name="checkOnStartup">Whether to check in the background and only prompt when an update is available.</param>
+  private async Task CheckForUpdatesAsync(bool checkOnStartup)
   {
     if (_updates is null || IsCheckingForUpdates)
       return;
 
     if (!_updates.IsSupported)
     {
-      if (!onStartup)
+      if (!checkOnStartup)
         await _dialogs.ShowMessageAsync(
           "Check for updates",
           "Installing updates from the IDE currently requires Windows x64. Use your platform's installer or package manager to update the IDE and compiler.");
@@ -515,18 +515,19 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     IsCheckingForUpdates = true;
     var handlingStartupUpdate = false;
+
     try
     {
-      if (!onStartup)
+      if (!checkOnStartup)
         Status = "Checking for updates...";
 
-      var update = await _updates.CheckAsync();
+      var update = await _updates.CheckAsync(_settings?.Current.IncludePrereleaseUpdates == true);
       if (_disposed)
         return;
 
       if (update is null)
       {
-        if (!onStartup)
+        if (!checkOnStartup)
         {
           Status = "Zero IDE is up to date";
           await _dialogs.ShowMessageAsync(
@@ -537,7 +538,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         return;
       }
 
-      if (onStartup)
+      if (checkOnStartup)
       {
         if (IsBusy || IsDebugging)
           return;
@@ -573,7 +574,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
     catch (Exception ex)
     {
-      if (_disposed || (onStartup && !handlingStartupUpdate))
+      if (_disposed || (checkOnStartup && !handlingStartupUpdate))
       {
         System.Diagnostics.Trace.TraceWarning("Update check failed: {0}", ex.Message);
         return;

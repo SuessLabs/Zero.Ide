@@ -13,6 +13,9 @@ public sealed record IdeSettings
   /// <summary>Gets whether the IDE checks for updates after the main window opens.</summary>
   public bool CheckForUpdatesOnStartup { get; init; } = true;
 
+  /// <summary>Gets whether update checks include published prereleases.</summary>
+  public bool IncludePrereleaseUpdates { get; init; }
+
   public IdeTheme Theme { get; init; } = IdeTheme.System;
 
   public string CompilerPath { get; init; } = FindInstalledCompiler(AppContext.BaseDirectory);

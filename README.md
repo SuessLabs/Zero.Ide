@@ -50,7 +50,7 @@ After the Windows and Linux checks pass for a merged PR, the release workflow co
 
 The branch rules require pull requests on `develop` and `master`. Set the Actions secret `VERSION_TOKEN` to a repository-scoped credential with Contents write access whose identity can bypass that rule. GitHub Releases are published with the workflow's repository token. Versioning runs only on verified PR merges.
 
-The updater checks the latest stable release, which leaves development prereleases available for manual download.
+The updater checks stable releases by default. To receive development builds, enable **Include pre-release updates** under **Tools > Options > Environment > General**.
 
 ## Repository extraction
 

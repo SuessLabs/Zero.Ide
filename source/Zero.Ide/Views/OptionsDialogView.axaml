@@ -44,9 +44,12 @@
                        FontSize="19"
                        FontWeight="SemiBold" />
 
-            <CheckBox IsVisible="{Binding ShowGeneral}"
-                      IsChecked="{Binding CheckForUpdatesOnStartup, Mode=TwoWay}"
-                      Content="Check for updates on startup" />
+            <StackPanel IsVisible="{Binding ShowGeneral}" Spacing="8">
+              <CheckBox IsChecked="{Binding CheckForUpdatesOnStartup, Mode=TwoWay}"
+                        Content="Check for updates on startup" />
+              <CheckBox IsChecked="{Binding IncludePrereleaseUpdates, Mode=TwoWay}"
+                        Content="Include pre-release updates" />
+            </StackPanel>
 
             <StackPanel IsVisible="{Binding ShowCompiler}" Spacing="10">
               <TextBlock Text="Compiler executable" FontWeight="SemiBold" />
