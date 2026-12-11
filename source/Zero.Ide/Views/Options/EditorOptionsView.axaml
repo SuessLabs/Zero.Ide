@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zero.Ide.ViewModels.Options"
+             x:Class="Zero.Ide.Views.Options.EditorOptionsView"
+             x:DataType="vm:EditorOptionsViewModel">
+  <StackPanel Spacing="20">
+    <ContentControl Content="{Binding Appearance}" />
+    <ContentControl Content="{Binding CodeCleanup}" />
+    <ContentControl Content="{Binding Indentation}" />
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zero.Ide.ViewModels.Options"
+             x:Class="Zero.Ide.Views.Options.IndentationOptionsView"
+             x:DataType="vm:IndentationOptionsViewModel">
+  <StackPanel Spacing="12">
+    <TextBlock Text="Tabs and indentation" FontWeight="SemiBold" />
+    <Grid ColumnDefinitions="*,120">
+      <TextBlock Text="Indentation size" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Column="1"
+                     FormatString="0"
+                     Increment="1"
+                     Maximum="8"
+                     Minimum="1"
+                     Value="{Binding IndentationSize, Mode=TwoWay}" />
+    </Grid>
+    <CheckBox Content="Insert spaces instead of tabs" IsChecked="{Binding ConvertTabsToSpaces, Mode=TwoWay}" />
+  </StackPanel>
+</UserControl>
