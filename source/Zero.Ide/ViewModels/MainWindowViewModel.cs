@@ -7,12 +7,14 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Threading.Tasks;
+using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Dock.Model.Controls;
 using Prism.Commands;
 using Zero.Dbg;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
+using Zero.Ide.Input;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 
@@ -38,6 +40,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private bool _isBusy;
   private bool _isCheckingForUpdates;
   private bool _startupUpdateChecked;
+  private ZeroProject? _startupProject;
+  private bool _manifestOpen;
   private string _status = "Ready";
   private int _untitledCount = 1;
 
@@ -87,20 +91,20 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     // Build Menu Commands
     CmdBuild = CreateCommand(
       () => BuildAsync(false),
-      () => HasActiveDocument && _compilerService is not null)
-      .ObservesProperty(() => HasActiveDocument);
+      () => HasBuildTarget && _compilerService is not null)
+      .ObservesProperty(() => HasBuildTarget);
     CmdBuildAndRun = CreateCommand(
       () => BuildAsync(false, true),
-      () => HasActiveDocument && _compilerService is not null && _programRunner is not null)
-      .ObservesProperty(() => HasActiveDocument);
+      () => HasBuildTarget && _compilerService is not null && _programRunner is not null)
+      .ObservesProperty(() => HasBuildTarget);
     CmdRebuild = CreateCommand(
       () => BuildAsync(true),
-      () => HasActiveDocument && _compilerService is not null)
-      .ObservesProperty(() => HasActiveDocument);
+      () => HasBuildTarget && _compilerService is not null)
+      .ObservesProperty(() => HasBuildTarget);
     CmdClean = CreateCommand(
       CleanAsync,
-      () => HasActiveDocument && _compilerService is not null)
-      .ObservesProperty(() => HasActiveDocument);
+      () => HasBuildTarget && _compilerService is not null)
+      .ObservesProperty(() => HasBuildTarget);
     CmdBuildOutput = CreateCommand(
       () => _dialogs.ShowMessageAsync("Build output", BuildOutput),
       () => !string.IsNullOrEmpty(BuildOutput))
@@ -126,7 +130,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     InitializeDebugger(debugSession);
 
-    SolutionExplorer = new SolutionExplorerViewModel(CmdOpenFolder, OpenWorkspaceFileAsync, RenameWorkspaceFileAsync, RevealWorkspaceFileAsync);
+    CmdStart = new DelegateCommand(() => StartCommand.Execute(), () => StartCommand.CanExecute());
+    CmdBuildAndRun.CanExecuteChanged += (_, _) => CmdStart.RaiseCanExecuteChanged();
+    CmdDebugContinue.CanExecuteChanged += (_, _) => CmdStart.RaiseCanExecuteChanged();
+    SolutionExplorer = new SolutionExplorerViewModel(CmdOpenFolder, OpenWorkspaceFileAsync, RenameWorkspaceFileAsync, RevealWorkspaceFileAsync, CmdOpen);
 
     // Initial active document
     var initial = new EditorDocument(editor);
@@ -205,6 +212,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public DelegateCommand CmdSaveAll { get; }
   public DelegateCommand CmdSaveAs { get; }
   public DelegateCommand CmdShowSolutionExplorer { get; }
+
+  /// <summary>Runs the startup project with F5, or routes F5 to the debugger for a loose file or active session.</summary>
+  public DelegateCommand CmdStart { get; }
+
   public DelegateCommand CmdThemeCoolSlate { get; }
   public DelegateCommand CmdThemeDark { get; }
   public DelegateCommand CmdThemeLight { get; }
@@ -213,7 +224,21 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public ObservableCollection<EditorDocument> Documents { get; } = [];
   public EditorViewModel Editor => ActiveDocument?.Editor ?? _emptyEditor;
   public bool HasActiveDocument => ActiveDocument is not null;
+
+  /// <summary>Gets whether there is a startup project or a loose editor document to build.</summary>
+  public bool HasBuildTarget => _manifestOpen ? _startupProject is not null : HasActiveDocument;
+
   public bool HasBuildFailed => BuildState == EditorBuildState.Failed;
+
+  /// <summary>Gets the F5 gesture when it runs the startup project without debugging.</summary>
+  public KeyGesture? ProjectRunGesture => RunProjectOnF5 ? EditorKeyGestures.CompileBuildAndRun : null;
+
+  /// <summary>Gets the F5 gesture when it starts or continues debugging.</summary>
+  public KeyGesture? DebugContinueGesture => RunProjectOnF5 ? null : EditorKeyGestures.CompileBuildAndRun;
+
+  private bool RunProjectOnF5 => _manifestOpen && !IsDebugging;
+
+  private DelegateCommand StartCommand => RunProjectOnF5 ? CmdBuildAndRun : CmdDebugContinue;
 
   /// <summary>Gets whether the active source or comparison tab can be closed.</summary>
   public bool HasClosableDocument => HasActiveDocument || _activeDiff is not null;
@@ -343,15 +368,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     try
     {
-      var extension = Path.GetExtension(path);
-
-      /*
-      if (!string.Equals(extension, SourceFileExtensions.Assembly, StringComparison.OrdinalIgnoreCase) &&
-          !string.Equals(extension, SourceFileExtensions.Source, StringComparison.OrdinalIgnoreCase) &&
-          !string.Equals(extension, SourceFileExtensions.Header, StringComparison.OrdinalIgnoreCase) &&
-          !string.Equals(extension, SourceFileExtensions.Zero, StringComparison.OrdinalIgnoreCase))
+      if (ProjectWorkspaceLoader.IsManifest(path))
+      {
+        await OpenManifestAsync(path);
         return;
-      */
+      }
 
       var file = await _dialogs.GetLocalFileAsync(path)
         ?? throw new FileNotFoundException("The workspace file is unavailable.", path);
@@ -414,7 +435,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   }
 
   /// <summary>
-  ///   Builds the active document using the selected configuration and execution mode, and updates build state, status,
+  ///   Builds the startup project or active document using the selected configuration and execution mode, and updates build state, status,
   ///   and output for build, run, and failure outcomes.
   /// </summary>
   /// <remarks>If debugging is requested, debug execution mode is used and takes precedence over run mode.</remarks>
@@ -427,33 +448,37 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     try
     {
       var document = ActiveDocument;
-      if (document is null)
+      var project = _startupProject;
+      if (!HasBuildTarget)
         return;
 
-      var editor = document.Editor;
+      var editor = document?.Editor;
       var configuration = debugAfterBuild ? BuildConstants.DebugConfiguration : BuildConfiguration;
       var mode = debugAfterBuild ? BuildExecutionMode.Debug : runAfterBuild ? BuildExecutionMode.Run : BuildExecutionMode.Build;
 
       var request = new EditorExecutionRequest(
-        editor.Settings.CompilerPath,
+        (project is null ? editor!.Settings : _settings?.Current ?? Editor.Settings).CompilerPath,
         configuration,
         cleanFirst,
         mode,
         SaveSourceAsync: async () =>
         {
-          if ((document.File is null || editor.IsModified) && !await SaveAsync(document, false))
+          if (project is not null)
+            return await SaveProjectSourcesAsync(project) ? project.EntryPath : null;
+
+          if ((document!.File is null || editor!.IsModified) && !await SaveAsync(document, false))
             return null;
 
           return document.File?.TryGetLocalPath()
             ?? throw new InvalidOperationException($"Building requires a local {SourceFileExtensions.Assembly} file.");
-        }, StartDebuggerAsync: LaunchDebuggerAsync);
+        }, StartDebuggerAsync: LaunchDebuggerAsync, ProjectOptions: project?.Options);
 
       var outcome = await _executionCoordinator!.ExecuteAsync(request, update =>
       {
         if (update.Stage == BuildExecutionStage.Build)
         {
           PublishBuildState(EditorBuildState.Building);
-          BuildOutput = Status = $"Building {editor.FileName} ({configuration})";
+          BuildOutput = Status = $"Building {(project is null ? editor!.FileName : Path.GetFileName(project.Path))} ({configuration})";
         }
         else if (update.Stage == BuildExecutionStage.Built)
         {
@@ -596,13 +621,13 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   {
     try
     {
-      var sourcePath = ActiveDocument?.File?.TryGetLocalPath()
+      var sourcePath = _startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath()
         ?? throw new InvalidOperationException($"Open or save a local {SourceFileExtensions.Assembly} file before cleaning.");
 
       _compilerService!.Clean(sourcePath, BuildConfiguration);
 
       PublishBuildState(EditorBuildState.Idle);
-      BuildOutput = Status = $"Cleaned {Editor.FileName} ({BuildConfiguration})";
+      BuildOutput = Status = $"Cleaned {Path.GetFileName(sourcePath)} ({BuildConfiguration})";
     }
     catch (Exception ex)
     {
@@ -673,6 +698,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     RaisePropertyChanged(nameof(ActiveDocument));
     RaisePropertyChanged(nameof(Editor));
     RaisePropertyChanged(nameof(HasActiveDocument));
+    RaisePropertyChanged(nameof(HasBuildTarget));
     RaisePropertyChanged(nameof(HasClosableDocument));
     RaisePropertyChanged(nameof(Title));
   }
@@ -698,7 +724,13 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private async Task OpenAsync()
   {
     var files = await _dialogs.OpenFilesAsync();
-    foreach (var file in files) await OpenDocumentAsync(file);
+    foreach (var file in files)
+    {
+      if (ProjectWorkspaceLoader.IsManifest(file.Name))
+        await OpenManifestAsync(file.TryGetLocalPath() ?? throw new InvalidOperationException("Open a local solution or project file."));
+      else
+        await OpenDocumentAsync(file);
+    }
   }
 
   private async Task OpenDocumentAsync(IStorageFile file)
@@ -730,6 +762,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       return;
 
     SolutionExplorer.LoadFolder(path);
+    SetStartupProject(null, manifestOpen: false);
     DockFactory.ShowExplorer();
     _events?.Publish(new WorkspaceOpenedEvent(Path.GetFullPath(path)));
   }

@@ -49,9 +49,9 @@
     <KeyBinding Command="{Binding CmdSave}" Gesture="{x:Static shortcuts:EditorKeyGestures.Save}" />
     <KeyBinding Command="{Binding CmdSaveAs}" Gesture="{x:Static shortcuts:EditorKeyGestures.SaveAs}" />
     <KeyBinding Command="{Binding CmdSaveAll}" Gesture="{x:Static shortcuts:EditorKeyGestures.SaveAll}" />
-
     <KeyBinding Command="{Binding CmdCloseDocument}" Gesture="{x:Static shortcuts:EditorKeyGestures.CloseDocument}" />
-    <KeyBinding Command="{Binding CmdDebugContinue}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileBuildAndRun}" />
+
+    <KeyBinding Command="{Binding CmdStart}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileBuildAndRun}" />
     <KeyBinding Command="{Binding CmdBuild}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileBuild}" />
     <KeyBinding Command="{Binding CmdRebuild}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileRebuild}" />
 
@@ -142,7 +142,7 @@
       <MenuItem Header="_Build">
         <MenuItem Command="{Binding CmdDebugContinue}"
                   Header="Start / _Continue Debugging"
-                  InputGesture="F5" />
+                  InputGesture="{Binding DebugContinueGesture}" />
         <MenuItem Command="{Binding CmdDebugPlayPause}" Header="Play / Pause Debugging" />
         <MenuItem Command="{Binding CmdDebugStepOver}"
                   Header="Step _Over"
@@ -153,7 +153,9 @@
         <MenuItem Command="{Binding CmdDebugStop}"
                   Header="Stop Debugging"
                   InputGesture="Shift+F5" />
-        <MenuItem Command="{Binding CmdBuildAndRun}" Header="Run Without Debugging" />
+        <MenuItem Command="{Binding CmdBuildAndRun}"
+                  Header="Run Without Debugging"
+                  InputGesture="{Binding ProjectRunGesture}" />
         <Separator />
         <MenuItem Command="{Binding CmdBuild}"
                   Header="_Build"
@@ -194,7 +196,9 @@
                     IsChecked="{Binding IsCoolSlateTheme, Mode=OneWay}"
                     ToggleType="Radio" />
         </MenuItem>
-        <MenuItem x:Name="ToolsOptionsItem" Command="{Binding CmdOptions}" Header="_Options..." />
+        <MenuItem x:Name="ToolsOptionsItem"
+                  Command="{Binding CmdOptions}"
+                  Header="_Options..." />
       </MenuItem>
 
       <!-- Help Menu -->

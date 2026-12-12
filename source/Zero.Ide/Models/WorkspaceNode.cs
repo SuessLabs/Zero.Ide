@@ -44,8 +44,11 @@ public sealed class WorkspaceNode : ViewModelBase
   }
 
   public bool CanExpand { get; }
+
   public ObservableCollection<WorkspaceNode> Children { get; } = [];
+
   public string ErrorMessage { get => _errorMessage; private set => SetProperty(ref _errorMessage, value); }
+
   public bool IsDirectory { get; }
 
   public bool IsExpanded
@@ -125,5 +128,19 @@ public sealed class WorkspaceNode : ViewModelBase
   {
     Path = path;
     Name = System.IO.Path.GetFileName(path);
+  }
+
+  /// <summary>Creates a tree group whose children come from a manifest instead of a directory scan.</summary>
+  /// <param name="path">The manifest or directory represented by the group.</param>
+  /// <param name="name">The label shown in Solution Explorer.</param>
+  /// <param name="children">The manifest's child entries in display order.</param>
+  /// <returns>The expanded group node.</returns>
+  internal static WorkspaceNode CreateGroup(string path, string name, IEnumerable<WorkspaceNode> children)
+  {
+    var group = new WorkspaceNode(path, true, canExpand: false) { Name = name, IsExpanded = true };
+    foreach (var child in children)
+      group.Children.Add(child);
+
+    return group;
   }
 }

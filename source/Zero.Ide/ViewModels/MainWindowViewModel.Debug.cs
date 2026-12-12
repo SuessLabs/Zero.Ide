@@ -37,7 +37,12 @@ public partial class MainWindowViewModel
     ? "M6,3 L10,3 10,21 6,21 Z M14,3 L18,3 18,21 14,21 Z"
     : "M7,3 L21,12 7,21 Z");
 
-  public string DebugPlayLabel => IsDebugRunning ? "Pause debugging" : IsDebugging ? "Continue debugging (F5)" : "Start debugging (F5)";
+  public string DebugPlayLabel => IsDebugRunning ? "Pause debugging" :
+    IsDebugging
+    ? "Continue debugging (F5)"
+    : (RunProjectOnF5
+      ? "Start debugging"
+      : "Start debugging (F5)");
 
   public bool IsDebugging => _debugSnapshot.State is DebugState.Starting or DebugState.Running or DebugState.Paused;
 
@@ -144,9 +149,10 @@ public partial class MainWindowViewModel
 
     CmdDebugContinue = DebugCommand(DebugContinueAsync,
       () => _debugSession is not null &&
-            HasActiveDocument &&
+            HasBuildTarget &&
             !IsDebugRunning &&
-            _debugSnapshot.State != DebugState.Starting);
+            _debugSnapshot.State != DebugState.Starting)
+      .ObservesProperty(() => HasBuildTarget);
 
     CmdDebugPlayPause = DebugCommand(
       async () =>
@@ -157,8 +163,9 @@ public partial class MainWindowViewModel
           await DebugContinueAsync();
       },
       () => _debugSession is not null &&
-            HasActiveDocument &&
-            _debugSnapshot.State != DebugState.Starting);
+            HasBuildTarget &&
+            _debugSnapshot.State != DebugState.Starting)
+      .ObservesProperty(() => HasBuildTarget);
 
     CmdDebugStepOver = DebugCommand(
       () =>
@@ -229,7 +236,7 @@ public partial class MainWindowViewModel
 
     RaisePropertyChanged(nameof(IsDebugging));
     RaisePropertyChanged(nameof(IsDebugRunning));
-    RaisePropertyChanged(nameof(DebugPlayLabel));
+    RaiseStartGesturesChanged();
     RaisePropertyChanged(nameof(DebugPlayIcon));
 
     CmdDebugContinue.RaiseCanExecuteChanged();

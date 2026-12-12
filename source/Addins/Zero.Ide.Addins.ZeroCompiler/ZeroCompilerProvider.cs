@@ -20,7 +20,11 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
   private const string StagingExtension = ".building";
 
   /// <inheritdoc />
-  public async Task<CompilerProviderResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst)
+  public Task<CompilerProviderResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst) =>
+    BuildAsync(compilerPath, sourcePath, configuration, cleanFirst, null);
+
+  /// <inheritdoc />
+  public async Task<CompilerProviderResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions? options)
   {
     if (string.IsNullOrWhiteSpace(compilerPath) ||
         !Path.IsPathFullyQualified(compilerPath) ||
@@ -40,6 +44,7 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
 
     Directory.CreateDirectory(Path.GetDirectoryName(outputBasePath)!);
     var stagingPath = outputBasePath + "." + Guid.NewGuid().ToString("N") + StagingExtension;
+    var entryPath = options?.EntryPoint is null ? null : stagingPath + SourceFileExtensions.Assembly;
     var published = false;
 
     var startInfo = new ProcessStartInfo(compilerPath)
@@ -52,14 +57,26 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
     };
 
     // ArgumentList safely handles paths with spaces, quotes, and shell metacharacters.
-    startInfo.ArgumentList.Add(sourcePath);
+    startInfo.ArgumentList.Add(entryPath ?? sourcePath);
     startInfo.ArgumentList.Add(stagingPath);
+
+    if (options is not null)
+    {
+      foreach (var directory in options.IncludeDirectories)
+      {
+        startInfo.ArgumentList.Add("-I");
+        startInfo.ArgumentList.Add(directory);
+      }
+    }
 
     if (configuration == BuildConstants.DebugConfiguration)
       startInfo.ArgumentList.Add("--debug");
 
     try
     {
+      if (entryPath is not null)
+        await WriteEntrySourceAsync(entryPath, sourcePath, options!.EntryPoint!);
+
       using var process = Process.Start(startInfo)
         ?? throw new InvalidOperationException("The Zero compiler could not be started.");
 
@@ -100,6 +117,9 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
     }
     finally
     {
+      if (entryPath is not null)
+        File.Delete(entryPath);
+
       if (File.Exists(stagingPath))
         File.Delete(stagingPath);
 
@@ -110,6 +130,27 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
       if (!published)
         RemoveArtifacts(outputBasePath);
     }
+  }
+
+  /// <summary>Writes a temporary entry shim that jumps to the named label while retaining original source locations.</summary>
+  /// <param name="entryPath">The temporary source file to create.</param>
+  /// <param name="sourcePath">The original entry source file to include.</param>
+  /// <param name="point">The assembly label named in the project.</param>
+  private static Task WriteEntrySourceAsync(string entryPath, string sourcePath, string point)
+  {
+    if (point.Length == 0 || !(char.IsLetter(point[0]) || point[0] is '_' or '.'))
+      throw new ArgumentException("The project entry point must be an assembly label.");
+
+    foreach (var character in point)
+      if (!(char.IsLetterOrDigit(character) || character is '_' or '.'))
+        throw new ArgumentException("The project entry point must be an assembly label.");
+
+    if (sourcePath.Contains('\r') || sourcePath.Contains('\n'))
+      throw new ArgumentException("The project entry file path must be on one line.");
+
+    // Complementary conditional jumps force direct label resolution on both encoders and leave the flags unchanged.
+    var include = sourcePath.Replace("\"", "\"\"", StringComparison.Ordinal);
+    return File.WriteAllTextAsync(entryPath, $"jz {point}\njnz {point}\nusing \"{include}\"\n");
   }
 
   /// <inheritdoc />

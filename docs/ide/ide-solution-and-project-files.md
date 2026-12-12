@@ -33,6 +33,8 @@ The solution files are for collections of projects and files, similar to the [Mi
 </Solution>
 ```
 
+Open a `.zero` or `.zproj` file with **File > Open** or **Open Solution or Project** in Solution Explorer. Solution paths are relative to the `.zero` file. The first `.zproj` in declaration order is the startup project, including projects inside solution folders. Other project types can appear in the tree.
+
 ## Zero Project (.ZPROJ)
 
 The Zero Project files (`.zproj`) are for `.zasm` and `.zsrc` language files.
@@ -47,6 +49,10 @@ The Zero Project files (`.zproj`) are for `.zasm` and `.zsrc` language files.
 * `Entry` - Sets the initial entrypoint file and label/function of the application.
   * `Path="main.zasm"` - Tells the compiler which file is the main application.
   * `Point="start"` - Tells the compiler which label/function to execute on start.
+
+`Entry` and `IncludeDirectory` paths are relative to the `.zproj` file. Repeat `IncludeDirectory` to add more search paths. If `Point` is omitted, the compiler uses its default entry point.
+
+Press **F5** to build and run the startup project, regardless of which editor tab is active. Opening a standalone `.zproj` makes it the startup project. The bundled compiler currently builds `.zasm` entries.
 
 ### Future Features
 

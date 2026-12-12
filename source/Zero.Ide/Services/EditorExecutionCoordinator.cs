@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Lite.StateMachine;
 using Zero.Ide.Events;
+using Zero.Ide.Extensibility;
 using Zero.Ide.Models;
 
 namespace Zero.Ide.Services;
@@ -42,13 +43,15 @@ public enum BuildExecutionStage
 /// <param name="Mode">Whether to build only, build and run, or build and start debugging.</param>
 /// <param name="SaveSourceAsync">The callback that saves the active document and returns its absolute path, or null when saving is canceled.</param>
 /// <param name="StartDebuggerAsync">The callback receiving the compiled executable path and source path to start debugging; required only in debug mode.</param>
+/// <param name="ProjectOptions">The project settings for a workspace build, if applicable.</param>
 public sealed record EditorExecutionRequest(
   string CompilerPath,
   string Configuration,
   bool CleanFirst,
   BuildExecutionMode Mode,
   Func<Task<string?>> SaveSourceAsync,
-  Func<string, string, Task>? StartDebuggerAsync = null);
+  Func<string, string, Task>? StartDebuggerAsync = null,
+  ProjectBuildOptions? ProjectOptions = null);
 
 /// <summary>Reports workflow progress or its terminal outcome together with available compilation diagnostics.</summary>
 /// <param name="Stage">The current workflow stage or terminal outcome.</param>
@@ -266,7 +269,9 @@ public sealed class EditorExecutionCoordinator(
 
           try
           {
-            _compilation = await compiler.BuildAsync(request.CompilerPath, _sourcePath!, _configuration, request.CleanFirst);
+            _compilation = request.ProjectOptions is { } options
+              ? await compiler.BuildAsync(request.CompilerPath, _sourcePath!, _configuration, request.CleanFirst, options)
+              : await compiler.BuildAsync(request.CompilerPath, _sourcePath!, _configuration, request.CleanFirst);
           }
           catch (Exception ex)
           {

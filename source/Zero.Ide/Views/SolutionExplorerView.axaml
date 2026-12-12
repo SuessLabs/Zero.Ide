@@ -36,6 +36,12 @@
               ToolTip.Tip="Open Folder...">
         <PathIcon Data="{StaticResource IconFolderOpen}" />
       </Button>
+
+      <Button AutomationProperties.Name="Open solution, project, or source file"
+              Command="{Binding CmdOpenProjectOrFile}"
+              ToolTip.Tip="Open Solution or Project...">
+        <PathIcon Data="{StaticResource IconOpenFile}" />
+      </Button>
     </StackPanel>
 
     <TreeView x:Name="WorkspaceTree"
