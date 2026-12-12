@@ -26,6 +26,8 @@ public sealed class ZasmHighlighting : IEditorSyntaxBundle
       ?? throw new InvalidOperationException("The ZASM highlighting resource is missing.");
 
     var syntax = XDocument.Load(stream);
+
+    // AvaloniaEdit matches this XSHD namespace when reading the grammar.
     XNamespace ns = "http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008";
 
     XElement? instructions = null;

@@ -37,7 +37,7 @@ milestone.
 ### Editor extensions and syntax bundles
 
 The editor extension paths follow MonoDevelop's naming under `/Zero/Ide/`.
-The ZeroCompiler add-in registers IntelliSense for `.zasm` with a `Class` node
+The ZeroCompiler add-in registers IntelliSense for `.zasm` and `.zh` with a `Class` node
 under `/Zero/Ide/TextEditorExtensions`. It registers an XSHD syntax bundle for
 `.zasm` and `.zh` with a `Bundle` node under `/Zero/Ide/Editor/Bundles`.
 Both node types identify a provider using the `class` attribute. Zero IDE

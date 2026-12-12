@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Models;
@@ -23,6 +24,10 @@ public sealed class ZasmIntelliSenseProvider : IEditorIntelliSenseProvider
 
   /// <inheritdoc />
   public string FileExtension => SourceFileExtensions.Assembly;
+
+  /// <inheritdoc />
+  public IReadOnlyList<string> FileExtensions { get; } = Array.AsReadOnly(
+    new[] { SourceFileExtensions.Assembly, SourceFileExtensions.Header });
 
   /// <inheritdoc />
   public EditorCompletionList? GetCompletions(EditorIntelliSenseQuery query)

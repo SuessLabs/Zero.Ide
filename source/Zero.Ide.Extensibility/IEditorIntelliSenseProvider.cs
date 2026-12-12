@@ -6,11 +6,14 @@ using System.Collections.Generic;
 
 namespace Zero.Ide.Extensibility;
 
-/// <summary>Contributes line-based completion and hover information for a source file type.</summary>
+/// <summary>Contributes line-based completion and hover information for source file types.</summary>
 public interface IEditorIntelliSenseProvider
 {
-  /// <summary>Gets the supported file extension, including its leading dot.</summary>
+  /// <summary>Gets the primary supported file extension, including its leading dot.</summary>
   string FileExtension { get; }
+
+  /// <summary>Gets all supported file extensions, including their leading dots.</summary>
+  IReadOnlyList<string> FileExtensions => [FileExtension];
 
   /// <summary>Gets the suggestions and replacement range at the requested column, or null outside a supported context.</summary>
   EditorCompletionList? GetCompletions(EditorIntelliSenseQuery query);

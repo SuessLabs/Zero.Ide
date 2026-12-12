@@ -86,7 +86,7 @@ public sealed class AddinHost : IDisposable
     EnsureDefaultRegistry();
 
     _editorIntelliSenseProviders ??= ReadEditorExtensions<IEditorIntelliSenseProvider>(
-      TextEditorExtensionsPath, static provider => [provider.FileExtension]);
+      TextEditorExtensionsPath, static provider => provider.FileExtensions);
     return _editorIntelliSenseProviders.GetValueOrDefault(extension);
   }
 

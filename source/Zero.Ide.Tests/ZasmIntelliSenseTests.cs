@@ -101,13 +101,15 @@ public class ZasmIntelliSenseTests
   }
 
   [TestMethod]
-  public async Task HoverShowsInstructionDetailsAndSkipsOperandsAsync()
+  [DataRow("hover.zasm")]
+  [DataRow("hover.zh")]
+  public async Task HoverShowsInstructionDetailsAndSkipsOperandsAsync(string fileName)
   {
     await HeadlessTest.RunAsync(() =>
     {
       var model = new EditorViewModel();
       using var document = new EditorDocument(model);
-      model.Load(".entry: MOV eax, 42\ncall mov", "hover.zasm");
+      model.Load(".entry: MOV eax, 42\ncall mov", fileName);
       using var addins = new AddinFixture();
       var view = (EditorView)new DockViewLocator(addins.Host).Build(document)!;
       var window = new Window { Content = view, Width = 700, Height = 400 };
@@ -148,13 +150,15 @@ public class ZasmIntelliSenseTests
   }
 
   [TestMethod]
-  public async Task CompletingInTheMiddleOfAnInstructionPreservesOperandsAsync()
+  [DataRow(".ZASM")]
+  [DataRow(".ZH")]
+  public async Task CompletingInTheMiddleOfAnInstructionPreservesOperandsAsync(string extension)
   {
     await HeadlessTest.RunAsync(() =>
     {
       var model = new EditorViewModel();
       using var document = new EditorDocument(model);
-      model.Load(".entry: mOV eax, 42", "Example.ZASM");
+      model.Load(".entry: mOV eax, 42", "Example" + extension);
       using var addins = new AddinFixture();
       var view = (EditorView)new DockViewLocator(addins.Host).Build(document)!;
       var window = new Window { Content = view, Width = 700, Height = 400 };
@@ -173,7 +177,7 @@ public class ZasmIntelliSenseTests
         model.Document.UndoStack.Undo();
         Assert.AreEqual(".entry: mOV eax, 42", model.Text);
 
-        model.Load("  ", "auto.zasm");
+        model.Load("  ", "auto" + extension);
         view.Editor.CaretOffset = 2;
         window.KeyTextInput("mo");
         Dispatcher.UIThread.RunJobs();
