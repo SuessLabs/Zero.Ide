@@ -16,6 +16,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Moq;
+using Prism.Mvvm;
 using Zero.Ide.Addins;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
@@ -29,6 +30,61 @@ namespace Zero.Ide.Tests;
 [DoNotParallelize]
 public class AddinIntegrationTests
 {
+  [TestMethod]
+  [DataRow(true, "Welcome to Zero Assembly Language")]
+  [DataRow(false, "Welcome to Zero IDE")]
+  public async Task WelcomePageUsesTheProviderOrFallbackAsync(bool useAddin, string heading)
+  {
+    using var fixture = new TemporaryDirectory();
+    using var host = useAddin ? new AddinHost() : null;
+    host?.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "packages"));
+
+    await HeadlessTest.RunAsync(() =>
+    {
+      using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>());
+      ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel)
+        ? shell
+        : Activator.CreateInstance(type)!);
+      Views.MainWindow? window = null;
+      try
+      {
+        window = new Views.MainWindow { Addins = host };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var menu = window.FindControl<MenuItem>("WelcomePageMenuItem")!;
+        Assert.AreEqual(useAddin, window.GetVisualDescendants().OfType<Views.WelcomePageView>().Any());
+        menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var view = window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
+        Assert.IsTrue(view.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == heading));
+        Assert.IsNull(shell.ActiveDocument);
+        Assert.IsTrue(shell.CmdCloseDocument.CanExecute());
+        Assert.IsFalse(shell.CmdSave.CanExecute());
+
+        view.FindControl<Button>("NewFileButton")!.Command!.Execute(null);
+        Assert.IsNotNull(shell.ActiveDocument);
+        Assert.HasCount(2, shell.Documents);
+
+        menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.IsNull(shell.ActiveDocument);
+        shell.CmdCloseDocument.Execute();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.IsFalse(window.GetVisualDescendants().OfType<Views.WelcomePageView>().Any());
+        Assert.IsNotNull(shell.ActiveDocument);
+      }
+      finally
+      {
+        window?.Close();
+        Dispatcher.UIThread.RunJobs();
+        ViewModelLocationProvider.SetDefaultViewModelFactory(type => Activator.CreateInstance(type)!);
+      }
+    });
+  }
+
   /// <summary>Verifies manifest discovery and the rendered Git panel follow the current workspace and show real Git changes.</summary>
   [TestMethod]
   public async Task GitPanelShowsCurrentWorkspaceBranchAndChangesAsync()

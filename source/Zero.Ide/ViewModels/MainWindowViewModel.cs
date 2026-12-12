@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Dock.Model.Controls;
+using Dock.Model.Core;
 using Prism.Commands;
 using Zero.Dbg;
 using Zero.Ide.Docking;
@@ -31,7 +32,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private readonly ISettingsService? _settings;
   private readonly IUpdateService? _updates;
 
-  private AddinDiffDocument? _activeDiff;
+  private IDockable? _activeReadOnlyDocument;
   private EditorDocument? _activeDocument;
   private string _buildConfiguration = BuildConstants.DebugConfiguration;
   private string _buildOutput = string.Empty;
@@ -254,7 +255,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public bool HasBuildTarget => _manifestOpen ? _startupProject is not null : HasActiveDocument;
 
   /// <summary>Gets whether the active source or comparison tab can be closed.</summary>
-  public bool HasClosableDocument => HasActiveDocument || _activeDiff is not null;
+  public bool HasClosableDocument => HasActiveDocument || _activeReadOnlyDocument is not null;
 
   public bool HasRunFailed => BuildState == EditorBuildState.RunFailed;
 
@@ -311,7 +312,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       return;
 
     _activeDocument = document;
-    _activeDiff = null;
+    _activeReadOnlyDocument = null;
     NotifyActiveDocumentChanged();
   }
 
@@ -415,15 +416,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
-  /// <summary>Activates a read-only comparison and clears the active source editor.</summary>
-  /// <param name="diff">The comparison taking focus.</param>
-  internal void ActivateDiff(AddinDiffDocument diff)
+  /// <summary>Activates a read-only tab and clears the active source editor.</summary>
+  internal void ActivateReadOnlyDocument(IDockable document)
   {
-    if (ReferenceEquals(_activeDiff, diff))
+    if (ReferenceEquals(_activeReadOnlyDocument, document))
       return;
 
     _activeDocument = null;
-    _activeDiff = diff;
+    _activeReadOnlyDocument = document;
     NotifyActiveDocumentChanged();
   }
 
@@ -440,14 +440,13 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       : Task.CompletedTask;
   }
 
-  /// <summary>Clears a closed comparison if another document has yet to take focus.</summary>
-  /// <param name="diff">The comparison that was closed.</param>
-  internal void OnDiffClosed(AddinDiffDocument diff)
+  /// <summary>Clears a closed read-only tab if another document has yet to take focus.</summary>
+  internal void OnReadOnlyDocumentClosed(IDockable document)
   {
-    if (!ReferenceEquals(_activeDiff, diff))
+    if (!ReferenceEquals(_activeReadOnlyDocument, document))
       return;
 
-    _activeDiff = null;
+    _activeReadOnlyDocument = null;
     NotifyActiveDocumentChanged();
   }
 
@@ -662,11 +661,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
-  /// <summary>Closes the active comparison or prompts for unsaved source changes before closing.</summary>
+  /// <summary>Closes the active tab and prompts for any unsaved source changes.</summary>
   private async Task CloseActiveDocumentAsync()
   {
-    if (_activeDiff is { } diff)
-      DockFactory.RemoveDiff(diff);
+    if (_activeReadOnlyDocument is { } readOnlyDocument)
+      DockFactory.RemoveReadOnlyDocument(readOnlyDocument);
     else if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
       RemoveDocument(document);
   }

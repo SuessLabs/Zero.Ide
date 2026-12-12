@@ -16,6 +16,7 @@ public sealed class AddinHost : IDisposable
   private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
   private const string TextEditorExtensionsPath = "/Zero/Ide/TextEditorExtensions";
   private const string EditorBundlesPath = "/Zero/Ide/Editor/Bundles";
+  private const string WelcomePageProvidersPath = "/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider";
   private const string DefaultCompilerId = "Zero.Ide.Compiler.Zero";
   private const string OptionsAnchorId = "Zero.Ide.Tools.Options";
 
@@ -97,6 +98,27 @@ public sealed class AddinHost : IDisposable
 
     _editorSyntaxBundles ??= ReadEditorExtensions<IEditorSyntaxBundle>(EditorBundlesPath, static bundle => bundle.FileExtensions);
     return _editorSyntaxBundles.GetValueOrDefault(extension);
+  }
+
+  /// <summary>Creates welcome content from the first available provider in extension order.</summary>
+  public IdeWelcomePage? CreateWelcomePage()
+  {
+    EnsureDefaultRegistry();
+
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(WelcomePageProvidersPath, typeof(TypeExtensionNode)))
+    {
+      try
+      {
+        if (node.CreateInstance() is IWelcomePageProvider provider && provider.CreatePage() is { } page)
+          return page;
+      }
+      catch (Exception ex)
+      {
+        System.Diagnostics.Trace.TraceError($"Could not create welcome content from '{node.Id}': {ex}");
+      }
+    }
+
+    return null;
   }
 
   private Dictionary<string, T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)

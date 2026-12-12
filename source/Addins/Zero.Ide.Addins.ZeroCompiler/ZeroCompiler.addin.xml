@@ -19,4 +19,8 @@
   <Extension path="/Zero/Ide/Editor/Bundles">
     <Bundle id="Zero.Ide.Highlighting.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmHighlighting" />
   </Extension>
+
+  <Extension path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
+    <Type id="Zero.Ide.WelcomePage.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmWelcomePageProvider" />
+  </Extension>
 </Addin>

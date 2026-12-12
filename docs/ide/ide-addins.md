@@ -16,6 +16,7 @@ Zero IDE makes use of the Lite.Addins library, a hard-fork of the vererable Mono
 | `/Zero/Ide/CompilerProviders` | `CompilerProvider` | Custom compiler provider (_i.e. Zero, GCC, etc._). Compilation and artifact cleanup through `ICompilerProvider`. |
 | `/Zero/Ide/TextEditorExtensions` | `Class` | Editor completion and hover help through `IEditorIntelliSenseProvider`. |
 | `/Zero/Ide/Editor/Bundles` | `Bundle` | Syntax highlighting through `IEditorSyntaxBundle`. |
+| `/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider` | `Type` | Welcome Page content through `IWelcomePageProvider`. |
 | `/Zero/Ide/OptionsPages`      |                    | Pages beneath Tools > Options.                                                                                   |
 
 ## `/Zero/Ide/Commands` (Command)
@@ -52,3 +53,5 @@ assembler's Windows x86 default.
 ## Similar Examples
 
 Please see the [MonoDevelop Zero Assembly Add-in XML](ide-addins--monodevelop-zasm.md) for a legacy example.
+
+See the [Zero IDE Welcome Page provider example](ide-addins--monodevelop-welcomepage.md) for the converted Welcome Page registration.

@@ -36,12 +36,15 @@ namespace Zero.Ide.Views
       base.OnClosed(e);
     }
 
-    /// <summary>Discovers Tools menu contributions and queues the startup update check after rendering.</summary>
+    /// <summary>Loads add-in contributions and queues the startup update check after rendering.</summary>
     /// <param name="e">The window open notification.</param>
     protected override void OnOpened(EventArgs e)
     {
       base.OnOpened(e);
       InitializeAddins();
+      if (Addins is not null)
+        ShowWelcomePage();
+
       Dispatcher.UIThread.Post(async () =>
       {
         if (IsVisible && DataContext is MainWindowViewModel viewModel)

@@ -12,7 +12,8 @@ namespace Zero.Ide.Docking;
 /// <summary>Recycles dock content only when the existing view matches the requested view model.</summary>
 public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTemplate
 {
-  public bool Match(object? data) => data is EditorDocument or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument;
+  public bool Match(object? data) =>
+    data is EditorDocument or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument or WelcomePageDocument;
 
   public Control? Build(object? data) => Build(data, null);
 
@@ -27,6 +28,7 @@ public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTe
       AddinTreePanel => existing as AddinTreePanelView ?? new AddinTreePanelView(),
       AddinTextPanel => existing as AddinTextPanelView ?? new AddinTextPanelView(),
       AddinDiffDocument => existing as AddinDiffView ?? new AddinDiffView(),
+      WelcomePageDocument => existing as WelcomePageView ?? new WelcomePageView(),
       _ => null,
     };
 

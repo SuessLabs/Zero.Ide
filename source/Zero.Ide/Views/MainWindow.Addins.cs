@@ -7,6 +7,7 @@ using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Zero.Ide.Addins;
+using Zero.Ide.Extensibility;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
@@ -18,6 +19,30 @@ public partial class MainWindow
 
   /// <summary>Gets or sets the application-owned registry shared with the compiler service.</summary>
   internal AddinHost? Addins { get; set; }
+
+  private void OnWelcomePageClick(object? sender, RoutedEventArgs e) => ShowWelcomePage();
+
+  private void ShowWelcomePage()
+  {
+    if (DataContext is MainWindowViewModel shell)
+      shell.DockFactory.ShowWelcomePage(CreateWelcomePage);
+  }
+
+  private IdeWelcomePage CreateWelcomePage()
+  {
+    try
+    {
+      if (Addins?.CreateWelcomePage() is { } page)
+        return page;
+    }
+    catch (Exception ex)
+    {
+      Trace.TraceError(ex.ToString());
+    }
+
+    return new IdeWelcomePage("Welcome to Zero IDE",
+      "Open a .zero solution or a .zproj project to build and debug from the IDE.");
+  }
 
   /// <summary>Loads Tools menu metadata from the IDE installation and the user's add-in directory.</summary>
   private void InitializeAddins()

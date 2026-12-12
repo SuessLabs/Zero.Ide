@@ -1,6 +1,7 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Avalonia.Input;
@@ -69,8 +70,8 @@ public sealed class EditorDockFactory : Factory
     if (_owner.IsBusy)
       return;
 
-    if (dockable is AddinDiffDocument diff)
-      RemoveDiff(diff);
+    if (dockable is AddinDiffDocument or WelcomePageDocument)
+      RemoveReadOnlyDocument(dockable);
     else
       base.CloseDockable(dockable);
   }
@@ -161,10 +162,8 @@ public sealed class EditorDockFactory : Factory
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
     }
-    else if (dockable is AddinDiffDocument diff)
-    {
-      _owner.ActivateDiff(diff);
-    }
+    else if (dockable is AddinDiffDocument or WelcomePageDocument)
+      _owner.ActivateReadOnlyDocument(dockable);
   }
 
   public override void OnFocusedDockableChanged(IDockable? dockable)
@@ -175,10 +174,8 @@ public sealed class EditorDockFactory : Factory
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
     }
-    else if (dockable is AddinDiffDocument diff)
-    {
-      _owner.ActivateDiff(diff);
-    }
+    else if (dockable is AddinDiffDocument or WelcomePageDocument)
+      _owner.ActivateReadOnlyDocument(dockable);
   }
 
   public override bool OnWindowClosing(IDockWindow? window)
@@ -263,12 +260,36 @@ public sealed class EditorDockFactory : Factory
       window.Title = $"{document.DisplayTitle} — Zero IDE";
   }
 
-  /// <summary>Removes a comparison tab and updates the active editor selection.</summary>
-  /// <param name="diff">The read-only comparison to close.</param>
-  internal void RemoveDiff(AddinDiffDocument diff)
+  /// <summary>Removes a read-only tab and updates the active editor selection.</summary>
+  internal void RemoveReadOnlyDocument(IDockable document)
   {
-    base.CloseDockable(diff);
-    _owner.OnDiffClosed(diff);
+    base.CloseDockable(document);
+    _owner.OnReadOnlyDocumentClosed(document);
+  }
+
+  /// <summary>Opens the Welcome Page or activates its existing tab.</summary>
+  internal void ShowWelcomePage(Func<IdeWelcomePage> createPage)
+  {
+    if (_documents.VisibleDockables is { } documents)
+      foreach (var item in documents)
+        if (item is WelcomePageDocument existing)
+        {
+          SetActiveDockable(existing);
+          SetFocusedDockable(_documents, existing);
+          return;
+        }
+
+    var document = new WelcomePageDocument(_owner, createPage())
+    {
+      Id = "Zero.Ide.WelcomePage",
+      Title = "Welcome Page",
+      CanClose = true,
+      CanFloat = false,
+      CanPin = false,
+    };
+    AddDockable(_documents, document);
+    SetActiveDockable(document);
+    SetFocusedDockable(_documents, document);
   }
 
   /// <summary>Shows a read-only diff in the document dock and reuses the tab for the same comparison.</summary>
@@ -346,7 +367,7 @@ public sealed class EditorDockFactory : Factory
     return false;
   }
 
-  /// <summary>Closes a set of source and comparison tabs after any required save confirmations succeed.</summary>
+  /// <summary>Closes document tabs after any required save confirmations succeed.</summary>
   /// <param name="items">The visible dock items at the start of the close operation.</param>
   /// <param name="start">The first item index to close.</param>
   /// <param name="end">The exclusive end index.</param>
@@ -354,7 +375,7 @@ public sealed class EditorDockFactory : Factory
   private async Task CloseDocumentsInRangeAsync(IList<IDockable> items, int start, int end, IDockable? exclude = null)
   {
     var documents = new List<EditorDocument>();
-    var diffs = new List<AddinDiffDocument>();
+    var readOnlyDocuments = new List<IDockable>();
     for (int i = start; i < end; i++)
     {
       if (ReferenceEquals(items[i], exclude))
@@ -362,13 +383,13 @@ public sealed class EditorDockFactory : Factory
 
       if (items[i] is EditorDocument document)
         documents.Add(document);
-      else if (items[i] is AddinDiffDocument diff)
-        diffs.Add(diff);
+      else if (items[i] is AddinDiffDocument or WelcomePageDocument)
+        readOnlyDocuments.Add(items[i]);
     }
 
     if (await _owner.CloseDocumentsAsync(documents))
-      foreach (var diff in diffs)
-        RemoveDiff(diff);
+      foreach (var document in readOnlyDocuments)
+        RemoveReadOnlyDocument(document);
   }
 
   private async Task CloseWindowAsync(IDockWindow window, EditorDocument[] documents)

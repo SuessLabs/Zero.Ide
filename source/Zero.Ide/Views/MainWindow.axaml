@@ -148,6 +148,7 @@
       <!-- View Menu -->
       <MenuItem Header="_View">
         <MenuItem Command="{Binding CmdShowSolutionExplorer}" Header="_Solutions Explorer" />
+        <MenuItem x:Name="WelcomePageMenuItem" Click="OnWelcomePageClick" Header="_Welcome Page" />
       </MenuItem>
 
       <!-- Build Menu -->
