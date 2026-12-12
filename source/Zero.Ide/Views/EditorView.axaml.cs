@@ -1,7 +1,9 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
+using System;
 using System.ComponentModel;
+using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -11,6 +13,7 @@ using AvaloniaEdit;
 using Zero.Ide.Adapters;
 using Zero.Ide.Controls;
 using Zero.Ide.Highlighting;
+using Zero.Ide.IntelliSense;
 using Zero.Ide.Models;
 using Zero.Ide.Themes;
 using Zero.Ide.ViewModels;
@@ -22,6 +25,7 @@ public partial class EditorView : UserControl
   private AvaloniaEditActions? _editorActions;
   private EditorViewModel? _viewModel;
   private readonly DebugMargin _debugMargin;
+  private readonly ZasmIntelliSense _intelliSense;
 
   public EditorView()
   {
@@ -39,6 +43,8 @@ public partial class EditorView : UserControl
     };
     Editor.Options.CutCopyWholeLine = false;
     Editor.Options.HighlightCurrentLine = true;
+    _intelliSense = new ZasmIntelliSense(Editor, () =>
+      string.Equals(Path.GetExtension(_viewModel?.FileName), SourceFileExtensions.Assembly, StringComparison.OrdinalIgnoreCase));
 
     ActualThemeVariantChanged += (_, _) => UpdateHighlighting();
     DataContextChanged += (_, _) => ConnectViewModel();
@@ -58,6 +64,7 @@ public partial class EditorView : UserControl
 
   protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
   {
+    _intelliSense.Close();
     _viewModel?.PropertyChanged -= OnDocumentChanged;
     if (_editorActions is not null)
     {
@@ -84,6 +91,9 @@ public partial class EditorView : UserControl
 
   private void ConnectViewModel()
   {
+    if (!ReferenceEquals(_viewModel, DataContext))
+      _intelliSense.Close();
+
     _viewModel?.PropertyChanged -= OnDocumentChanged;
     if (_editorActions is not null) _viewModel?.DetachEditorActions(_editorActions);
     _viewModel = DataContext as EditorViewModel;
@@ -109,6 +119,9 @@ public partial class EditorView : UserControl
 
     if (e.PropertyName == nameof(EditorViewModel.Settings))
       ApplySettings();
+
+    if (e.PropertyName is nameof(EditorViewModel.FileName) or nameof(EditorViewModel.IsDebugReadOnly))
+      _intelliSense.Close();
 
     if (e.PropertyName != nameof(EditorViewModel.Revision))
       return;
