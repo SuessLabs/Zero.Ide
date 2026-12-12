@@ -24,6 +24,19 @@ public partial class SolutionExplorerView : UserControl
     WorkspaceTree.AddHandler(PointerPressedEvent, OnTreePointerPressed, RoutingStrategies.Tunnel);
   }
 
+  /// <summary>Checks filename bounds when a tree header presenter is reported as the pointer source instead of its text child.</summary>
+  /// <param name="item">The file's tree container whose visible filename should be hit-tested.</param>
+  /// <param name="e">The pointer event supplying coordinates relative to the filename label.</param>
+  /// <returns>True when the pointer is inside the visible filename label.</returns>
+  private static bool IsFileNameHit(TreeViewItem item, PointerEventArgs e)
+  {
+    foreach (var child in item.GetVisualDescendants())
+      if (child is TextBlock { Name: "FileNameText", IsVisible: true } label)
+        return new Rect(label.Bounds.Size).Contains(e.GetPosition(label));
+
+    return false;
+  }
+
   /// <summary>Opens a double-clicked file while leaving filename editing and folder expansion to their own controls.</summary>
   /// <param name="sender">The workspace tree receiving the double-tap gesture.</param>
   /// <param name="e">The double-tap event raised by the clicked item.</param>
@@ -97,7 +110,6 @@ public partial class SolutionExplorerView : UserControl
       editor.SelectionEnd = extensionStart > 0
         ? extensionStart
         : name.Length;
-
     }, DispatcherPriority.Input);
   }
 
@@ -162,18 +174,5 @@ public partial class SolutionExplorerView : UserControl
     _lastClickedNode = null;
     if (point.Properties.IsRightButtonPressed)
       WorkspaceTree.SelectedItem = null;
-  }
-
-  /// <summary>Checks filename bounds when a tree header presenter is reported as the pointer source instead of its text child.</summary>
-  /// <param name="item">The file's tree container whose visible filename should be hit-tested.</param>
-  /// <param name="e">The pointer event supplying coordinates relative to the filename label.</param>
-  /// <returns>True when the pointer is inside the visible filename label.</returns>
-  private static bool IsFileNameHit(TreeViewItem item, PointerEventArgs e)
-  {
-    foreach (var child in item.GetVisualDescendants())
-      if (child is TextBlock { Name: "FileNameText", IsVisible: true } label)
-        return new Rect(label.Bounds.Size).Contains(e.GetPosition(label));
-
-    return false;
   }
 }

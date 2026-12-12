@@ -4,6 +4,7 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using Avalonia.Platform.Storage;
 using Moq;
 using Prism.Commands;
@@ -21,6 +22,93 @@ namespace Zero.Ide.Tests;
 [TestClass]
 public class BuildTests
 {
+  /// <summary>Verifies folder export, startup persistence, solution copies, closing, and the reopened solution's F5 target.</summary>
+  [TestMethod]
+  public async Task SolutionCommandsSaveAndRestoreTheStartupProjectAsync() => await HeadlessTest.RunAsync(async () =>
+  {
+    var fixture = Directory.CreateTempSubdirectory("Zero.Ide.Build.Tests-");
+    try
+    {
+      var folder = fixture.CreateSubdirectory("workspace").FullName;
+      var first = Directory.CreateDirectory(Path.Combine(folder, "first")).FullName;
+      var second = Directory.CreateDirectory(Path.Combine(folder, "second")).FullName;
+      File.WriteAllText(Path.Combine(first, "First.zproj"), """<Project><Entry Path="first.zasm" /></Project>""");
+      var secondProject = Path.Combine(second, "Second.zproj");
+      File.WriteAllText(secondProject, """<Project><Entry Path="main.zasm" Point="start" /><IncludeDirectory Path="../headers" /></Project>""");
+      var entry = Path.Combine(second, "main.zasm");
+      File.WriteAllText(entry, "start: ret");
+      File.WriteAllText(Path.Combine(folder, "loose.zasm"), "ret");
+
+      var solution = Path.Combine(folder, "Workspace.zero");
+      var copyFolder = fixture.CreateSubdirectory("copies").FullName;
+      var copy = Path.Combine(copyFolder, "Copy.zero");
+      var dialogs = CreateDialogs(null);
+      dialogs.Setup(d => d.OpenFolderAsync()).ReturnsAsync(folder);
+      dialogs.Setup(d => d.SaveSolutionFileAsync("workspace.zero", folder)).ReturnsAsync(CreateFile(solution).Object);
+      dialogs.Setup(d => d.SaveSolutionFileAsync("Workspace.zero", folder)).ReturnsAsync(CreateFile(copy).Object);
+      var current = IdeSettings.Default with { CompilerPath = "compiler" };
+      var settings = Mock.Of<ISettingsService>(s => s.Current == current);
+      var compiler = new Mock<ICompilerService>(MockBehavior.Strict);
+      var runner = new Mock<IProgramRunner>(MockBehavior.Strict);
+      var output = Path.Combine(second, "program.exe");
+      compiler.Setup(c => c.BuildAsync("compiler", entry, "Debug", false,
+        It.Is<ProjectBuildOptions>(options => options.EntryPoint == "start" &&
+          options.IncludeDirectories.Count == 1 && options.IncludeDirectories[0] == Path.Combine(folder, "headers"))))
+        .ReturnsAsync(new CompilerResult(0, "Compiled startup project", output));
+      runner.Setup(r => r.Run(output, second));
+      using var shell = new MainWindowViewModel(CreateEditor(), dialogs.Object, settings,
+        compilerService: compiler.Object, programRunner: runner.Object);
+      var explorer = shell.SolutionExplorer;
+
+      Assert.IsFalse(shell.CmdSaveFolderAsSolution.CanExecute());
+      await ExecuteAsync(shell, shell.CmdOpenFolder);
+      Assert.IsTrue(shell.CmdSaveFolderAsSolution.CanExecute());
+      await ExecuteAsync(shell, shell.CmdSaveFolderAsSolution);
+      Assert.IsFalse(shell.CmdSaveFolderAsSolution.CanExecute());
+
+      var root = explorer.Roots[0];
+      Assert.AreEqual(solution, root.Path);
+      Assert.IsTrue(root.Children[0].IsStartupProject);
+      Assert.AreEqual("loose.zasm", root.Children[2].Name);
+      explorer.SelectedNode = root.Children[1];
+      Assert.AreEqual("Save Second.zproj", explorer.SaveManifestHeader);
+      Assert.IsFalse(shell.CmdCloseSolution.CanExecute());
+      Assert.IsTrue(explorer.CanSetStartupProject);
+      await explorer.CmdSetStartupProject.Execute(root.Children[1], null);
+      Assert.IsFalse(root.Children[0].IsStartupProject);
+      Assert.IsTrue(root.Children[1].IsStartupProject);
+      Assert.AreEqual("second/Second.zproj", (string?)XDocument.Load(solution).Root!.Attribute("StartupProject"));
+      await ExecuteAsync(shell, shell.CmdSaveSelectedManifest);
+      Assert.AreEqual("Saved Second.zproj", shell.Status);
+
+      explorer.SelectedNode = root;
+      Assert.IsTrue(shell.CmdCloseSolution.CanExecute());
+      Assert.AreEqual("Save Workspace.zero as...", explorer.SaveSolutionAsHeader);
+      await ExecuteAsync(shell, shell.CmdSaveSelectedManifest);
+      await ExecuteAsync(shell, shell.CmdSaveSolutionAs);
+      Assert.AreEqual(copy, explorer.Roots[0].Path, shell.Status);
+      Assert.AreEqual("../workspace/second/Second.zproj", (string?)XDocument.Load(copy).Root!.Attribute("StartupProject"));
+      Assert.AreEqual("second/Second.zproj", (string?)XDocument.Load(solution).Root!.Attribute("StartupProject"));
+
+      await ExecuteAsync(shell, shell.CmdCloseSolution);
+      Assert.IsEmpty(explorer.Roots);
+      Assert.IsNull(shell.ProjectRunGesture);
+      await shell.OpenWorkspaceFileAsync(copy);
+      Assert.IsTrue(explorer.Roots[0].Children[1].IsStartupProject);
+      Assert.IsTrue(shell.CmdStart.CanExecute());
+      await ExecuteAsync(shell, shell.CmdStart);
+      Assert.AreEqual("Idle", shell.BuildStatus, shell.BuildOutput);
+      compiler.VerifyAll();
+      runner.Verify(r => r.Run(output, second), Times.Once);
+    }
+    finally
+    {
+      var tempRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) + Path.DirectorySeparatorChar;
+      Assert.IsTrue(fixture.FullName.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase));
+      fixture.Delete(recursive: true);
+    }
+  });
+
   [TestMethod]
   [DataRow(true)]
   [DataRow(false)]

@@ -170,6 +170,21 @@ public class EditorDialogService : IEditorDialogService
         ],
       });
 
+  /// <inheritdoc />
+  public async Task<IStorageFile?> SaveSolutionFileAsync(string suggestedName, string directory)
+  {
+    var storage = Owner.StorageProvider;
+    return await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+    {
+      Title = "Save solution",
+      SuggestedFileName = suggestedName,
+      SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(directory),
+      DefaultExtension = SourceFileExtensions.Zero.TrimStart('.'),
+      ShowOverwritePrompt = true,
+      FileTypeChoices = [new FilePickerFileType("Zero solution") { Patterns = [SourceFileExtensions.ZeroPattern] }],
+    });
+  }
+
   public async Task ShowAboutAsync() =>
       await _dialogService.ShowDialogAsync(
         nameof(AboutDialogView),

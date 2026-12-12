@@ -10,6 +10,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -171,7 +172,8 @@ public class WorkspaceActionTests
       var model = new SolutionExplorerViewModel(new Prism.Commands.DelegateCommand(() => { }),
         path => { opened = path; return Task.CompletedTask; },
         (node, _) => { renamed = node.Path; return Task.CompletedTask; },
-        path => { revealed = path; return Task.CompletedTask; });
+        path => { revealed = path; return Task.CompletedTask; },
+        setStartupProject: project => { project.IsStartupProject = true; return Task.CompletedTask; });
 
       var first = new WorkspaceNode("first.zasm", false);
       var second = new WorkspaceNode("second.zasm", false);
@@ -206,7 +208,7 @@ public class WorkspaceActionTests
           menu.Open(tree);
 
         Dispatcher.UIThread.RunJobs();
-        var items = menu.Items.Cast<MenuItem>().ToArray();
+        var items = menu.Items.Cast<MenuItem>().Where(item => item.IsVisible).ToArray();
         CollectionAssert.AreEqual(new[] { "Open", "Rename", "Code Cleanup", "Open in File Explorer" }, items.Select(item => (string)item.Header!).ToArray());
 
         Assert.IsFalse(items[2].IsEnabled);
@@ -237,6 +239,32 @@ public class WorkspaceActionTests
         Assert.IsFalse(model.CmdOpenItem.CanExecute(folder));
         Assert.IsFalse(model.CmdRenameItem.CanExecute(folder));
         Assert.IsFalse(model.CmdRevealItem.CanExecute(folder));
+
+        var solutionPath = Path.Combine(Path.GetTempPath(), "Sample.zero");
+        var project = WorkspaceNode.CreateGroup("Sample.zproj", "Sample.zproj", []);
+        project.IsProject = true;
+        var solution = WorkspaceNode.CreateGroup(solutionPath, "Sample.zero", [project]);
+        solution.IsSolution = true;
+        model.LoadManifest(solutionPath, solution);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var projectItem = tree.GetVisualDescendants().OfType<TreeViewItem>()
+          .Single(item => ReferenceEquals(item.DataContext, project));
+        var projectPoint = projectItem.TranslatePoint(new Point(30, projectItem.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(projectPoint, MouseButton.Right);
+        window.MouseUp(projectPoint, MouseButton.Right);
+        if (!menu.IsOpen)
+          menu.Open(tree);
+
+        Dispatcher.UIThread.RunJobs();
+        var startupItem = menu.Items.Cast<MenuItem>().Single(item => Equals(item.Header, "Set as Startup Project"));
+        Assert.IsTrue(startupItem.IsVisible);
+        Assert.AreSame(project, startupItem.CommandParameter);
+        Assert.IsTrue(startupItem.Command!.CanExecute(project));
+        startupItem.Command.Execute(project);
+        Dispatcher.UIThread.RunJobs();
+        var label = projectItem.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "FileNameText");
+        Assert.AreEqual(FontWeight.Bold, label.FontWeight);
       }
       finally
       {

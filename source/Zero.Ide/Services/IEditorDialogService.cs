@@ -1,8 +1,8 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
-using System.Threading.Tasks;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 
 namespace Zero.Ide.Services;
@@ -38,6 +38,12 @@ public interface IEditorDialogService
   Task<string?> RenameFileAsync(string fileName);
 
   Task<IStorageFile?> SaveFileAsync(string suggestedName);
+
+  /// <summary>Prompts for a local Zero solution file to save.</summary>
+  /// <param name="suggestedName">The proposed solution filename.</param>
+  /// <param name="directory">The directory to show when the picker opens.</param>
+  /// <returns>The selected file, or null if canceled.</returns>
+  Task<IStorageFile?> SaveSolutionFileAsync(string suggestedName, string directory);
 
   Task ShowAboutAsync();
 

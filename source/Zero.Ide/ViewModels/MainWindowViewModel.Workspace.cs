@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
+using Prism.Commands;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Models;
@@ -15,6 +16,18 @@ namespace Zero.Ide.ViewModels;
 
 public partial class MainWindowViewModel
 {
+  /// <summary>Gets the command that closes the selected solution.</summary>
+  public DelegateCommand CmdCloseSolution { get; }
+
+  /// <summary>Gets the command that creates a solution from the open folder.</summary>
+  public DelegateCommand CmdSaveFolderAsSolution { get; }
+
+  /// <summary>Gets the command that saves the selected solution or project.</summary>
+  public DelegateCommand CmdSaveSelectedManifest { get; }
+
+  /// <summary>Gets the command that saves the selected solution under a different path.</summary>
+  public DelegateCommand CmdSaveSolutionAs { get; }
+
   /// <summary>Renames a workspace file and retargets its open document while preserving unsaved edits and undo history.</summary>
   /// <param name="node">The real workspace file selected for renaming.</param>
   /// <param name="requestedName">The filename entered inline, or null to prompt with the modal rename dialog.</param>
@@ -98,6 +111,18 @@ public partial class MainWindowViewModel
       !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
   }
 
+  /// <summary>Closes the current solution and clears its startup target.</summary>
+  /// <returns>A completed task after the solution closes.</returns>
+  private Task CloseSolutionAsync()
+  {
+    var name = Path.GetFileName(SolutionExplorer.SolutionPath);
+    SolutionExplorer.ClearWorkspace();
+    SetStartupProject(null, manifestOpen: false);
+    _events?.Publish(new WorkspaceClosedEvent());
+    Status = $"Closed {name}";
+    return Task.CompletedTask;
+  }
+
   /// <summary>Opens a solution or project and makes its startup project available to the build commands.</summary>
   /// <param name="path">The local solution or project file to open.</param>
   /// <returns>A task that completes after Solution Explorer is updated.</returns>
@@ -105,13 +130,25 @@ public partial class MainWindowViewModel
   {
     path = Path.GetFullPath(path);
     var workspace = await Task.Run(() => ProjectWorkspaceLoader.Load(path));
-    SolutionExplorer.LoadManifest(path, workspace.Root);
-
-    SetStartupProject(workspace.StartupProject, manifestOpen: true);
-    DockFactory.ShowExplorer();
-
-    _events?.Publish(new WorkspaceOpenedEvent(Path.GetDirectoryName(path)!));
+    ShowManifest(path, workspace);
     Status = $"Opened {Path.GetFileName(path)}";
+  }
+
+  /// <summary>Gets a local solution path from the save picker.</summary>
+  /// <param name="name">The proposed filename.</param>
+  /// <param name="directory">The directory initially shown by the picker.</param>
+  /// <returns>The selected local solution path, or null if canceled.</returns>
+  private async Task<string?> PickSolutionPathAsync(string name, string directory)
+  {
+    var file = await _dialogs.SaveSolutionFileAsync(name, directory);
+    if (file is null)
+      return null;
+
+    var path = file.TryGetLocalPath();
+    if (path is null || !string.Equals(Path.GetExtension(path), SourceFileExtensions.Zero, StringComparison.OrdinalIgnoreCase))
+      throw new InvalidOperationException($"Choose a local {SourceFileExtensions.Zero} solution file.");
+
+    return Path.GetFullPath(path);
   }
 
   /// <summary>Refreshes the F5 hints when the workspace or debugger changes the shortcut's action.</summary>
@@ -145,6 +182,21 @@ public partial class MainWindowViewModel
     }
   }
 
+  /// <summary>Prompts for a destination and saves the open folder as a solution.</summary>
+  /// <returns>A task that completes when the solution opens or the picker is canceled.</returns>
+  private async Task SaveFolderAsSolutionAsync()
+  {
+    var folder = SolutionExplorer.WorkspacePath!;
+    var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
+    var destination = await PickSolutionPathAsync((name.Length == 0 ? "Solution" : name) + SourceFileExtensions.Zero, folder);
+    if (destination is null)
+      return;
+
+    var workspace = await Task.Run(() => ProjectWorkspaceLoader.SaveFolderAsSolution(folder, destination));
+    ShowManifest(destination, workspace);
+    Status = $"Saved {Path.GetFileName(destination)}";
+  }
+
   /// <summary>Saves edited project sources and included files before compilation.</summary>
   /// <param name="project">The project whose source and include directories will be built.</param>
   /// <returns>A task whose result indicates whether compilation can proceed.</returns>
@@ -172,6 +224,43 @@ public partial class MainWindowViewModel
     return true;
   }
 
+  /// <summary>Saves the selected manifest and any edited sources for a selected project.</summary>
+  /// <returns>A task that completes after saving the selected item.</returns>
+  private async Task SaveSelectedManifestAsync()
+  {
+    var node = SolutionExplorer.SelectedNode!;
+    if (node.IsSolution)
+    {
+      var workspace = await Task.Run(() => ProjectWorkspaceLoader.SaveSolution(node.Path, node.Path));
+      ShowManifest(node.Path, workspace);
+    }
+    else
+    {
+      var project = await Task.Run(() => ProjectWorkspaceLoader.SaveProject(node.Path));
+      if (!await SaveProjectSourcesAsync(project))
+        return;
+
+      if (_startupProject is { } startup && SameSource(startup.Path, project.Path))
+        SetStartupProject(project, manifestOpen: true);
+    }
+
+    Status = $"Saved {node.Name}";
+  }
+
+  /// <summary>Saves the current solution to a chosen path and opens the saved copy.</summary>
+  /// <returns>A task that completes when the new solution opens or the picker is canceled.</returns>
+  private async Task SaveSolutionAsAsync()
+  {
+    var path = SolutionExplorer.SolutionPath!;
+    var destination = await PickSolutionPathAsync(Path.GetFileName(path), Path.GetDirectoryName(path)!);
+    if (destination is null)
+      return;
+
+    var workspace = await Task.Run(() => ProjectWorkspaceLoader.SaveSolution(path, destination));
+    ShowManifest(destination, workspace);
+    Status = $"Saved {Path.GetFileName(destination)}";
+  }
+
   /// <summary>Updates the build target when a solution, project, or folder opens.</summary>
   /// <param name="project">The startup project, if the workspace has one.</param>
   /// <param name="manifestOpen">Whether the current workspace was opened from a manifest.</param>
@@ -182,5 +271,44 @@ public partial class MainWindowViewModel
 
     RaisePropertyChanged(nameof(HasBuildTarget));
     RaiseStartGesturesChanged();
+  }
+
+  /// <summary>Persists a project context-menu selection and updates the F5 target.</summary>
+  /// <param name="node">The project node selected in Solution Explorer.</param>
+  /// <returns>A task that completes after the startup selection is saved or a failure is reported.</returns>
+  private async Task SetWorkspaceStartupProjectAsync(WorkspaceNode node)
+  {
+    if (IsBusy || IsDebugging || SolutionExplorer.SolutionPath is not { } solutionPath)
+      return;
+
+    IsBusy = true;
+    try
+    {
+      var project = await Task.Run(() => ProjectWorkspaceLoader.SaveStartupProject(solutionPath, node.Path));
+      SolutionExplorer.MarkStartupProject(node);
+      SetStartupProject(project, manifestOpen: true);
+      Status = $"Startup project set to {node.Name}";
+    }
+    catch (Exception ex)
+    {
+      await _dialogs.ShowMessageAsync("Unable to set startup project", ex.Message);
+    }
+    finally
+    {
+      IsBusy = false;
+    }
+  }
+
+  /// <summary>Shows a loaded or saved workspace and activates its startup target.</summary>
+  /// <param name="path">The manifest path.</param>
+  /// <param name="workspace">The resolved workspace model.</param>
+  private void ShowManifest(string path, ProjectWorkspace workspace)
+  {
+    SolutionExplorer.LoadManifest(path, workspace.Root);
+
+    SetStartupProject(workspace.StartupProject, manifestOpen: true);
+    DockFactory.ShowExplorer();
+
+    _events?.Publish(new WorkspaceOpenedEvent(Path.GetDirectoryName(path)!));
   }
 }

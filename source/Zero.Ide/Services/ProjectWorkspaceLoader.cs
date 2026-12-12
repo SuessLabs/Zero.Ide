@@ -12,15 +12,18 @@ using Zero.Ide.Models;
 namespace Zero.Ide.Services;
 
 /// <summary>Loads a Zero solution or standalone project for Solution Explorer.</summary>
-internal static class ProjectWorkspaceLoader
+internal static partial class ProjectWorkspaceLoader
 {
+  private const string StartupProjectAttribute = "StartupProject";
+  private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
   /// <summary>Identifies a supported solution or project file.</summary>
   /// <param name="path">The file path or name.</param>
   /// <returns>Whether the file is a Zero workspace manifest.</returns>
   internal static bool IsManifest(string path) =>
     HasExtension(path, SourceFileExtensions.Zero) || HasExtension(path, SourceFileExtensions.Project);
 
-  /// <summary>Reads a manifest and selects the first Zero project in declaration order.</summary>
+  /// <summary>Reads a manifest and resolves its startup project.</summary>
   /// <param name="path">The solution or project file to open.</param>
   /// <returns>The tree and optional startup project.</returns>
   internal static ProjectWorkspace Load(string path)
@@ -29,17 +32,45 @@ internal static class ProjectWorkspaceLoader
     if (HasExtension(path, SourceFileExtensions.Project))
     {
       var project = ReadProject(path);
-      return new ProjectWorkspace(ProjectNode(project), project);
+      var node = ProjectNode(project);
+      node.IsStartupProject = true;
+      return new ProjectWorkspace(node, project);
     }
 
-    var root = ReadRoot(path, "Solution");
-    var directory = Path.GetDirectoryName(path)!;
+    return LoadSolution(path, ReadRoot(path, "Solution"));
+  }
 
+  /// <summary>Matches a file extension independently of its casing.</summary>
+  /// <param name="path">The candidate file path.</param>
+  /// <param name="extension">The extension to match, including the dot.</param>
+  /// <returns>Whether the file has the requested extension.</returns>
+  private static bool HasExtension(string path, string extension) =>
+    string.Equals(Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>Builds the explorer tree and resolves the explicit or default startup project.</summary>
+  /// <param name="path">The solution path used to resolve relative references.</param>
+  /// <param name="root">The validated solution element.</param>
+  /// <returns>The tree and startup project.</returns>
+  private static ProjectWorkspace LoadSolution(string path, XElement root)
+  {
+    var directory = Path.GetDirectoryName(path)!;
     ZeroProject? startup = null;
+    WorkspaceNode? startupNode = null;
+    var explicitStartup = root.Attribute(StartupProjectAttribute) is null
+      ? null : ResolvePath(directory, Required(root, StartupProjectAttribute));
+
     var children = ReadItems(root);
 
-    return new ProjectWorkspace(WorkspaceNode.CreateGroup(path, Path.GetFileName(path), children), startup);
+    if (explicitStartup is not null && startup is null)
+      throw new InvalidDataException("StartupProject must refer to a .zproj listed in the solution.");
 
+    startupNode?.IsStartupProject = true;
+    var solution = WorkspaceNode.CreateGroup(path, Path.GetFileName(path), children);
+    solution.IsSolution = true;
+
+    return new ProjectWorkspace(solution, startup);
+
+    /// <summary>Recursively reads a solution folder and its children.</summary>
     List<WorkspaceNode> ReadItems(XElement element)
     {
       List<WorkspaceNode> nodes = [];
@@ -59,8 +90,14 @@ internal static class ProjectWorkspaceLoader
           if (item.Name == "Project" && HasExtension(itemPath, SourceFileExtensions.Project))
           {
             var project = ReadProject(itemPath);
-            startup ??= project;
-            nodes.Add(ProjectNode(project));
+            var node = ProjectNode(project);
+            if (startup is null && (explicitStartup is null || PathComparer.Equals(explicitStartup, itemPath)))
+            {
+              startup = project;
+              startupNode = node;
+            }
+
+            nodes.Add(node);
           }
           else
           {
@@ -73,13 +110,6 @@ internal static class ProjectWorkspaceLoader
     }
   }
 
-  /// <summary>Matches a file extension independently of its casing.</summary>
-  /// <param name="path">The candidate file path.</param>
-  /// <param name="extension">The extension to match, including the dot.</param>
-  /// <returns>Whether the file has the requested extension.</returns>
-  private static bool HasExtension(string path, string extension) =>
-    string.Equals(Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase);
-
   /// <summary>Displays a project entry file and its include folders in the workspace tree.</summary>
   /// <param name="project">The loaded project.</param>
   /// <returns>The project group node.</returns>
@@ -89,7 +119,9 @@ internal static class ProjectWorkspaceLoader
     foreach (var path in project.Options.IncludeDirectories)
       children.Add(new WorkspaceNode(path, true));
 
-    return WorkspaceNode.CreateGroup(project.Path, Path.GetFileName(project.Path), children);
+    var node = WorkspaceNode.CreateGroup(project.Path, Path.GetFileName(project.Path), children);
+    node.IsProject = true;
+    return node;
   }
 
   /// <summary>Reads an entry source and resolves project-relative include directories.</summary>
@@ -97,7 +129,15 @@ internal static class ProjectWorkspaceLoader
   /// <returns>The resolved project build settings.</returns>
   private static ZeroProject ReadProject(string path)
   {
-    var root = ReadRoot(path, "Project");
+    return ReadProject(path, ReadRoot(path, "Project"));
+  }
+
+  /// <summary>Resolves the build inputs in a validated project element.</summary>
+  /// <param name="path">The project file path.</param>
+  /// <param name="root">The validated project element.</param>
+  /// <returns>The resolved project build settings.</returns>
+  private static ZeroProject ReadProject(string path, XElement root)
+  {
     using var entries = root.Elements("Entry").GetEnumerator();
     if (!entries.MoveNext())
       throw new InvalidDataException($"{Path.GetFileName(path)} must declare one Entry element.");
@@ -127,7 +167,7 @@ internal static class ProjectWorkspaceLoader
   {
     using var stream = File.OpenRead(path);
     using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
-    var root = XDocument.Load(reader).Root;
+    var root = XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root;
     if (root is null || root.Name != name)
       throw new InvalidDataException($"{Path.GetFileName(path)} must have a {name} root element.");
 

@@ -33,7 +33,18 @@ The solution files are for collections of projects and files, similar to the [Mi
 </Solution>
 ```
 
-Open a `.zero` or `.zproj` file with **File > Open** or **Open Solution or Project** in Solution Explorer. Solution paths are relative to the `.zero` file. The first `.zproj` in declaration order is the startup project, including projects inside solution folders. Other project types can appear in the tree.
+Open a `.zero` or `.zproj` file with **File > Open** or **Open Solution or Project** in Solution Explorer. Solution paths are relative to the `.zero` file. Other project types can appear in the tree.
+
+Right-click a `.zproj` in an open solution and choose **Set as Startup Project**. The project appears in bold and the IDE saves its relative path in the solution's `StartupProject` attribute. Without that attribute, the first `.zproj` in declaration order is the startup project, including projects inside solution folders.
+
+```xml
+<Solution StartupProject="test/MyProj.Tests/MyProj.Tests.zproj">
+  <Project Path="src/MyProj/MyProj.zproj" />
+  <Project Path="test/MyProj.Tests/MyProj.Tests.zproj" />
+</Solution>
+```
+
+Open a folder and choose **File > Save as Solution...** to collect its Zero projects and loose Zero source and header files into a new solution. Select the solution in Solution Explorer to save it, save a copy, or close it from the File menu. Saving a copy to another directory keeps its references pointed at the same files. Selecting a Zero project makes its **Save** command available.
 
 ## Zero Project (.ZPROJ)
 

@@ -39,9 +39,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private bool _closingForUpdate;
   private bool _isBusy;
   private bool _isCheckingForUpdates;
-  private bool _startupUpdateChecked;
-  private ZeroProject? _startupProject;
   private bool _manifestOpen;
+  private ZeroProject? _startupProject;
+  private bool _startupUpdateChecked;
   private string _status = "Ready";
   private int _untitledCount = 1;
 
@@ -133,7 +133,25 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     CmdStart = new DelegateCommand(() => StartCommand.Execute(), () => StartCommand.CanExecute());
     CmdBuildAndRun.CanExecuteChanged += (_, _) => CmdStart.RaiseCanExecuteChanged();
     CmdDebugContinue.CanExecuteChanged += (_, _) => CmdStart.RaiseCanExecuteChanged();
-    SolutionExplorer = new SolutionExplorerViewModel(CmdOpenFolder, OpenWorkspaceFileAsync, RenameWorkspaceFileAsync, RevealWorkspaceFileAsync, CmdOpen);
+    SolutionExplorer = new SolutionExplorerViewModel(
+      CmdOpenFolder,
+      OpenWorkspaceFileAsync,
+      RenameWorkspaceFileAsync,
+      RevealWorkspaceFileAsync,
+      CmdOpen,
+      SetWorkspaceStartupProjectAsync);
+
+    CmdSaveFolderAsSolution = CreateCommand(SaveFolderAsSolutionAsync, () => SolutionExplorer.CanSaveFolderAsSolution)
+      .ObservesProperty(() => SolutionExplorer.CanSaveFolderAsSolution);
+
+    CmdSaveSelectedManifest = CreateCommand(SaveSelectedManifestAsync, () => SolutionExplorer.IsManifestSelected)
+      .ObservesProperty(() => SolutionExplorer.IsManifestSelected);
+
+    CmdSaveSolutionAs = CreateCommand(SaveSolutionAsAsync, () => SolutionExplorer.IsSolutionSelected)
+      .ObservesProperty(() => SolutionExplorer.IsSolutionSelected);
+
+    CmdCloseSolution = CreateCommand(CloseSolutionAsync, () => SolutionExplorer.IsSolutionSelected)
+      .ObservesProperty(() => SolutionExplorer.IsSolutionSelected);
 
     // Initial active document
     var initial = new EditorDocument(editor);
@@ -220,30 +238,25 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public DelegateCommand CmdThemeDark { get; }
   public DelegateCommand CmdThemeLight { get; }
   public DelegateCommand CmdThemeSystem { get; }
+
+  /// <summary>Gets the F5 gesture when it starts or continues debugging.</summary>
+  public KeyGesture? DebugContinueGesture => RunProjectOnF5 ? null : EditorKeyGestures.CompileBuildAndRun;
+
   public EditorDockFactory DockFactory { get; }
   public ObservableCollection<EditorDocument> Documents { get; } = [];
   public EditorViewModel Editor => ActiveDocument?.Editor ?? _emptyEditor;
   public bool HasActiveDocument => ActiveDocument is not null;
 
-  /// <summary>Gets whether there is a startup project or a loose editor document to build.</summary>
-  public bool HasBuildTarget => _manifestOpen ? _startupProject is not null : HasActiveDocument;
-
   public bool HasBuildFailed => BuildState == EditorBuildState.Failed;
 
-  /// <summary>Gets the F5 gesture when it runs the startup project without debugging.</summary>
-  public KeyGesture? ProjectRunGesture => RunProjectOnF5 ? EditorKeyGestures.CompileBuildAndRun : null;
-
-  /// <summary>Gets the F5 gesture when it starts or continues debugging.</summary>
-  public KeyGesture? DebugContinueGesture => RunProjectOnF5 ? null : EditorKeyGestures.CompileBuildAndRun;
-
-  private bool RunProjectOnF5 => _manifestOpen && !IsDebugging;
-
-  private DelegateCommand StartCommand => RunProjectOnF5 ? CmdBuildAndRun : CmdDebugContinue;
+  /// <summary>Gets whether there is a startup project or a loose editor document to build.</summary>
+  public bool HasBuildTarget => _manifestOpen ? _startupProject is not null : HasActiveDocument;
 
   /// <summary>Gets whether the active source or comparison tab can be closed.</summary>
   public bool HasClosableDocument => HasActiveDocument || _activeDiff is not null;
 
   public bool HasRunFailed => BuildState == EditorBuildState.RunFailed;
+
   public bool IsBuilding => BuildState == EditorBuildState.Building;
 
   /// <summary>Gets a value indicating whether an operation is currently in progress.</summary>
@@ -261,10 +274,18 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   }
 
   public bool IsCoolSlateTheme => _settings?.Current.Theme == IdeTheme.CoolSlate;
+
   public bool IsDarkTheme => _settings?.Current.Theme == IdeTheme.Dark;
+
   public bool IsLightTheme => _settings?.Current.Theme == IdeTheme.Light;
+
   public bool IsSystemTheme => (_settings?.Current.Theme ?? IdeTheme.System) == IdeTheme.System;
+
   public IRootDock Layout { get; }
+
+  /// <summary>Gets the F5 gesture when it runs the startup project without debugging.</summary>
+  public KeyGesture? ProjectRunGesture => RunProjectOnF5 ? EditorKeyGestures.CompileBuildAndRun : null;
+
   public SolutionExplorerViewModel SolutionExplorer { get; }
 
   public string Status
@@ -277,6 +298,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   /// <summary>Gets the event service used to connect the desktop shell to add-in build notifications.</summary>
   internal IIdeEventService? Events => _events;
+
+  private bool RunProjectOnF5 => _manifestOpen && !IsDebugging;
+
+  private DelegateCommand StartCommand => RunProjectOnF5 ? CmdBuildAndRun : CmdDebugContinue;
 
   public void ActivateDocument(EditorDocument document)
   {
