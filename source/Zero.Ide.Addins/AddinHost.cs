@@ -14,6 +14,8 @@ public sealed class AddinHost : IDisposable
 {
   private const string CommandsPath = "/Zero/Ide/Commands";
   private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
+  private const string TextEditorExtensionsPath = "/Zero/Ide/TextEditorExtensions";
+  private const string EditorBundlesPath = "/Zero/Ide/Editor/Bundles";
   private const string DefaultCompilerId = "Zero.Ide.Compiler.Zero";
   private const string OptionsAnchorId = "Zero.Ide.Tools.Options";
 
@@ -23,6 +25,8 @@ public sealed class AddinHost : IDisposable
   private bool _disposed;
   private bool _registryScanned;
   private ICompilerProvider? _defaultCompiler;
+  private Dictionary<string, IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
+  private Dictionary<string, IEditorSyntaxBundle>? _editorSyntaxBundles;
   private string? _startupPath;
 
   /// <summary>Discovers Tools commands from the installation and the current user's add-in directory.</summary>
@@ -74,6 +78,46 @@ public sealed class AddinHost : IDisposable
     }
 
     throw new InvalidOperationException("The bundled Zero compiler add-in is unavailable. Repair or reinstall Zero IDE.");
+  }
+
+  /// <summary>Finds the IntelliSense provider registered for a file extension, including its leading dot.</summary>
+  public IEditorIntelliSenseProvider? GetEditorIntelliSenseProvider(string extension)
+  {
+    EnsureDefaultRegistry();
+
+    _editorIntelliSenseProviders ??= ReadEditorExtensions<IEditorIntelliSenseProvider>(
+      TextEditorExtensionsPath, static provider => provider.FileExtensions);
+    return _editorIntelliSenseProviders.GetValueOrDefault(extension);
+  }
+
+  /// <summary>Finds the syntax bundle registered for a file extension, including its leading dot.</summary>
+  public IEditorSyntaxBundle? GetEditorSyntaxBundle(string extension)
+  {
+    EnsureDefaultRegistry();
+
+    _editorSyntaxBundles ??= ReadEditorExtensions<IEditorSyntaxBundle>(EditorBundlesPath, static bundle => bundle.FileExtensions);
+    return _editorSyntaxBundles.GetValueOrDefault(extension);
+  }
+
+  private Dictionary<string, T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)
+    where T : class
+  {
+    var extensions = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
+    {
+      try
+      {
+        if (node.CreateInstance() is T extension)
+          foreach (var fileExtension in getFileExtensions(extension))
+            extensions.TryAdd(fileExtension, extension);
+      }
+      catch (Exception ex)
+      {
+        System.Diagnostics.Trace.TraceError($"Could not load editor extension '{node.Id}': {ex}");
+      }
+    }
+
+    return extensions;
   }
 
   /// <summary>Initializes the application registry before reading any extension point.</summary>
@@ -140,6 +184,8 @@ public sealed class AddinHost : IDisposable
     }
 
     _active.Clear();
+    _editorIntelliSenseProviders?.Clear();
+    _editorSyntaxBundles?.Clear();
     if (!_engine.IsInitialized)
       return;
 

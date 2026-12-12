@@ -1,5 +1,5 @@
 <Addin id="Zero.Ide.Addins.ZeroCompiler" version="1.0" name="Zero Compiler"
-       category="Build Tools" description="Provides the compiler Zero IDE uses to build and clean projects.">
+       category="Build Tools" description="Provides the Zero compiler, ZASM syntax highlighting, and ZASM IntelliSense.">
   <Runtime>
     <Import assembly="Zero.Ide.Addins.ZeroCompiler.dll" />
   </Runtime>
@@ -10,5 +10,13 @@
 
   <Extension path="/Zero/Ide/CompilerProviders">
     <CompilerProvider id="Zero.Ide.Compiler.Zero" class="Zero.Ide.Addins.ZeroCompiler.ZeroCompilerProvider" />
+  </Extension>
+
+  <Extension path="/Zero/Ide/TextEditorExtensions">
+    <Class id="Zero.Ide.IntelliSense.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmIntelliSenseProvider" />
+  </Extension>
+
+  <Extension path="/Zero/Ide/Editor/Bundles">
+    <Bundle id="Zero.Ide.Highlighting.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmHighlighting" />
   </Extension>
 </Addin>

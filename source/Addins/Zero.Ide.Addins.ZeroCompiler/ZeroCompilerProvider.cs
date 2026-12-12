@@ -132,27 +132,6 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
     }
   }
 
-  /// <summary>Writes a temporary entry shim that jumps to the named label while retaining original source locations.</summary>
-  /// <param name="entryPath">The temporary source file to create.</param>
-  /// <param name="sourcePath">The original entry source file to include.</param>
-  /// <param name="point">The assembly label named in the project.</param>
-  private static Task WriteEntrySourceAsync(string entryPath, string sourcePath, string point)
-  {
-    if (point.Length == 0 || !(char.IsLetter(point[0]) || point[0] is '_' or '.'))
-      throw new ArgumentException("The project entry point must be an assembly label.");
-
-    foreach (var character in point)
-      if (!(char.IsLetterOrDigit(character) || character is '_' or '.'))
-        throw new ArgumentException("The project entry point must be an assembly label.");
-
-    if (sourcePath.Contains('\r') || sourcePath.Contains('\n'))
-      throw new ArgumentException("The project entry file path must be on one line.");
-
-    // Complementary conditional jumps force direct label resolution on both encoders and leave the flags unchanged.
-    var include = sourcePath.Replace("\"", "\"\"", StringComparison.Ordinal);
-    return File.WriteAllTextAsync(entryPath, $"jz {point}\njnz {point}\nusing \"{include}\"\n");
-  }
-
   /// <inheritdoc />
   public void Clean(string sourcePath, string configuration)
   {
@@ -193,5 +172,26 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
       if (File.Exists(path + DebugMap.Extension))
         File.Delete(path + DebugMap.Extension);
     }
+  }
+
+  /// <summary>Writes a temporary entry shim that jumps to the named label while retaining original source locations.</summary>
+  /// <param name="entryPath">The temporary source file to create.</param>
+  /// <param name="sourcePath">The original entry source file to include.</param>
+  /// <param name="point">The assembly label named in the project.</param>
+  private static Task WriteEntrySourceAsync(string entryPath, string sourcePath, string point)
+  {
+    if (point.Length == 0 || !(char.IsLetter(point[0]) || point[0] is '_' or '.'))
+      throw new ArgumentException("The project entry point must be an assembly label.");
+
+    foreach (var character in point)
+      if (!(char.IsLetterOrDigit(character) || character is '_' or '.'))
+        throw new ArgumentException("The project entry point must be an assembly label.");
+
+    if (sourcePath.Contains('\r') || sourcePath.Contains('\n'))
+      throw new ArgumentException("The project entry file path must be on one line.");
+
+    // Complementary conditional jumps force direct label resolution on both encoders and leave the flags unchanged.
+    var include = sourcePath.Replace("\"", "\"\"", StringComparison.Ordinal);
+    return File.WriteAllTextAsync(entryPath, $"jz {point}\njnz {point}\nusing \"{include}\"\n");
   }
 }

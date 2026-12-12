@@ -42,8 +42,10 @@ public partial class App : PrismApplication
 
   protected override AvaloniaObject CreateShell()
   {
+    var addins = Container.Resolve<AddinHost>();
+    DataTemplates.Add(new DockViewLocator(addins));
     var window = Container.Resolve<MainWindow>();
-    window.Addins = Container.Resolve<AddinHost>();
+    window.Addins = addins;
     return window;
   }
 

@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using Zero.Assembly;
 
-namespace Zero.Ide.IntelliSense;
+namespace Zero.Ide.Addins.ZeroCompiler;
 
 internal sealed record ZasmInstruction(
   string Mnemonic,
@@ -21,13 +21,13 @@ internal sealed record ZasmInstruction(
 
 internal static class ZasmInstructions
 {
-  private const string WindowsBinary = "r32, r32 or immediate/address";
-  private const string LinuxBinary = "r32, r32 or imm32 · r64, r64 or sign-extended imm32";
   private const string ArithmeticFlags = "Updates CF, PF, AF, ZF, SF, and OF.";
+  private const string LinuxBinary = "r32, r32 or imm32 · r64, r64 or sign-extended imm32";
   private const string LogicalFlags = "Updates PF, ZF, and SF, clears CF and OF, and leaves AF undefined.";
   private const string RelativeLabel = "label (near rel32)";
-  private const string ShortLabel = "label (short rel8, −128 to +127 bytes)";
   private const string ReturnOperands = "no operands, or an unsigned 16-bit stack cleanup count";
+  private const string ShortLabel = "label (short rel8, −128 to +127 bytes)";
+  private const string WindowsBinary = "r32, r32 or immediate/address";
 
   // Use the forms implemented by the Zero encoders. The full x86 instruction set is broader.
   public static IReadOnlyList<ZasmInstruction> All { get; } = Array.AsReadOnly<ZasmInstruction>(

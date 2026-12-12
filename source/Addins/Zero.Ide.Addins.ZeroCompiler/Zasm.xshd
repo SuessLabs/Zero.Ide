@@ -29,7 +29,7 @@
       <Word>db</Word><Word>dw</Word><Word>dd</Word><Word>dq</Word>
       <Word>byte</Word><Word>word</Word><Word>dword</Word><Word>qword</Word><Word>ptr</Word>
     </Keywords>
-    <!-- Compiler instruction constants are added by ZasmHighlighting when loading. -->
+    <!-- ZasmHighlighting adds the compiler's instruction constants. -->
     <Keywords color="Instruction">
       <Word>inc</Word><Word>dec</Word><Word>neg</Word><Word>imul</Word><Word>div</Word><Word>idiv</Word>
       <Word>je</Word><Word>jne</Word><Word>ja</Word><Word>jae</Word><Word>jb</Word><Word>jbe</Word>

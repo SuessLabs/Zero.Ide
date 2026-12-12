@@ -7,6 +7,7 @@ using System.Reflection;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Highlighting;
 using Zero.Assembly;
+using Zero.Ide.Addins.ZeroCompiler;
 using Zero.Ide.Highlighting;
 
 namespace Zero.Ide.Tests;
@@ -14,6 +15,8 @@ namespace Zero.Ide.Tests;
 [TestClass]
 public class ZasmHighlightingTests
 {
+  private static readonly ZasmHighlighting Bundle = new();
+
   [TestMethod]
   public void AllCompilerInstructionsRemainHighlighted()
   {
@@ -34,7 +37,7 @@ public class ZasmHighlightingTests
     foreach (var dark in new[] { true, false })
     {
       var document = new TextDocument("/* start\nmov eax, 42 ; // '\n*/ ret\nmov eax, 1");
-      using var highlighter = new DocumentHighlighter(document, ZasmHighlighting.Create(dark));
+      using var highlighter = new DocumentHighlighter(document, EditorHighlighting.GetDefinition(Bundle, dark)!);
       Assert.AreEqual("Comment", highlighter.HighlightLine(2).Sections[0].Color.Name);
       Assert.AreEqual("Instruction", highlighter.HighlightLine(3).Sections.Last().Color.Name);
       Assert.AreEqual("Instruction", highlighter.HighlightLine(4).Sections[0].Color.Name);
@@ -75,7 +78,7 @@ public class ZasmHighlightingTests
     foreach (var dark in new[] { true, false })
     {
       var document = new TextDocument(text);
-      using var highlighter = new DocumentHighlighter(document, ZasmHighlighting.Create(dark));
+      using var highlighter = new DocumentHighlighter(document, EditorHighlighting.GetDefinition(Bundle, dark)!);
       var offset = text.IndexOf(token, StringComparison.Ordinal);
       var section = highlighter.HighlightLine(1).Sections.LastOrDefault(s => s.Offset <= offset && offset < s.Offset + s.Length);
       Assert.AreEqual(expectedColor, section?.Color.Name, $"Token '{token}', dark theme: {dark}");
@@ -89,7 +92,7 @@ public class ZasmHighlightingTests
   public void LineCommentsAndUnterminatedStringsDoNotColorNextLine(string firstLine)
   {
     var document = new TextDocument(firstLine + "\nmov eax, 1");
-    using var highlighter = new DocumentHighlighter(document, ZasmHighlighting.Create(true));
+    using var highlighter = new DocumentHighlighter(document, EditorHighlighting.GetDefinition(Bundle, true)!);
     Assert.AreEqual("Instruction", highlighter.HighlightLine(2).Sections[0].Color.Name);
   }
 }

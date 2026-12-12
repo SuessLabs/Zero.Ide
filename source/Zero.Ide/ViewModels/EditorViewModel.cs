@@ -91,6 +91,8 @@ public class EditorViewModel : ViewModelBase, IDisposable
     }
   }
 
+  internal Func<string?>? ReadProjectEntryText { get; set; }
+
   public void AttachEditorActions(IEditorActions actions)
   {
     ArgumentNullException.ThrowIfNull(actions);

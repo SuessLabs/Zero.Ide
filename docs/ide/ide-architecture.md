@@ -68,31 +68,7 @@ on the IDE executable or its internal view models.
 
 ## Add-ins
 
-### IDE Extension Points
-
-| Extension path                | Nodes              | Description                                                                                                      |
-| ----------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `/Zero/Ide/Commands`          | `Command`          | Commands, menu placement, shortcuts, and icons.                                                                  |
-| `/Zero/Ide/ToolWindows`       |                    | Docked panels such as Git or diagnostics.                                                                        |
-| `/Zero/Ide/Documents`         |                    | Editors and viewers for additional file types.                                                                   |
-| `/Zero/Ide/CompilerProviders` | `CompilerProvider` | Custom compiler provider (_i.e. Zero, GCC, etc._). Compilation and artifact cleanup through `ICompilerProvider`. |
-| `/Zero/Ide/OptionsPages`      |                    | Pages beneath Tools > Options.                                                                                   |
-
-### `/Zero/Ide/Commands` (Command)
-
-Commands, menu placement, shortcuts, and icons.
-
-### `/Zero/Ide/CompilerProviders` (CompilerProvider)
-
-* Extension: `/Zero/Ide/CompilerProviders`
-
-The interface `ICompilerService` resolves the bundled Zero provider from
-`/Zero/Ide/CompilerProviders` using the extension ID `Zero.Ide.Compiler.Zero`.
-The provider invokes the executable configured in **Tools > Options > Compiler**
-and manages the existing `.zeroide` artifacts, including debugger maps.
-The IDE keeps responsibility for saving files, publishing toolbar status, and
-launching or debugging the output. Provider selection is fixed to Zero in this
-milestone.
+[Zero IDE Add-ins](ide-addins.md)
 
 ## First Milestone
 

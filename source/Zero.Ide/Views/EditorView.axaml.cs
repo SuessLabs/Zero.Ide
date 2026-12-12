@@ -10,6 +10,7 @@ using Avalonia.Media;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using AvaloniaEdit;
+using Zero.Ide.Addins;
 using Zero.Ide.Adapters;
 using Zero.Ide.Controls;
 using Zero.Ide.Highlighting;
@@ -22,14 +23,20 @@ namespace Zero.Ide.Views;
 
 public partial class EditorView : UserControl
 {
+  private readonly AddinHost? _addins;
+  private readonly DebugMargin _debugMargin;
+  private readonly EditorIntelliSense _intelliSense;
   private AvaloniaEditActions? _editorActions;
   private EditorViewModel? _viewModel;
-  private readonly DebugMargin _debugMargin;
-  private readonly ZasmIntelliSense _intelliSense;
 
-  public EditorView()
+  public EditorView() : this(null)
+  {
+  }
+
+  internal EditorView(AddinHost? addins)
   {
     InitializeComponent();
+    _addins = addins;
     _debugMargin = new DebugMargin(() => _viewModel);
     _debugMargin.Bind(DebugMargin.GutterBrushProperty, new DynamicResourceExtension("IdeGutterBrush"));
     _debugMargin.Cursor = new Cursor(StandardCursorType.Hand);
@@ -43,17 +50,20 @@ public partial class EditorView : UserControl
     };
     Editor.Options.CutCopyWholeLine = false;
     Editor.Options.HighlightCurrentLine = true;
-    _intelliSense = new ZasmIntelliSense(Editor, () =>
-      string.Equals(Path.GetExtension(_viewModel?.FileName), SourceFileExtensions.Assembly, StringComparison.OrdinalIgnoreCase));
+    _intelliSense = new EditorIntelliSense(Editor, () =>
+      FileExtension is { Length: > 0 } extension
+        ? _addins?.GetEditorIntelliSenseProvider(extension)
+        : null, () => _viewModel?.ReadProjectEntryText?.Invoke());
 
     ActualThemeVariantChanged += (_, _) => UpdateHighlighting();
     DataContextChanged += (_, _) => ConnectViewModel();
 
-    UpdateHighlighting();
     ConnectViewModel();
   }
 
   public TextEditor Editor => SourceEditor;
+
+  private string? FileExtension => Path.GetExtension(_viewModel?.FileName);
 
   protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
   {
@@ -100,6 +110,7 @@ public partial class EditorView : UserControl
     _viewModel?.PropertyChanged += OnDocumentChanged;
     if (_editorActions is not null) _viewModel?.AttachEditorActions(_editorActions);
     ApplySettings();
+    UpdateHighlighting();
   }
 
   private void OnDocumentChanged(object? sender, PropertyChangedEventArgs e)
@@ -123,6 +134,9 @@ public partial class EditorView : UserControl
     if (e.PropertyName is nameof(EditorViewModel.FileName) or nameof(EditorViewModel.IsDebugReadOnly))
       _intelliSense.Close();
 
+    if (e.PropertyName == nameof(EditorViewModel.FileName))
+      UpdateHighlighting();
+
     if (e.PropertyName != nameof(EditorViewModel.Revision))
       return;
 
@@ -131,6 +145,9 @@ public partial class EditorView : UserControl
     Editor.TextArea.Focus();
   }
 
-  private void UpdateHighlighting() =>
-    Editor.SyntaxHighlighting = ZasmHighlighting.Create(IdeThemes.IsDark(ActualThemeVariant));
+  private void UpdateHighlighting()
+  {
+    var bundle = FileExtension is { Length: > 0 } extension ? _addins?.GetEditorSyntaxBundle(extension) : null;
+    Editor.SyntaxHighlighting = bundle is null ? null : EditorHighlighting.GetDefinition(bundle, IdeThemes.IsDark(ActualThemeVariant));
+  }
 }
