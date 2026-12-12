@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -9,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
@@ -16,6 +18,9 @@ using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Rendering;
 using Zero.Assembly;
 using Zero.Compilation;
+using Zero.Ide.Addins;
+using Zero.Ide.Addins.ZeroCompiler;
+using Zero.Ide.Docking;
 using Zero.Ide.Highlighting;
 using Zero.Ide.IntelliSense;
 using Zero.Ide.ViewModels;
@@ -26,6 +31,8 @@ namespace Zero.Ide.Tests;
 [TestClass]
 public class ZasmIntelliSenseTests
 {
+  private static readonly ZasmHighlighting Bundle = new();
+
   [TestMethod]
   [DataRow("  |", "")]
   [DataRow(" .entry: m|Ov eax, 42", "mOv")]
@@ -46,8 +53,51 @@ public class ZasmIntelliSenseTests
   {
     var offset = source.IndexOf('|', StringComparison.Ordinal);
     var document = new TextDocument(source.Remove(offset, 1));
-    using var highlighter = new DocumentHighlighter(document, ZasmHighlighting.Create(false));
-    Assert.AreEqual(expected, ZasmInstructionContext.Find(document, highlighter, offset)?.Text);
+    using var highlighter = new DocumentHighlighter(document, EditorHighlighting.GetDefinition(Bundle, false)!);
+    var line = document.GetLineByOffset(offset);
+    var query = EditorIntelliSense.ReadQuery(document, line, highlighter, offset);
+    var completions = new ZasmIntelliSenseProvider().GetCompletions(query);
+    Assert.AreEqual(expected, completions is null ? null : query.Line.Substring(completions.Range.Start, completions.Range.Length));
+  }
+
+  [TestMethod]
+  public async Task DockEditorUsesTheAddinSyntaxBundleForZasmAndHeadersAsync()
+  {
+    await HeadlessTest.RunAsync(() =>
+    {
+      var model = new EditorViewModel();
+      using var document = new EditorDocument(model);
+      model.Load("mov eax, 42", "example.ZASM");
+      using var addins = new AddinFixture();
+      var view = (EditorView)new DockViewLocator(addins.Host).Build(document)!;
+      var window = new Window { Content = view, RequestedThemeVariant = ThemeVariant.Light };
+      try
+      {
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var light = view.Editor.SyntaxHighlighting;
+        Assert.IsNotNull(light);
+        window.RequestedThemeVariant = ThemeVariant.Dark;
+        Dispatcher.UIThread.RunJobs();
+        var dark = view.Editor.SyntaxHighlighting;
+        Assert.IsNotNull(dark);
+        Assert.AreNotSame(light, dark);
+
+        model.Rename("example.ZH");
+        Assert.AreSame(dark, view.Editor.SyntaxHighlighting);
+
+        model.Rename("example.txt");
+        Assert.IsNull(view.Editor.SyntaxHighlighting);
+
+        model.Rename("example.zasm");
+        Assert.AreSame(dark, view.Editor.SyntaxHighlighting);
+      }
+      finally
+      {
+        window.Close();
+      }
+    });
   }
 
   [TestMethod]
@@ -55,9 +105,11 @@ public class ZasmIntelliSenseTests
   {
     await HeadlessTest.RunAsync(() =>
     {
-      using var model = new EditorViewModel();
+      var model = new EditorViewModel();
+      using var document = new EditorDocument(model);
       model.Load(".entry: MOV eax, 42\ncall mov", "hover.zasm");
-      var view = new EditorView { DataContext = model };
+      using var addins = new AddinFixture();
+      var view = (EditorView)new DockViewLocator(addins.Host).Build(document)!;
       var window = new Window { Content = view, Width = 700, Height = 400 };
       try
       {
@@ -100,9 +152,11 @@ public class ZasmIntelliSenseTests
   {
     await HeadlessTest.RunAsync(() =>
     {
-      using var model = new EditorViewModel();
+      var model = new EditorViewModel();
+      using var document = new EditorDocument(model);
       model.Load(".entry: mOV eax, 42", "Example.ZASM");
-      var view = new EditorView { DataContext = model };
+      using var addins = new AddinFixture();
+      var view = (EditorView)new DockViewLocator(addins.Host).Build(document)!;
       var window = new Window { Content = view, Width = 700, Height = 400 };
       try
       {
@@ -158,6 +212,22 @@ public class ZasmIntelliSenseTests
         program = [.. program, "message db 'Hello', 0"];
 
       Assert.IsNotNull(new Assembler(target).Assemble(program), $"'{example}' for {target}");
+    }
+  }
+
+  private sealed class AddinFixture : IDisposable
+  {
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("zero-intellisense-addin-");
+
+    public AddinFixture() =>
+      Host.Discover(Path.Combine(_directory.FullName, "registry"), AppContext.BaseDirectory, Path.Combine(_directory.FullName, "addins"));
+
+    public AddinHost Host { get; } = new();
+
+    public void Dispose()
+    {
+      Host.Dispose();
+      _directory.Delete(recursive: true);
     }
   }
 }

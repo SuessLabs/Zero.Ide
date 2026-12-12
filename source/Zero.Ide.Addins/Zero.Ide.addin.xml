@@ -15,4 +15,12 @@
   <ExtensionPoint path="/Zero/Ide/CompilerProviders">
     <ExtensionNode name="CompilerProvider" />
   </ExtensionPoint>
+
+  <ExtensionPoint path="/Zero/Ide/TextEditorExtensions">
+    <ExtensionNode name="Class" />
+  </ExtensionPoint>
+
+  <ExtensionPoint path="/Zero/Ide/Editor/Bundles">
+    <ExtensionNode name="Bundle" />
+  </ExtensionPoint>
 </Addin>

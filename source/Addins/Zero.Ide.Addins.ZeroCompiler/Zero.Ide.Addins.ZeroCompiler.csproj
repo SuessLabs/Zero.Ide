@@ -3,6 +3,8 @@
     <BaseOutputPath>../../../output/$(MSBuildProjectName)/</BaseOutputPath>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Zasm.xshd" LogicalName="Zero.Ide.Addins.ZeroCompiler.Zasm.xshd" />
+    <InternalsVisibleTo Include="Zero.Ide.Tests" />
     <ProjectReference Include="../../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
     <ProjectReference Include="$(ZeroCompilerSourceRoot)/Zero/Zero.csproj" />
   </ItemGroup>

@@ -4,23 +4,25 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Xml;
 using System.Xml.Linq;
-using AvaloniaEdit.Highlighting;
-using AvaloniaEdit.Highlighting.Xshd;
 using Zero.Assembly;
+using Zero.Ide.Extensibility;
+using Zero.Ide.Models;
 
-namespace Zero.Ide.Highlighting;
+namespace Zero.Ide.Addins.ZeroCompiler;
 
-public static class ZasmHighlighting
+/// <summary>Provides the ZASM and Zero header grammar for the editor.</summary>
+public sealed class ZasmHighlighting : IEditorSyntaxBundle
 {
-  private static readonly Lazy<IHighlightingDefinition> Dark = new(() => Load(true));
-  private static readonly Lazy<IHighlightingDefinition> Light = new(() => Load(false));
+  /// <inheritdoc />
+  public IReadOnlyList<string> FileExtensions { get; } = Array.AsReadOnly(
+    new[] { SourceFileExtensions.Assembly, SourceFileExtensions.Header });
 
-  public static IHighlightingDefinition Create(bool darkTheme) => darkTheme ? Dark.Value : Light.Value;
-
-  private static IHighlightingDefinition Load(bool darkTheme)
+  /// <inheritdoc />
+  public XmlReader OpenSyntax(bool darkTheme)
   {
-    using var stream = typeof(ZasmHighlighting).Assembly.GetManifestResourceStream("Zero.Ide.Highlighting.Zasm.xshd")
+    using var stream = typeof(ZasmHighlighting).Assembly.GetManifestResourceStream("Zero.Ide.Addins.ZeroCompiler.Zasm.xshd")
       ?? throw new InvalidOperationException("The ZASM highlighting resource is missing.");
 
     var syntax = XDocument.Load(stream);
@@ -78,7 +80,6 @@ public static class ZasmHighlighting
         color.SetAttributeValue("foreground", colors[(string)color.Attribute("name")!]);
     }
 
-    using var reader = syntax.CreateReader();
-    return HighlightingLoader.Load(reader, HighlightingManager.Instance);
+    return syntax.CreateReader();
   }
 }

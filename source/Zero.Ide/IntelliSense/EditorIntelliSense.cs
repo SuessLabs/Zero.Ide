@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -12,19 +13,20 @@ using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Highlighting;
+using Zero.Ide.Extensibility;
 
 namespace Zero.Ide.IntelliSense;
 
-internal sealed class ZasmIntelliSense
+internal sealed class EditorIntelliSense
 {
   private readonly TextEditor _editor;
-  private readonly Func<bool> _isZasm;
+  private readonly Func<IEditorIntelliSenseProvider?> _getProvider;
   private CompletionWindow? _completion;
 
-  public ZasmIntelliSense(TextEditor editor, Func<bool> isZasm)
+  public EditorIntelliSense(TextEditor editor, Func<IEditorIntelliSenseProvider?> getProvider)
   {
     _editor = editor;
-    _isZasm = isZasm;
+    _getProvider = getProvider;
 
     var area = editor.TextArea;
     area.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
@@ -51,27 +53,28 @@ internal sealed class ZasmIntelliSense
   private void OnTextEntering(object? sender, TextInputEventArgs e)
   {
     CloseHover();
-    if (!IsMnemonicInput(e.Text))
+    if (!IsIdentifierInput(e.Text))
       _completion?.Close();
   }
 
   private void OnTextEntered(object? sender, TextInputEventArgs e)
   {
-    if (IsMnemonicInput(e.Text))
+    if (IsIdentifierInput(e.Text))
       ShowCompletion(automatic: true);
   }
 
   private bool ShowCompletion(bool automatic = false)
   {
     if (_editor.IsReadOnly || !_editor.TextArea.Selection.IsEmpty ||
-        GetContext(_editor.CaretOffset) is not { } token)
+        GetCompletions(_editor.CaretOffset) is not { } context)
     {
       _completion?.Close();
       return false;
     }
 
-    var prefix = token.Text[..(_editor.CaretOffset - token.Offset)];
-    if (automatic && (prefix.Length == 0 || !HasMatch(prefix)))
+    var (start, list) = context;
+    var prefix = _editor.Document.GetText(start, _editor.CaretOffset - start);
+    if (automatic && (prefix.Length == 0 || !HasMatch(list, prefix)))
     {
       _completion?.Close();
       return false;
@@ -83,13 +86,13 @@ internal sealed class ZasmIntelliSense
     CloseHover();
     var window = new CompletionWindow(_editor.TextArea)
     {
-      StartOffset = token.Offset,
-      EndOffset = token.EndOffset,
+      StartOffset = start,
+      EndOffset = start + list.Range.Length,
       CloseWhenCaretAtBeginning = automatic,
     };
 
-    foreach (var instruction in ZasmInstructions.All)
-      window.CompletionList.CompletionData.Add(new InstructionCompletion(instruction));
+    foreach (var item in list.Items)
+      window.CompletionList.CompletionData.Add(new CompletionData(item));
 
     window.Closed += (_, _) => _completion = null;
     _completion = window;
@@ -102,20 +105,25 @@ internal sealed class ZasmIntelliSense
   {
     var view = _editor.TextArea.TextView;
     var point = e.GetPosition(view) + view.ScrollOffset;
-    if (_completion is not null || !_isZasm() || _editor.Document is not { } document ||
+    if (_completion is not null || _editor.Document is not { } document ||
         view.GetPositionFloor(point) is not { } position)
       return;
 
     var offset = document.GetOffset(position.Location);
-    if (GetContext(offset) is not { } token || offset == token.EndOffset)
+    if (GetCompletions(offset) is not { } context)
       return;
 
-    foreach (var instruction in ZasmInstructions.All)
+    var (start, list) = context;
+    if (offset == start + list.Range.Length)
+      return;
+
+    var token = document.GetText(start, list.Range.Length);
+    foreach (var item in list.Items)
     {
-      if (!instruction.Mnemonic.Equals(token.Text, StringComparison.OrdinalIgnoreCase))
+      if (!item.Text.Equals(token, list.TextComparison))
         continue;
 
-      ToolTip.SetTip(view, CreateDetails(instruction));
+      ToolTip.SetTip(view, CreateDetails(item));
       ToolTip.SetIsOpen(view, true);
       return;
     }
@@ -131,61 +139,79 @@ internal sealed class ZasmIntelliSense
     ToolTip.SetTip(view, null);
   }
 
-  private ZasmInstructionContext? GetContext(int offset)
+  private (int Start, EditorCompletionList List)? GetCompletions(int offset)
   {
-    if (!_isZasm() || _editor.Document is not { } document ||
-        _editor.TextArea.TextView.GetService(typeof(IHighlighter)) is not DocumentHighlighter highlighter)
+    if (_editor.Document is not { } document || _getProvider() is not { } provider)
       return null;
 
-    return ZasmInstructionContext.Find(document, highlighter, offset);
+    var line = document.GetLineByOffset(offset);
+    var highlighter = _editor.TextArea.TextView.GetService(typeof(IHighlighter)) as DocumentHighlighter;
+    var query = ReadQuery(document, line, highlighter, offset);
+    if (provider.GetCompletions(query) is not { Items.Count: > 0 } list ||
+        list.Range.Start < 0 || list.Range.Start > query.Column || list.Range.Length < 0 ||
+        list.Range.Length > line.Length - list.Range.Start || list.Range.End < query.Column)
+      return null;
+
+    return (line.Offset + list.Range.Start, list);
   }
 
-  private static Control CreateDetails(ZasmInstruction instruction)
+  internal static EditorIntelliSenseQuery ReadQuery(
+    TextDocument document, DocumentLine line, DocumentHighlighter? highlighter, int offset)
+  {
+    var comments = new List<EditorLineSpan>();
+    var hasOpenMultilineSpan = false;
+    if (highlighter is not null)
+    {
+      foreach (var section in highlighter.HighlightLine(line.LineNumber).Sections)
+        if (section.Color.Name == "Comment")
+          comments.Add(new EditorLineSpan(section.Offset - line.Offset, section.Length));
+
+      hasOpenMultilineSpan = !highlighter.GetSpanStack(line.LineNumber).IsEmpty;
+    }
+
+    return new EditorIntelliSenseQuery(document.GetText(line), offset - line.Offset, comments, hasOpenMultilineSpan);
+  }
+
+  private static Control CreateDetails(EditorCompletionItem item)
   {
     var panel = new StackPanel { Spacing = 5, MaxWidth = 360 };
     panel.Children.Add(new TextBlock
     {
-      Text = $"{instruction.Mnemonic} · {instruction.Category}",
+      Text = item.Title,
       FontWeight = FontWeight.SemiBold,
     });
-    panel.Children.Add(Wrapped(instruction.Summary));
-    panel.Children.Add(Wrapped($"Windows x86  {instruction.WindowsOperands ?? "Unavailable"}"));
-    panel.Children.Add(Wrapped($"Linux x64  {instruction.LinuxOperands}"));
-    panel.Children.Add(Wrapped(instruction.LinuxExample is { } linuxExample
-      ? $"Examples  {instruction.Example} (Windows) · {linuxExample} (Linux)"
-      : $"Example  {instruction.Example}"));
+    foreach (var detail in item.Details)
+      panel.Children.Add(new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap });
     return panel;
-
-    static TextBlock Wrapped(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
   }
 
-  private static bool HasMatch(string prefix)
+  private static bool HasMatch(EditorCompletionList list, string prefix)
   {
-    foreach (var instruction in ZasmInstructions.All)
-      if (instruction.Mnemonic.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+    foreach (var item in list.Items)
+      if (item.Text.StartsWith(prefix, list.TextComparison))
         return true;
 
     return false;
   }
 
-  private static bool IsMnemonicInput(string? text)
+  private static bool IsIdentifierInput(string? text)
   {
     if (string.IsNullOrEmpty(text))
       return false;
 
     foreach (var character in text)
-      if (!char.IsAsciiLetterOrDigit(character))
+      if (!char.IsLetterOrDigit(character) && character != '_')
         return false;
 
     return true;
   }
 
-  private sealed class InstructionCompletion(ZasmInstruction instruction) : ICompletionData
+  private sealed class CompletionData(EditorCompletionItem item) : ICompletionData
   {
     public IImage? Image => null;
-    public string Text => instruction.Text;
+    public string Text => item.Text;
     public object Content => Text;
-    public object Description => CreateDetails(instruction);
+    public object Description => CreateDetails(item);
     public double Priority => 0;
 
     public void Complete(TextArea textArea, ISegment completionSegment, EventArgs insertionRequestEventArgs) =>

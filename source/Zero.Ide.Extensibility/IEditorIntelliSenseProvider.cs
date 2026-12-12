@@ -1,0 +1,34 @@
+// Copyright Xeno Innovations, Inc. 2026
+// See the LICENSE file in the project root for more information.
+
+using System;
+using System.Collections.Generic;
+
+namespace Zero.Ide.Extensibility;
+
+/// <summary>Contributes line-based completion and hover information for a source file type.</summary>
+public interface IEditorIntelliSenseProvider
+{
+  /// <summary>Gets the supported file extension, including its leading dot.</summary>
+  string FileExtension { get; }
+
+  /// <summary>Gets the suggestions and replacement range at the requested column, or null outside a supported context.</summary>
+  EditorCompletionList? GetCompletions(EditorIntelliSenseQuery query);
+}
+
+/// <summary>A zero-based range in a single document line.</summary>
+public readonly record struct EditorLineSpan(int Start, int Length)
+{
+  public int End => Start + Length;
+}
+
+/// <summary>The current line, zero-based cursor column, and comment spans reported by the editor's syntax highlighter.</summary>
+public sealed record EditorIntelliSenseQuery(
+  string Line, int Column, IReadOnlyList<EditorLineSpan> Comments, bool HasOpenMultilineSpan);
+
+/// <summary>A range to replace and the suggestions available at that range.</summary>
+public sealed record EditorCompletionList(
+  EditorLineSpan Range, IReadOnlyList<EditorCompletionItem> Items, StringComparison TextComparison);
+
+/// <summary>Text to insert and the heading and paragraphs shown in completion and hover help.</summary>
+public sealed record EditorCompletionItem(string Text, string Title, IReadOnlyList<string> Details);
