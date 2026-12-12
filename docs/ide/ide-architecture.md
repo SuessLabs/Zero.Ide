@@ -2,7 +2,9 @@
 title: IDE Architecture and Extensibility
 ---
 
-# IDE architecture and extensibility
+# IDE Architecture and Extensibility
+
+## Introduction
 
 Zero IDE's extensibility add-in model follows:
 
@@ -24,6 +26,17 @@ the projects and extension points are a work-in-progress.
 The IDE implements the SDK, add-in discovery, Tools commands, the docked build
 monitor, and a compiler provider extension point. The remaining extension points
 describe planned work.
+
+### Milestone 2
+
+3rd-party SDK support, stronger add-in support, intellisense, signed executables, and more.
+
+### Milestone vNext
+
+The future milestone aims for the following features, but have not been placed yet.
+
+* Load 3rd-Party project/solution files
+  * [SLNX](https://learn.microsoft.com/en-us/visualstudio/extensibility/internals/solution-dot-slnx-file?view=visualstudio)
 
 ## Project structure
 
@@ -49,6 +62,9 @@ Public contracts and their associated event payloads and DTOs should reside in
 `Zero.Ide.Extensibility`, allowing add-ins to reference the SDK without depending
 on the IDE executable or its internal view models.
 
+## Zero Project and Solution Files
+
+[Solution and Project Files](ide-solution-and-project-files.md)
 
 ## Add-ins
 
@@ -104,7 +120,6 @@ and build completion callbacks on the UI thread through `IIdeExtensionContext`.
 | [Lite.StateMachine](https://github.com/SuessLabs/Lite.StateMachine) | Build and debug workflow orchestration.              |
 | [Lite.EventIPC](https://github.com/SuessLabs/Lite.EventIpc)         | Notifications between the host and extensions.       |
 
-
 ## Performance and lifecycle
 
 Discover extension metadata at startup and instantiate implementations when
@@ -142,4 +157,3 @@ Zero compiler support ships as the default add-in.
 * Enter a commit message and click **Commit** to commit staged files. A successful commit clears the message.
 * The panel refreshes after staging, unstaging, or committing, when the workspace changes, or when the command is used again.
 * The add-in uses the Git executable on the system PATH.
-
