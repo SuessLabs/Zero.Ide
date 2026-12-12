@@ -202,14 +202,6 @@ public sealed class EditorDockFactory : Factory
 
   public void RemoveDocument(EditorDocument document) => base.CloseDockable(document);
 
-  /// <summary>Removes a comparison tab and updates the active editor selection.</summary>
-  /// <param name="diff">The read-only comparison to close.</param>
-  internal void RemoveDiff(AddinDiffDocument diff)
-  {
-    base.CloseDockable(diff);
-    _owner.OnDiffClosed(diff);
-  }
-
   public void SetDebuggerVisible(bool visible)
   {
     var debugger = _owner.Debugger;
@@ -265,25 +257,18 @@ public sealed class EditorDockFactory : Factory
     SetActiveDockable(_owner.SolutionExplorer);
   }
 
-  /// <summary>Shows or restores an add-in panel and selects it in the dock layout.</summary>
-  /// <param name="panel">The host-owned panel for the add-in.</param>
-  internal void ShowAddinPanel(AddinTextPanel panel)
-  {
-    if (panel.Owner is IRootDock root && root.HiddenDockables?.Contains(panel) == true)
-      RestoreDockable(panel);
-
-    if (panel.Owner is not IDock owner || owner.VisibleDockables?.Contains(panel) != true)
-      AddDockable(_explorerDock, panel);
-
-    SetActiveDockable(panel);
-    if (panel.Owner is IDock dock)
-      SetFocusedDockable(dock, panel);
-  }
-
   public void UpdateWindowTitle(EditorDocument document)
   {
     if (FindRoot(document, _ => true)?.Window is { } window)
       window.Title = $"{document.DisplayTitle} — Zero IDE";
+  }
+
+  /// <summary>Removes a comparison tab and updates the active editor selection.</summary>
+  /// <param name="diff">The read-only comparison to close.</param>
+  internal void RemoveDiff(AddinDiffDocument diff)
+  {
+    base.CloseDockable(diff);
+    _owner.OnDiffClosed(diff);
   }
 
   /// <summary>Shows a read-only diff in the document dock and reuses the tab for the same comparison.</summary>
@@ -312,6 +297,55 @@ public sealed class EditorDockFactory : Factory
     SetFocusedDockable(_documents, document);
   }
 
+  /// <summary>Shows or restores an add-in panel and selects it in the dock layout.</summary>
+  /// <param name="panel">The host-owned panel for the add-in.</param>
+  internal void ShowAddinPanel(AddinTextPanel panel)
+  {
+    if (panel.Owner is IRootDock root && root.HiddenDockables?.Contains(panel) == true)
+      RestoreDockable(panel);
+
+    if (panel.Owner is not IDock owner || owner.VisibleDockables?.Contains(panel) != true)
+      AddDockable(_explorerDock, panel);
+
+    SetActiveDockable(panel);
+    if (panel.Owner is IDock dock)
+      SetFocusedDockable(dock, panel);
+  }
+
+  private static IEnumerable<IDockable> Descendants(IDockable? dockable)
+  {
+    if (dockable is null)
+      yield break;
+
+    yield return dockable;
+
+    if (dockable is not IDock dock || dock.VisibleDockables is null)
+      yield break;
+
+    foreach (var child in dock.VisibleDockables)
+      foreach (var descendant in Descendants(child))
+        yield return descendant;
+  }
+
+  private static IDockable? FirstContent(IList<IDockable>? items)
+  {
+    if (items is not null)
+      foreach (var item in items)
+        if (item is not ISplitter)
+          return item;
+
+    return null;
+  }
+
+  private static bool HasHostContent(IDockable root)
+  {
+    foreach (var item in Descendants(root))
+      if (item is ITool or IDocument)
+        return true;
+
+    return false;
+  }
+
   /// <summary>Closes a set of source and comparison tabs after any required save confirmations succeed.</summary>
   /// <param name="items">The visible dock items at the start of the close operation.</param>
   /// <param name="start">The first item index to close.</param>
@@ -335,40 +369,6 @@ public sealed class EditorDockFactory : Factory
     if (await _owner.CloseDocumentsAsync(documents))
       foreach (var diff in diffs)
         RemoveDiff(diff);
-  }
-
-  private static IDockable? FirstContent(IList<IDockable>? items)
-  {
-    if (items is not null)
-      foreach (var item in items)
-        if (item is not ISplitter)
-          return item;
-
-    return null;
-  }
-
-  private static bool HasHostContent(IDockable root)
-  {
-    foreach (var item in Descendants(root))
-      if (item is ITool or IDocument)
-        return true;
-
-    return false;
-  }
-
-  private static IEnumerable<IDockable> Descendants(IDockable? dockable)
-  {
-    if (dockable is null)
-      yield break;
-
-    yield return dockable;
-
-    if (dockable is not IDock dock || dock.VisibleDockables is null)
-      yield break;
-
-    foreach (var child in dock.VisibleDockables)
-      foreach (var descendant in Descendants(child))
-        yield return descendant;
   }
 
   private async Task CloseWindowAsync(IDockWindow window, EditorDocument[] documents)
@@ -411,7 +411,7 @@ public sealed class EditorDockFactory : Factory
 
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuild, Command = _owner.CmdBuild });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileRebuild, Command = _owner.CmdRebuild });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuildAndRun, Command = _owner.CmdDebugContinue });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuildAndRun, Command = _owner.CmdStart });
 
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepOver, Command = _owner.CmdDebugStepOver });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugToggleBreakpoint, Command = _owner.CmdToggleBreakpoint });

@@ -3,5 +3,9 @@
     {
       "path": "."
     }
-  ]
+  ],
+  "settings": {
+    "markdown.extension.italic.indicator": "_",
+    "markdown.extension.toc.unorderedList.marker": "*"
+  }
 }

@@ -17,15 +17,21 @@ public static class SourceFileExtensions
   /// <summary>The wildcard pattern for Zero header files (*.zh).</summary>
   public const string HeaderPattern = "*" + Header;
 
+  /// <summary>The Zero project file extension (.zproj).</summary>
+  public const string Project = ".zproj";
+
+  /// <summary>The wildcard pattern for Zero projects (*.zproj).</summary>
+  public const string ProjectPattern = "*" + Project;
+
   /// <summary>The Zero source file extension (.zsrc).</summary>
   public const string Source = ".zsrc";
 
   /// <summary>The wildcard pattern for Zero source files (*.zsrc).</summary>
   public const string SourcePattern = "*" + Source;
 
-  /// <summary>The Zero file extension (.zero).</summary>
+  /// <summary>The Zero solution file extension (.zero).</summary>
   public const string Zero = ".zero";
 
-  /// <summary>The wildcard pattern for Zero files (*.zero).</summary>
+  /// <summary>The wildcard pattern for Zero solutions (*.zero).</summary>
   public const string ZeroPattern = "*" + Zero;
 }

@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Threading.Tasks;
 using Dock.Model.Mvvm.Controls;
 using Prism.Commands;
@@ -13,6 +14,7 @@ namespace Zero.Ide.ViewModels;
 public sealed class SolutionExplorerViewModel : Tool
 {
   private readonly Func<string, Task> _openFile;
+  private string? _manifestPath;
   private WorkspaceNode? _renamingNode;
   private WorkspaceNode? _selectedNode;
   private string? _workspacePath;
@@ -22,8 +24,13 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <param name="openFile">The callback that opens a workspace file in the editor.</param>
   /// <param name="renameFile">The optional callback receiving a file node and its proposed filename to rename the file and update any open document.</param>
   /// <param name="revealFile">The optional callback that reveals a file in the operating system's file manager.</param>
-  public SolutionExplorerViewModel(DelegateCommand openFolder, Func<string, Task> openFile,
-    Func<WorkspaceNode, string, Task>? renameFile = null, Func<string, Task>? revealFile = null)
+  /// <param name="openProjectOrFile">The optional command that opens a project, solution, or source file from the picker.</param>
+  /// <param name="setStartupProject">The optional callback that persists the selected startup project.</param>
+  public SolutionExplorerViewModel(
+    DelegateCommand openFolder, Func<string, Task> openFile,
+    Func<WorkspaceNode, string, Task>? renameFile = null,
+    Func<string, Task>? revealFile = null,
+    DelegateCommand? openProjectOrFile = null, Func<WorkspaceNode, Task>? setStartupProject = null)
   {
     Id = "SolutionExplorer";
     Title = "Solution Explorer";
@@ -35,6 +42,15 @@ public sealed class SolutionExplorerViewModel : Tool
     _openFile = openFile;
 
     CmdOpenFolder = openFolder;
+    CmdOpenProjectOrFile = openProjectOrFile;
+    CmdRefresh = new AsyncDelegateCommand(async () =>
+    {
+      if (_manifestPath is { } manifest)
+        await _openFile(manifest);
+      else if (_workspacePath is { } folder)
+        LoadFolder(folder);
+    });
+
     CmdOpenItem = new AsyncDelegateCommand<WorkspaceNode>(async node => await _openFile(node.Path), IsFile);
     CmdRenameItem = new DelegateCommand<WorkspaceNode>(BeginRename, node => renameFile is not null && IsFile(node));
 
@@ -51,7 +67,17 @@ public sealed class SolutionExplorerViewModel : Tool
     CmdCancelRename = new DelegateCommand<WorkspaceNode>(CancelRename);
     CmdRevealItem = new AsyncDelegateCommand<WorkspaceNode>(
       async node => await revealFile!(node.Path), node => revealFile is not null && IsFile(node));
+    CmdSetStartupProject = new AsyncDelegateCommand<WorkspaceNode>(
+      async node => await setStartupProject!(node),
+      node => setStartupProject is not null && SolutionPath is not null && node is { IsProject: true })
+      .ObservesProperty(() => SelectedNode);
   }
+
+  /// <summary>Gets whether a folder can be saved as a new solution.</summary>
+  public bool CanSaveFolderAsSolution => _manifestPath is null && _workspacePath is not null;
+
+  /// <summary>Gets whether the selected project belongs to an open solution.</summary>
+  public bool CanSetStartupProject => SelectedNode is { IsProject: true } && SolutionPath is not null;
 
   /// <summary>Gets the command that discards the inline filename without changing the underlying file.</summary>
   public DelegateCommand<WorkspaceNode> CmdCancelRename { get; }
@@ -64,11 +90,10 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets the command that opens the selected workspace file in an editor tab.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdOpenItem { get; }
 
-  public DelegateCommand CmdRefresh => new(() =>
-  {
-    if (_workspacePath is not null)
-      LoadFolder(_workspacePath);
-  });
+  /// <summary>Gets the optional command for opening a solution, project, or source file.</summary>
+  public DelegateCommand? CmdOpenProjectOrFile { get; }
+
+  public AsyncDelegateCommand CmdRefresh { get; }
 
   /// <summary>Gets the command that starts inline filename editing for the selected workspace file.</summary>
   public DelegateCommand<WorkspaceNode> CmdRenameItem { get; }
@@ -76,22 +101,88 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets the command that reveals the selected workspace file in the native file manager.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdRevealItem { get; }
 
+  /// <summary>Gets the command that makes a solution project the F5 target.</summary>
+  public AsyncDelegateCommand<WorkspaceNode> CmdSetStartupProject { get; }
+
+  /// <summary>Gets whether a solution or Zero project is selected.</summary>
+  public bool IsManifestSelected => IsSolutionSelected || SelectedNode is { IsProject: true } ||
+    (SelectedNode is { IsDirectory: false, IsPlaceholder: false } file &&
+      string.Equals(Path.GetExtension(file.Path), SourceFileExtensions.Project, StringComparison.OrdinalIgnoreCase));
+
+  /// <summary>Gets whether the solution root is selected.</summary>
+  public bool IsSolutionSelected => SelectedNode is { IsSolution: true };
+
   public ObservableCollection<WorkspaceNode> Roots { get; } = [];
+
+  /// <summary>Gets the File menu text for saving the selected solution or project.</summary>
+  public string SaveManifestHeader => $"Save {SelectedNode?.Name.Replace("_", "__", StringComparison.Ordinal)}";
+
+  /// <summary>Gets the File menu text for saving a solution under a different name.</summary>
+  public string SaveSolutionAsHeader => $"{SaveManifestHeader} as...";
+
+  /// <summary>Gets or sets the workspace item targeted by the context menu.</summary>
+  public WorkspaceNode? SelectedNode
+  {
+    get => _selectedNode;
+    set
+    {
+      if (!SetProperty(ref _selectedNode, value))
+        return;
+
+      OnPropertyChanged(nameof(IsSolutionSelected));
+      OnPropertyChanged(nameof(IsManifestSelected));
+      OnPropertyChanged(nameof(CanSetStartupProject));
+      OnPropertyChanged(nameof(SaveManifestHeader));
+      OnPropertyChanged(nameof(SaveSolutionAsHeader));
+    }
+  }
+
+  /// <summary>Gets the active solution file, if a solution is open.</summary>
+  internal string? SolutionPath => Roots.Count > 0 && Roots[0].IsSolution ? _manifestPath : null;
 
   /// <summary>Gets the folder currently open in Solution Explorer, if any.</summary>
   internal string? WorkspacePath => _workspacePath;
 
-  /// <summary>Gets or sets the workspace item targeted by the context menu.</summary>
-  public WorkspaceNode? SelectedNode { get => _selectedNode; set => SetProperty(ref _selectedNode, value); }
-
   public void LoadFolder(string path)
   {
-    if (_renamingNode is { } node) CancelRename(node);
-    _workspacePath = path;
-    SelectedNode = null;
+    _manifestPath = null;
+    SetRoot(path, new WorkspaceNode(path, true) { IsExpanded = true });
+  }
 
-    Roots.Clear();
-    Roots.Add(new WorkspaceNode(path, true) { IsExpanded = true });
+  /// <summary>Clears the open workspace and its selection.</summary>
+  internal void ClearWorkspace()
+  {
+    _manifestPath = null;
+    SetRoot(null, null);
+  }
+
+  /// <summary>Displays a loaded manifest and uses its containing folder as the workspace location.</summary>
+  /// <param name="path">The absolute solution or project file path.</param>
+  /// <param name="root">The manifest's tree nodes.</param>
+  internal void LoadManifest(string path, WorkspaceNode root)
+  {
+    _manifestPath = path;
+    SetRoot(Path.GetDirectoryName(path)!, root);
+    SelectedNode = root;
+  }
+
+  /// <summary>Marks the startup project in the current tree without changing expansion or selection.</summary>
+  /// <param name="project">The project node selected for F5.</param>
+  internal void MarkStartupProject(WorkspaceNode project)
+  {
+    foreach (var root in Roots)
+      Mark(root);
+
+    void Mark(WorkspaceNode node)
+    {
+      if (node.IsProject)
+        node.IsStartupProject = ReferenceEquals(node, project);
+      else if (!node.CanExpand)
+      {
+        foreach (var child in node.Children)
+          Mark(child);
+      }
+    }
   }
 
   /// <summary>Determines whether an item represents a real file that supports file actions.</summary>
@@ -125,5 +216,23 @@ public sealed class SolutionExplorerViewModel : Tool
 
     if (ReferenceEquals(_renamingNode, node))
       _renamingNode = null;
+  }
+
+  /// <summary>Replaces the workspace tree and resets selection.</summary>
+  /// <param name="directory">The directory used by workspace integrations.</param>
+  /// <param name="root">The tree node to display.</param>
+  private void SetRoot(string? directory, WorkspaceNode? root)
+  {
+    if (_renamingNode is { } node)
+      CancelRename(node);
+
+    _workspacePath = directory;
+    SelectedNode = null;
+
+    Roots.Clear();
+    if (root is not null)
+      Roots.Add(root);
+
+    OnPropertyChanged(nameof(CanSaveFolderAsSolution));
   }
 }

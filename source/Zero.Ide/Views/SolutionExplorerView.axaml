@@ -17,6 +17,9 @@
       <Setter Property="Width" Value="16" />
       <Setter Property="Height" Value="16" />
     </Style>
+    <Style Selector="TextBlock.startup">
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
   </UserControl.Styles>
 
   <DockPanel Background="{DynamicResource IdePanelBrush}">
@@ -35,6 +38,12 @@
               Command="{Binding CmdOpenFolder}"
               ToolTip.Tip="Open Folder...">
         <PathIcon Data="{StaticResource IconFolderOpen}" />
+      </Button>
+
+      <Button AutomationProperties.Name="Open solution, project, or source file"
+              Command="{Binding CmdOpenProjectOrFile}"
+              ToolTip.Tip="Open Solution or Project...">
+        <PathIcon Data="{StaticResource IconOpenFile}" />
       </Button>
     </StackPanel>
 
@@ -58,6 +67,15 @@
                     Header="Rename">
             <MenuItem.Icon>
               <PathIcon Data="{StaticResource IconRename}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <MenuItem Command="{Binding CmdSetStartupProject}"
+                    CommandParameter="{Binding SelectedNode}"
+                    Header="Set as Startup Project"
+                    IsVisible="{Binding CanSetStartupProject}">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconPlay}" />
             </MenuItem.Icon>
           </MenuItem>
 
@@ -93,6 +111,7 @@
                        IsVisible="{Binding IsDirectory}" />
             <TextBlock Text="{Binding Name}"
                        x:Name="FileNameText"
+                       Classes.startup="{Binding IsStartupProject}"
                        IsVisible="{Binding !IsRenaming}" />
             <TextBox Text="{Binding RenameText, Mode=TwoWay}"
                      x:Name="RenameEditor"

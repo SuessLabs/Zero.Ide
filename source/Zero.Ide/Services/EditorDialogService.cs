@@ -2,10 +2,10 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
-using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -106,9 +106,9 @@ public class EditorDialogService : IEditorDialogService
   public async Task<IReadOnlyList<IStorageFile>> OpenFilesAsync() =>
     await Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
     {
-      Title = "Open source file",
+      Title = "Open solution, project, or source file",
       AllowMultiple = true,
-      FileTypeFilter = [new FilePickerFileType("Zero source")
+      FileTypeFilter = [new FilePickerFileType("Zero files")
       {
         Patterns =
         [
@@ -116,6 +116,7 @@ public class EditorDialogService : IEditorDialogService
           SourceFileExtensions.SourcePattern,
           SourceFileExtensions.HeaderPattern,
           SourceFileExtensions.ZeroPattern,
+          SourceFileExtensions.ProjectPattern,
         ],
       }, FilePickerFileTypes.All],
     });
@@ -168,6 +169,21 @@ public class EditorDialogService : IEditorDialogService
         FilePickerFileTypes.All,
         ],
       });
+
+  /// <inheritdoc />
+  public async Task<IStorageFile?> SaveSolutionFileAsync(string suggestedName, string directory)
+  {
+    var storage = Owner.StorageProvider;
+    return await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+    {
+      Title = "Save solution",
+      SuggestedFileName = suggestedName,
+      SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(directory),
+      DefaultExtension = SourceFileExtensions.Zero.TrimStart('.'),
+      ShowOverwritePrompt = true,
+      FileTypeChoices = [new FilePickerFileType("Zero solution") { Patterns = [SourceFileExtensions.ZeroPattern] }],
+    });
+  }
 
   public async Task ShowAboutAsync() =>
       await _dialogService.ShowDialogAsync(

@@ -3,6 +3,7 @@
 
 using System.Threading.Tasks;
 using Zero.Ide.Addins;
+using Zero.Ide.Extensibility;
 
 namespace Zero.Ide.Services;
 
@@ -14,6 +15,13 @@ public sealed class CompilerService(AddinHost addins) : ICompilerService
   public async Task<CompilerResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst)
   {
     var result = await addins.GetDefaultCompiler().BuildAsync(compilerPath, sourcePath, configuration, cleanFirst);
+    return new CompilerResult(result.ExitCode, result.Output, result.OutputPath);
+  }
+
+  /// <inheritdoc />
+  public async Task<CompilerResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions options)
+  {
+    var result = await addins.GetDefaultCompiler().BuildAsync(compilerPath, sourcePath, configuration, cleanFirst, options);
     return new CompilerResult(result.ExitCode, result.Output, result.OutputPath);
   }
 
