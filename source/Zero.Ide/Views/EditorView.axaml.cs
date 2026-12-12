@@ -23,11 +23,11 @@ namespace Zero.Ide.Views;
 
 public partial class EditorView : UserControl
 {
-  private AvaloniaEditActions? _editorActions;
-  private EditorViewModel? _viewModel;
   private readonly AddinHost? _addins;
   private readonly DebugMargin _debugMargin;
   private readonly EditorIntelliSense _intelliSense;
+  private AvaloniaEditActions? _editorActions;
+  private EditorViewModel? _viewModel;
 
   public EditorView() : this(null)
   {
@@ -53,7 +53,7 @@ public partial class EditorView : UserControl
     _intelliSense = new EditorIntelliSense(Editor, () =>
       FileExtension is { Length: > 0 } extension
         ? _addins?.GetEditorIntelliSenseProvider(extension)
-        : null);
+        : null, () => _viewModel?.ReadProjectEntryText?.Invoke());
 
     ActualThemeVariantChanged += (_, _) => UpdateHighlighting();
     DataContextChanged += (_, _) => ConnectViewModel();

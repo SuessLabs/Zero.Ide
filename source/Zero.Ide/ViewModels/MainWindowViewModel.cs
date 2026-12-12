@@ -154,6 +154,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       .ObservesProperty(() => SolutionExplorer.IsSolutionSelected);
 
     // Initial active document
+    editor.ReadProjectEntryText = ReadIntelliSenseProjectEntry;
     var initial = new EditorDocument(editor);
     initial.PropertyChanged += OnDocumentChanged;
     editor.PropertyChanged += OnEditorDebugPropertyChanged;
@@ -452,6 +453,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   private void AddDocument(EditorDocument document)
   {
+    document.Editor.ReadProjectEntryText = ReadIntelliSenseProjectEntry;
     document.PropertyChanged += OnDocumentChanged;
     document.Editor.PropertyChanged += OnEditorDebugPropertyChanged;
 

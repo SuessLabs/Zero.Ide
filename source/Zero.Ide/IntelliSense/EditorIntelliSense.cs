@@ -21,12 +21,15 @@ internal sealed class EditorIntelliSense
 {
   private readonly TextEditor _editor;
   private readonly Func<IEditorIntelliSenseProvider?> _getProvider;
+  private readonly Func<string?>? _readProjectEntryText;
   private CompletionWindow? _completion;
 
-  public EditorIntelliSense(TextEditor editor, Func<IEditorIntelliSenseProvider?> getProvider)
+  public EditorIntelliSense(TextEditor editor, Func<IEditorIntelliSenseProvider?> getProvider,
+    Func<string?>? readProjectEntryText = null)
   {
     _editor = editor;
     _getProvider = getProvider;
+    _readProjectEntryText = readProjectEntryText;
 
     var area = editor.TextArea;
     area.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
@@ -59,7 +62,7 @@ internal sealed class EditorIntelliSense
 
   private void OnTextEntered(object? sender, TextInputEventArgs e)
   {
-    if (IsIdentifierInput(e.Text))
+    if (!string.IsNullOrEmpty(e.Text))
       ShowCompletion(automatic: true);
   }
 
@@ -74,7 +77,7 @@ internal sealed class EditorIntelliSense
 
     var (start, list) = context;
     var prefix = _editor.Document.GetText(start, _editor.CaretOffset - start);
-    if (automatic && (prefix.Length == 0 || !HasMatch(list, prefix)))
+    if (automatic && (prefix.Length == 0 ? !list.TriggerOnEmptyPrefix : !HasMatch(list, prefix)))
     {
       _completion?.Close();
       return false;
@@ -88,7 +91,7 @@ internal sealed class EditorIntelliSense
     {
       StartOffset = start,
       EndOffset = start + list.Range.Length,
-      CloseWhenCaretAtBeginning = automatic,
+      CloseWhenCaretAtBeginning = automatic && prefix.Length > 0,
     };
 
     foreach (var item in list.Items)
@@ -110,7 +113,7 @@ internal sealed class EditorIntelliSense
       return;
 
     var offset = document.GetOffset(position.Location);
-    if (GetCompletions(offset) is not { } context)
+    if (GetCompletions(offset, isHover: true) is not { } context)
       return;
 
     var (start, list) = context;
@@ -139,14 +142,19 @@ internal sealed class EditorIntelliSense
     ToolTip.SetTip(view, null);
   }
 
-  private (int Start, EditorCompletionList List)? GetCompletions(int offset)
+  private (int Start, EditorCompletionList List)? GetCompletions(int offset, bool isHover = false)
   {
     if (_editor.Document is not { } document || _getProvider() is not { } provider)
       return null;
 
     var line = document.GetLineByOffset(offset);
     var highlighter = _editor.TextArea.TextView.GetService(typeof(IHighlighter)) as DocumentHighlighter;
-    var query = ReadQuery(document, line, highlighter, offset);
+    var query = ReadQuery(document, line, highlighter, offset) with
+    {
+      DocumentText = document.Text,
+      ReadProjectEntryText = _readProjectEntryText,
+      IsHover = isHover,
+    };
     if (provider.GetCompletions(query) is not { Items.Count: > 0 } list ||
         list.Range.Start < 0 || list.Range.Start > query.Column || list.Range.Length < 0 ||
         list.Range.Length > line.Length - list.Range.Start || list.Range.End < query.Column)

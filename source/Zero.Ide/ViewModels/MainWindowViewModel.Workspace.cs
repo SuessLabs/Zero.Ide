@@ -16,6 +16,8 @@ namespace Zero.Ide.ViewModels;
 
 public partial class MainWindowViewModel
 {
+  private (string Path, DateTime LastWrite, string Text)? _intelliSenseEntry;
+
   /// <summary>Gets the command that closes the selected solution.</summary>
   public DelegateCommand CmdCloseSolution { get; }
 
@@ -159,6 +161,32 @@ public partial class MainWindowViewModel
     RaisePropertyChanged(nameof(DebugPlayLabel));
   }
 
+  private string? ReadIntelliSenseProjectEntry()
+  {
+    if (_startupProject?.EntryPath is not { } path)
+      return null;
+
+    var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    foreach (var document in Documents)
+      if (string.Equals(document.File?.TryGetLocalPath(), path, comparison))
+        return document.Editor.Text;
+
+    try
+    {
+      var lastWrite = File.GetLastWriteTimeUtc(path);
+      if (_intelliSenseEntry is { } cached && cached.LastWrite == lastWrite && cached.Path.Equals(path, comparison))
+        return cached.Text;
+
+      var text = File.ReadAllText(path);
+      _intelliSenseEntry = (path, lastWrite, text);
+      return text;
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+      return null;
+    }
+  }
+
   /// <summary>Reveals a workspace file in the native file manager and reports launch failures through the editor dialog service.</summary>
   /// <param name="path">The fully qualified path of the selected workspace file.</param>
   /// <returns>A task that completes after launching the file manager or reporting a failure.</returns>
@@ -268,6 +296,7 @@ public partial class MainWindowViewModel
   {
     _startupProject = project;
     _manifestOpen = manifestOpen;
+    _intelliSenseEntry = null;
 
     RaisePropertyChanged(nameof(HasBuildTarget));
     RaiseStartGesturesChanged();

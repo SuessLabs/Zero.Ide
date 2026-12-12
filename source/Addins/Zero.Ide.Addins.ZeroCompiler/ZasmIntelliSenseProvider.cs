@@ -18,7 +18,7 @@ public sealed class ZasmIntelliSenseProvider : IEditorIntelliSenseProvider
 
   // The assembler also accepts "name db ..." without a colon.
   private static readonly Regex Statement = new(
-    @"^(?>[ \t]*(?:" + Label + @"(?:[ \t]*:|(?=[ \t]+db(?:[ \t]|$)))[ \t]*)?)" +
+    @"^(?>[ \t]*(?:(?<label>" + Label + @")(?:[ \t]*:|(?=[ \t]+db(?:[ \t]|$)))[ \t]*)?)" +
     @"(?<mnemonic>[a-z][a-z0-9]*|$)(?=[ \t]|$)",
     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -49,16 +49,25 @@ public sealed class ZasmIntelliSenseProvider : IEditorIntelliSenseProvider
       statement.AsSpan(span.Start, span.Length).Fill(' ');
     }
 
-    var match = Statement.Match(new string(statement));
+    var sourceLine = new string(statement);
+    var match = Statement.Match(sourceLine);
     if (!match.Success)
       return null;
 
     var mnemonic = match.Groups["mnemonic"];
     var range = new EditorLineSpan(mnemonic.Index, mnemonic.Length);
-    if (column < range.Start || column > range.End)
-      return null;
+    if (column >= range.Start && column <= range.End)
+      return new EditorCompletionList(range, Items, StringComparison.OrdinalIgnoreCase);
 
-    return new EditorCompletionList(range, Items, StringComparison.OrdinalIgnoreCase);
+    return !query.IsHover && column > range.End
+      ? ZasmOperandCompletion.GetCompletions(query, sourceLine, range.End, mnemonic.Value.ToUpperInvariant())
+      : null;
+  }
+
+  internal static string? ReadLabel(string line)
+  {
+    var label = Statement.Match(line).Groups["label"];
+    return label.Success ? label.Value : null;
   }
 
   private static EditorCompletionItem[] CreateItems()

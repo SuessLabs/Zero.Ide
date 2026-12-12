@@ -21,6 +21,7 @@ using Zero.Compilation;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.ZeroCompiler;
 using Zero.Ide.Docking;
+using Zero.Ide.Extensibility;
 using Zero.Ide.Highlighting;
 using Zero.Ide.IntelliSense;
 using Zero.Ide.ViewModels;
@@ -196,6 +197,97 @@ public class ZasmIntelliSenseTests
         window.Close();
       }
     });
+  }
+
+  [TestMethod]
+  [DataRow("mov eax, ", "", "0,[eax]", "ebx,rax,[rax]")]
+  [DataRow("mov eax, ", "#target linux-x64", "ebx,r15d,[rax]", "rbx,r15,[eax]")]
+  [DataRow("mov [rax], ", "#target linux-x64", "eax,r15", "0,[rbx]")]
+  [DataRow("add rax, ", "#target linux-x64", "rbx,r15,0", "ebx,r15d,[rax]")]
+  [DataRow("lea eax, [", "", "[eax],[value]", "eax,[rax]")]
+  [DataRow("call ", "#target linux-x64", "value,rax,[rip]", "eax")]
+  [DataRow("call ", "#import kernel32.dll, ExitProcess", "value,[ExitProcess]", "eax,[eax]")]
+  [DataRow("jz ", "", "value", "eax,0")]
+  [DataRow("ret ", "", "0", "eax,value")]
+  [DataRow("int ", "", "3", "eax,value")]
+  [DataRow("data: db 'a,b', ", "", "0,1", "eax")]
+  [DataRow("syscall ", "#target linux-x64", "", "rax,0")]
+  [DataRow("nop ", "", "", "eax,0")]
+  [DataRow("pop ", "#target windows-x64", "", "eax,rax")]
+  [DataRow("pop ", "/*\n#target linux-x64\n*/", "eax", "rax")]
+  public void OperandSuggestionsMatchTheInstructionAndTarget(
+    string line, string header, string expected, string excluded)
+  {
+    var query = new EditorIntelliSenseQuery(line, line.Length, [], false)
+    {
+      DocumentText = header + "\nvalue: dd 42\n" + line,
+    };
+    var result = new ZasmIntelliSenseProvider().GetCompletions(query);
+    var items = result?.Items.Select(item => item.Text).ToArray() ?? [];
+    if (expected.Length == 0)
+      Assert.IsNull(result);
+    else
+      foreach (var item in expected.Split(','))
+        CollectionAssert.Contains(items, item);
+    foreach (var item in excluded.Split(','))
+      CollectionAssert.DoesNotContain(items, item);
+  }
+
+  [TestMethod]
+  [DataRow("operand.zasm")]
+  [DataRow("operand.zh")]
+  public async Task CompletingOperandsUsesTheCurrentTargetAsync(string fileName)
+  {
+    await HeadlessTest.RunAsync(() =>
+    {
+      var model = new EditorViewModel { ReadProjectEntryText = () => "#TARGET linux-x64" };
+      using var document = new EditorDocument(model);
+      model.Load("", fileName);
+      using var addins = new AddinFixture();
+      var view = (EditorView)new DockViewLocator(addins.Host).Build(document)!;
+      var window = new Window { Content = view, Width = 700, Height = 400 };
+      try
+      {
+        window.Show();
+        view.Editor.TextArea.Focus();
+        Dispatcher.UIThread.RunJobs();
+
+        window.KeyTextInput("pop ");
+        Dispatcher.UIThread.RunJobs();
+        window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+        StringAssert.StartsWith(model.Text, "pop r");
+
+        model.Load("#TARGET windows-x86\nlea eax, ", fileName);
+        view.Editor.CaretOffset = model.Text.Length;
+        window.KeyTextInput("[ebp");
+        Dispatcher.UIThread.RunJobs();
+        window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+        Assert.AreEqual("#TARGET windows-x86\nlea eax, [ebp]", model.Text);
+      }
+      finally
+      {
+        window.Close();
+      }
+    });
+  }
+
+  [TestMethod]
+  [DataRow("windows-x86", "mov eax, ")]
+  [DataRow("windows-x86", "lea eax, ")]
+  [DataRow("linux-x64", "mov eax, ")]
+  [DataRow("linux-x64", "mov [rax], ")]
+  [DataRow("linux-x64", "add rax, ")]
+  [DataRow("linux-x64", "call ")]
+  public void SuggestedOperandsAssembleOnTheirTarget(string target, string line)
+  {
+    var query = new EditorIntelliSenseQuery(line, line.Length, [], false)
+    {
+      DocumentText = $"#TARGET {target}\n{line}\nvalue: dd 42",
+    };
+    var completions = new ZasmIntelliSenseProvider().GetCompletions(query);
+    Assert.IsNotNull(completions);
+    foreach (var item in completions.Items)
+      Assert.IsNotNull(new Assembler(CompilationTarget.Parse(target)).Assemble([line + item.Text, "value: dd 42"]));
   }
 
   [TestMethod]

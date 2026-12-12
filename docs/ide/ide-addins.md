@@ -44,6 +44,11 @@ Both node types identify a provider using the `class` attribute. Zero IDE
 selects providers by file extension and loads the bundle's definition for the
 current theme.
 
+ZASM operand suggestions use the document's `#TARGET` directive and the
+instruction's operand position. A file without a directive can use the selected
+startup project's entry source. With neither directive, suggestions use the
+assembler's Windows x86 default.
+
 ## Similar Examples
 
 Please see the [MonoDevelop Zero Assembly Add-in XML](ide-addins--monodevelop-zasm.md) for a legacy example.

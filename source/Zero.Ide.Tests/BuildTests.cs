@@ -77,6 +77,7 @@ public class BuildTests
       await explorer.CmdSetStartupProject.Execute(root.Children[1], null);
       Assert.IsFalse(root.Children[0].IsStartupProject);
       Assert.IsTrue(root.Children[1].IsStartupProject);
+      Assert.AreEqual("start: ret", shell.Editor.ReadProjectEntryText?.Invoke());
       Assert.AreEqual("second/Second.zproj", (string?)XDocument.Load(solution).Root!.Attribute("StartupProject"));
       await ExecuteAsync(shell, shell.CmdSaveSelectedManifest);
       Assert.AreEqual("Saved Second.zproj", shell.Status);
