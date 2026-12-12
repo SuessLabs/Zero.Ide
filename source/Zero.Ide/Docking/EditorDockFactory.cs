@@ -267,32 +267,6 @@ public sealed class EditorDockFactory : Factory
     _owner.OnReadOnlyDocumentClosed(document);
   }
 
-  /// <summary>Opens the Welcome Page or activates its existing tab.</summary>
-  internal void ShowWelcomePage(Func<IdeWelcomePage> createPage)
-  {
-    if (_documents.VisibleDockables is { } documents)
-      foreach (var item in documents)
-        if (item is WelcomePageDocument existing)
-        {
-          SetActiveDockable(existing);
-          SetFocusedDockable(_documents, existing);
-          return;
-        }
-
-    var document = new WelcomePageDocument(_owner, createPage())
-    {
-      Id = "Zero.Ide.WelcomePage",
-      Title = "Welcome Page",
-      CanClose = true,
-      CanFloat = false,
-      CanPin = false,
-    };
-
-    AddDockable(_documents, document);
-    SetActiveDockable(document);
-    SetFocusedDockable(_documents, document);
-  }
-
   /// <summary>Shows a read-only diff in the document dock and reuses the tab for the same comparison.</summary>
   /// <param name="id">The comparison identifier.</param>
   /// <param name="title">The document tab title.</param>
@@ -332,6 +306,32 @@ public sealed class EditorDockFactory : Factory
     SetActiveDockable(panel);
     if (panel.Owner is IDock dock)
       SetFocusedDockable(dock, panel);
+  }
+
+  /// <summary>Opens the Welcome Page or activates its existing tab.</summary>
+  internal void ShowWelcomePage(Func<IdeWelcomePage> createPage)
+  {
+    if (_documents.VisibleDockables is { } documents)
+      foreach (var item in documents)
+        if (item is WelcomePageDocument existing)
+        {
+          SetActiveDockable(existing);
+          SetFocusedDockable(_documents, existing);
+          return;
+        }
+
+    var document = new WelcomePageDocument(_owner, createPage())
+    {
+      Id = "Zero.Ide.WelcomePage",
+      Title = "Welcome Page",
+      CanClose = true,
+      CanFloat = false,
+      CanPin = false,
+    };
+
+    AddDockable(_documents, document);
+    SetActiveDockable(document);
+    SetFocusedDockable(_documents, document);
   }
 
   private static IEnumerable<IDockable> Descendants(IDockable? dockable)

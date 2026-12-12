@@ -1,5 +1,8 @@
-<Addin id="Zero.Ide.Addins.ZeroCompiler" version="1.0" name="Zero Compiler"
-       category="Build Tools" description="Provides the Zero compiler, ZASM syntax highlighting, and ZASM IntelliSense.">
+<Addin id="Zero.Ide.Addins.ZeroCompiler"
+       version="1.0"
+       name="Zero Compiler"
+       category="Build Tools"
+       description="Provides the Zero compiler, ZASM syntax highlighting, and ZASM IntelliSense.">
   <Runtime>
     <Import assembly="Zero.Ide.Addins.ZeroCompiler.dll" />
   </Runtime>
@@ -19,11 +22,4 @@
   <Extension path="/Zero/Ide/Editor/Bundles">
     <Bundle id="Zero.Ide.Highlighting.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmHighlighting" />
   </Extension>
-
-  <!-- Example for overriding Welcome Page -->
-  <!--
-  <Extension path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
-    <Type id="Zero.Ide.WelcomePage.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmWelcomePageProvider" />
-  </Extension>
-  -->
 </Addin>

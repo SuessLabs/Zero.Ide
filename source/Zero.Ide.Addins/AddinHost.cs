@@ -14,21 +14,40 @@ public sealed class AddinHost : IDisposable
 {
   private const string CommandsPath = "/Zero/Ide/Commands";
   private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
-  private const string TextEditorExtensionsPath = "/Zero/Ide/TextEditorExtensions";
-  private const string EditorBundlesPath = "/Zero/Ide/Editor/Bundles";
-  private const string WelcomePageProvidersPath = "/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider";
   private const string DefaultCompilerId = "Zero.Ide.Compiler.Zero";
+  private const string EditorBundlesPath = "/Zero/Ide/Editor/Bundles";
   private const string OptionsAnchorId = "Zero.Ide.Tools.Options";
-
-  private readonly AddinEngine _engine = new();
+  private const string TextEditorExtensionsPath = "/Zero/Ide/TextEditorExtensions";
+  private const string WelcomePageProvidersPath = "/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider";
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
-
-  private bool _disposed;
-  private bool _registryScanned;
+  private readonly AddinEngine _engine = new();
   private ICompilerProvider? _defaultCompiler;
+  private bool _disposed;
   private Dictionary<string, IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
   private Dictionary<string, IEditorSyntaxBundle>? _editorSyntaxBundles;
+  private bool _registryScanned;
   private string? _startupPath;
+
+  /// <summary>Creates welcome content from the first available provider in extension order.</summary>
+  public IdeWelcomePage? CreateWelcomePage()
+  {
+    EnsureDefaultRegistry();
+
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(WelcomePageProvidersPath, typeof(TypeExtensionNode)))
+    {
+      try
+      {
+        if (node.CreateInstance() is IWelcomePageProvider provider && provider.CreatePage() is { } page)
+          return page;
+      }
+      catch (Exception ex)
+      {
+        System.Diagnostics.Trace.TraceError($"Could not create welcome content from '{node.Id}': {ex}");
+      }
+    }
+
+    return null;
+  }
 
   /// <summary>Discovers Tools commands from the installation and the current user's add-in directory.</summary>
   /// <returns>The menu contributions available for activation.</returns>
@@ -36,20 +55,6 @@ public sealed class AddinHost : IDisposable
   {
     EnsureDefaultRegistry();
     return ReadCommands();
-  }
-
-  /// <summary>Opens a setup registry without changing the extension instances running in this session.</summary>
-  public AddinManagement OpenManagement()
-  {
-    EnsureDefaultRegistry();
-    var registry = _engine.Registry;
-
-    return new AddinManagement(
-      new AddinRegistry(
-        registry.RegistryPath,
-        _startupPath!,
-        registry.DefaultAddinsFolder,
-        registry.RegistryPath));
   }
 
   /// <summary>Scans installed manifests and returns menu metadata without activating commands.</summary>
@@ -61,6 +66,37 @@ public sealed class AddinHost : IDisposable
   {
     InitializeRegistry(registryPath, startupPath, addinsPath);
     return ReadCommands();
+  }
+
+  /// <summary>Releases activated commands and shuts down the add-in registry.</summary>
+  public void Dispose()
+  {
+    if (_disposed)
+      return;
+
+    _disposed = true;
+    foreach (var command in _active.Values)
+    {
+      try { command.Dispose(); }
+      catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.ToString()); }
+    }
+
+    _active.Clear();
+    _editorIntelliSenseProviders?.Clear();
+    _editorSyntaxBundles?.Clear();
+
+    if (!_engine.IsInitialized)
+      return;
+
+    // Lite.Addins can invalidate its registry before clearing cached extension nodes.
+    try
+    {
+      _engine.Shutdown();
+    }
+    catch (InvalidOperationException ex)
+    {
+      System.Diagnostics.Trace.TraceError(ex.ToString());
+    }
   }
 
   /// <summary>Activates the bundled Zero compiler provider by its registered extension identifier.</summary>
@@ -100,46 +136,18 @@ public sealed class AddinHost : IDisposable
     return _editorSyntaxBundles.GetValueOrDefault(extension);
   }
 
-  /// <summary>Creates welcome content from the first available provider in extension order.</summary>
-  public IdeWelcomePage? CreateWelcomePage()
+  /// <summary>Opens a setup registry without changing the extension instances running in this session.</summary>
+  public AddinManagement OpenManagement()
   {
     EnsureDefaultRegistry();
+    var registry = _engine.Registry;
 
-    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(WelcomePageProvidersPath, typeof(TypeExtensionNode)))
-    {
-      try
-      {
-        if (node.CreateInstance() is IWelcomePageProvider provider && provider.CreatePage() is { } page)
-          return page;
-      }
-      catch (Exception ex)
-      {
-        System.Diagnostics.Trace.TraceError($"Could not create welcome content from '{node.Id}': {ex}");
-      }
-    }
-
-    return null;
-  }
-
-  private Dictionary<string, T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)
-    where T : class
-  {
-    var extensions = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
-    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
-    {
-      try
-      {
-        if (node.CreateInstance() is T extension)
-          foreach (var fileExtension in getFileExtensions(extension))
-            extensions.TryAdd(fileExtension, extension);
-      }
-      catch (Exception ex)
-      {
-        System.Diagnostics.Trace.TraceError($"Could not load editor extension '{node.Id}': {ex}");
-      }
-    }
-
-    return extensions;
+    return new AddinManagement(
+      new AddinRegistry(
+        registry.RegistryPath,
+        _startupPath!,
+        registry.DefaultAddinsFolder,
+        registry.RegistryPath));
   }
 
   /// <summary>Initializes the application registry before reading any extension point.</summary>
@@ -148,7 +156,25 @@ public sealed class AddinHost : IDisposable
     var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZeroIDE", "Addins");
 
     // The Lite.Addins cache contains engine type names and cannot reuse Mono.Addins scan data.
-    InitializeRegistry(Path.Combine(directory, "Registry-Lite"), AppContext.BaseDirectory, Path.Combine(directory, "Packages"));
+    InitializeRegistry(
+      Path.Combine(directory, "Registry-Lite"),
+      AppContext.BaseDirectory,
+      Path.Combine(directory, "Packages"));
+  }
+
+  /// <summary>Activates and invokes the selected command, reusing its instance on subsequent invocations.</summary>
+  /// <param name="node">The discovery node representing the command.</param>
+  /// <param name="context">The IDE services supplied to the command.</param>
+  private void Execute(ToolsCommandNode node, IIdeExtensionContext context)
+  {
+    ObjectDisposedException.ThrowIf(_disposed, this);
+    if (!_active.TryGetValue(node, out var command))
+    {
+      command = (IIdeCommand)node.CreateInstance();
+      _active.Add(node, command);
+    }
+
+    command.Execute(context);
   }
 
   /// <summary>Scans the initialized registry once per application session.</summary>
@@ -192,49 +218,25 @@ public sealed class AddinHost : IDisposable
     return commands;
   }
 
-  /// <summary>Releases activated commands and shuts down the add-in registry.</summary>
-  public void Dispose()
+  private Dictionary<string, T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)
+            where T : class
   {
-    if (_disposed)
-      return;
-
-    _disposed = true;
-    foreach (var command in _active.Values)
+    var extensions = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
     {
-      try { command.Dispose(); }
-      catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.ToString()); }
+      try
+      {
+        if (node.CreateInstance() is T extension)
+          foreach (var fileExtension in getFileExtensions(extension))
+            extensions.TryAdd(fileExtension, extension);
+      }
+      catch (Exception ex)
+      {
+        System.Diagnostics.Trace.TraceError($"Could not load editor extension '{node.Id}': {ex}");
+      }
     }
 
-    _active.Clear();
-    _editorIntelliSenseProviders?.Clear();
-    _editorSyntaxBundles?.Clear();
-    if (!_engine.IsInitialized)
-      return;
-
-    // Lite.Addins can invalidate its registry before clearing cached extension nodes.
-    try
-    {
-      _engine.Shutdown();
-    }
-    catch (InvalidOperationException ex)
-    {
-      System.Diagnostics.Trace.TraceError(ex.ToString());
-    }
-  }
-
-  /// <summary>Activates and invokes the selected command, reusing its instance on subsequent invocations.</summary>
-  /// <param name="node">The discovery node representing the command.</param>
-  /// <param name="context">The IDE services supplied to the command.</param>
-  private void Execute(ToolsCommandNode node, IIdeExtensionContext context)
-  {
-    ObjectDisposedException.ThrowIf(_disposed, this);
-    if (!_active.TryGetValue(node, out var command))
-    {
-      command = (IIdeCommand)node.CreateInstance();
-      _active.Add(node, command);
-    }
-
-    command.Execute(context);
+    return extensions;
   }
 }
 

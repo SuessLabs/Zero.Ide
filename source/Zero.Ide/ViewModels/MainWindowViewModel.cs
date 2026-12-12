@@ -32,8 +32,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private readonly ISettingsService? _settings;
   private readonly IUpdateService? _updates;
 
-  private IDockable? _activeReadOnlyDocument;
   private EditorDocument? _activeDocument;
+  private IDockable? _activeReadOnlyDocument;
   private string _buildConfiguration = BuildConstants.DebugConfiguration;
   private string _buildOutput = string.Empty;
   private EditorBuildState _buildState;
