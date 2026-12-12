@@ -45,21 +45,25 @@ public class AddinIntegrationTests
       ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel)
         ? shell
         : Activator.CreateInstance(type)!);
+
       Views.MainWindow? window = null;
+
       try
       {
         window = new Views.MainWindow { Addins = host };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
+
         var menu = window.FindControl<MenuItem>("WelcomePageMenuItem")!;
         Assert.AreEqual(useAddin, window.GetVisualDescendants().OfType<Views.WelcomePageView>().Any());
+
         menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
         var view = window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
-        Assert.IsTrue(view.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == heading));
+        Assert.Contains(block => block.Text == heading, view.GetVisualDescendants().OfType<TextBlock>());
         Assert.IsNull(shell.ActiveDocument);
         Assert.IsTrue(shell.CmdCloseDocument.CanExecute());
         Assert.IsFalse(shell.CmdSave.CanExecute());
@@ -70,10 +74,11 @@ public class AddinIntegrationTests
 
         menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Assert.IsNull(shell.ActiveDocument);
+
         shell.CmdCloseDocument.Execute();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
-        Assert.IsFalse(window.GetVisualDescendants().OfType<Views.WelcomePageView>().Any());
+        Assert.IsEmpty(window.GetVisualDescendants().OfType<Views.WelcomePageView>());
         Assert.IsNotNull(shell.ActiveDocument);
       }
       finally

@@ -20,7 +20,10 @@
     <Bundle id="Zero.Ide.Highlighting.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmHighlighting" />
   </Extension>
 
+  <!-- Example for overriding Welcome Page -->
+  <!--
   <Extension path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
     <Type id="Zero.Ide.WelcomePage.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmWelcomePageProvider" />
   </Extension>
+  -->
 </Addin>

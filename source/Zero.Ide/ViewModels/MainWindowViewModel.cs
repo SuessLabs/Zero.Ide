@@ -687,6 +687,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       return true;
 
     DockFactory.Activate(document);
+
     return await _dialogs.ConfirmSaveAsync(document.Editor.FileName) switch
     {
       SaveChangesChoice.Save => await SaveAsync(document, false),
@@ -742,6 +743,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     if (e.PropertyName is nameof(EditorDocument.Title) or nameof(EditorDocument.IsModified))
     {
       RaisePropertyChanged(nameof(Title));
+
       if (sender is EditorDocument document)
         DockFactory.UpdateWindowTitle(document);
     }

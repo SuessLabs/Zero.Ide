@@ -287,6 +287,7 @@ public sealed class EditorDockFactory : Factory
       CanFloat = false,
       CanPin = false,
     };
+
     AddDockable(_documents, document);
     SetActiveDockable(document);
     SetFocusedDockable(_documents, document);

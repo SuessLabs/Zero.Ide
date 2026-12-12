@@ -4,28 +4,54 @@
              x:Class="Zero.Ide.Views.WelcomePageView"
              x:DataType="dock:WelcomePageDocument">
   <ScrollViewer Background="{DynamicResource IdeEditorBrush}" HorizontalScrollBarVisibility="Disabled">
-    <Border MaxWidth="760" Margin="24,48,24,24" Padding="28" VerticalAlignment="Top"
-            Background="{DynamicResource IdePanelBrush}" BorderBrush="{DynamicResource IdeBorderBrush}"
-            BorderThickness="1" CornerRadius="12">
+    <Border MaxWidth="760"
+            Margin="24,48,24,24"
+            Padding="28"
+            VerticalAlignment="Top"
+            Background="{DynamicResource IdePanelBrush}"
+            BorderBrush="{DynamicResource IdeBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="12">
       <StackPanel Spacing="22">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
-          <Border Width="52" Height="52" VerticalAlignment="Top" CornerRadius="10"
-                  Background="{DynamicResource IdeChromeBrush}">
-            <Image Source="avares://Zero.Ide/Assets/zero-logo.png" Width="34" Height="34" />
+          <Border Width="52"
+                  Height="52"
+                  VerticalAlignment="Top"
+                  Background="{DynamicResource IdeChromeBrush}"
+                  CornerRadius="10">
+            <Image Width="34"
+                   Height="34"
+                   Source="avares://Zero.Ide/Assets/zero-logo.ico" />
           </Border>
           <StackPanel Grid.Column="1" Spacing="8">
-            <TextBlock Text="{Binding Page.Heading}" TextWrapping="Wrap" FontSize="28" FontWeight="SemiBold"
-                       Foreground="{DynamicResource IdeTextBrush}" AutomationProperties.HeadingLevel="1" />
-            <TextBlock Text="{Binding Page.Introduction}" TextWrapping="Wrap" FontSize="14"
-                       Foreground="{DynamicResource IdeSecondaryBrush}" />
+            <TextBlock Text="{Binding Page.Heading}"
+                       AutomationProperties.HeadingLevel="1"
+                       FontSize="28"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource IdeTextBrush}"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Page.Introduction}"
+                       FontSize="14"
+                       Foreground="{DynamicResource IdeSecondaryBrush}"
+                       TextWrapping="Wrap" />
           </StackPanel>
         </Grid>
         <Border Height="1" Background="{DynamicResource IdeBorderBrush}" />
         <WrapPanel>
-          <Button x:Name="NewFileButton" Content="New File" Command="{Binding NewFile}"
-                  Padding="14,8" Margin="0,0,8,6" BorderBrush="{DynamicResource IdeAccentBrush}" />
-          <Button Content="Open File…" Command="{Binding OpenFile}" Padding="14,8" Margin="0,0,8,6" />
-          <Button Content="Open Folder…" Command="{Binding OpenFolder}" Padding="14,8" Margin="0,0,8,6" />
+          <Button Content="New File"
+                  x:Name="NewFileButton"
+                  Margin="0,0,8,6"
+                  Padding="14,8"
+                  BorderBrush="{DynamicResource IdeAccentBrush}"
+                  Command="{Binding NewFile}" />
+          <Button Content="Open File…"
+                  Margin="0,0,8,6"
+                  Padding="14,8"
+                  Command="{Binding OpenFile}" />
+          <Button Content="Open Folder…"
+                  Margin="0,0,8,6"
+                  Padding="14,8"
+                  Command="{Binding OpenFolder}" />
         </WrapPanel>
       </StackPanel>
     </Border>

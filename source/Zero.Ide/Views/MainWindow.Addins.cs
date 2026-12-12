@@ -40,7 +40,8 @@ public partial class MainWindow
       Trace.TraceError(ex.ToString());
     }
 
-    return new IdeWelcomePage("Welcome to Zero IDE",
+    return new IdeWelcomePage(
+      "Welcome to Zero IDE",
       "Open a .zero solution or a .zproj project to build and debug from the IDE.");
   }
 
