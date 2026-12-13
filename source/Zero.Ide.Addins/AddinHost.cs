@@ -12,6 +12,8 @@ namespace Zero.Ide.Addins;
 /// <summary>Discovers IDE extensions and owns the lifetime of activated add-in instances.</summary>
 public sealed class AddinHost : IDisposable
 {
+  private const string AddinRegistryFolder = "Cache";
+  private const string AddinsPackagesFolder = "Packages";
   private const string CommandsPath = "/Zero/Ide/Commands";
   private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
   private const string DefaultCompilerId = "Zero.Ide.Compiler.Zero";
@@ -19,8 +21,10 @@ public sealed class AddinHost : IDisposable
   private const string OptionsAnchorId = "Zero.Ide.Tools.Options";
   private const string TextEditorExtensionsPath = "/Zero/Ide/TextEditorExtensions";
   private const string WelcomePageProvidersPath = "/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider";
+
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
   private readonly AddinEngine _engine = new();
+
   private ICompilerProvider? _defaultCompiler;
   private bool _disposed;
   private Dictionary<string, IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
@@ -157,9 +161,9 @@ public sealed class AddinHost : IDisposable
 
     // The Lite.Addins cache contains engine type names and cannot reuse Mono.Addins scan data.
     InitializeRegistry(
-      Path.Combine(directory, "Registry-Lite"),
+      Path.Combine(directory, AddinRegistryFolder),
       AppContext.BaseDirectory,
-      Path.Combine(directory, "Packages"));
+      Path.Combine(directory, AddinsPackagesFolder));
   }
 
   /// <summary>Activates and invokes the selected command, reusing its instance on subsequent invocations.</summary>
