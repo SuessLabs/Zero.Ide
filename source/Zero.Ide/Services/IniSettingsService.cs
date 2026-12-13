@@ -13,7 +13,7 @@ namespace Zero.Ide.Services;
 public sealed class IniSettingsService : ISettingsService
 {
   public IniSettingsService() : this(Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Zero", "Zero.Ide", "settings.ini"))
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZeroIDE", "settings.ini"))
   {
   }
 

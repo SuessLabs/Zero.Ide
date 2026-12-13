@@ -12,10 +12,13 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Moq;
+using Prism.Commands;
+using Prism.Mvvm;
 using Zero.Ide.Addins;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
@@ -29,6 +32,68 @@ namespace Zero.Ide.Tests;
 [DoNotParallelize]
 public class AddinIntegrationTests
 {
+  public TestContext TestContext { get; set; }
+
+  /// <summary>Loads the sample through the real registry and checks the rendered dock panel after a Lite.EventIPC notification.</summary>
+  [TestMethod]
+  public async Task BuildMonitorDiscoversAndRendersCompilerResultAsync()
+  {
+    using var registry = new TemporaryDirectory();
+    using var host = new AddinHost();
+    var command = host.Discover(registry.Path, AppContext.BaseDirectory, System.IO.Path.Combine(registry.Path, "Packages"))
+      .Single(item => item.Label == "Build Monitor");
+
+    await HeadlessTest.RunAsync(async () =>
+    {
+      using var events = new IdeEventService();
+      using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>(), events: events);
+      var context = new AddinContext(shell.DockFactory, events);
+
+      var window = new Window
+      {
+        Width = 1000,
+        Height = 700,
+        Content = new DockControl { Layout = shell.Layout, Factory = shell.DockFactory, InitializeFactory = false, InitializeLayout = false },
+      };
+
+      try
+      {
+        window.Show();
+        command.Execute(context);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var view = window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single();
+        var panel = (AddinTextPanel)view.DataContext!;
+        Assert.Contains("Build a source file", panel.Text);
+
+        shell.DockFactory.CloseDockable(panel);
+        command.Execute(context);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        Assert.AreSame(panel, window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().DataContext);
+
+        var updated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ((INotifyPropertyChanged)panel).PropertyChanged += (_, args) =>
+        {
+          if (args.PropertyName == nameof(panel.Text))
+            updated.TrySetResult();
+        };
+        events.Publish(new BuildCompletedEvent(Guid.NewGuid(), System.IO.Path.GetFullPath("sample.zasm"),
+          "Debug", BuildExecutionMode.Build, false, new CompilerResult(0, "Compiler output", "sample.exe"), null));
+
+        await updated.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Contains("Succeeded", ((SelectableTextBlock)window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().Content!).Text ?? string.Empty);
+        Assert.Contains("Compiler output", panel.Text);
+      }
+      finally
+      {
+        host.Dispose();
+        window.Close();
+      }
+    });
+  }
+
   /// <summary>Verifies manifest discovery and the rendered Git panel follow the current workspace and show real Git changes.</summary>
   [TestMethod]
   public async Task GitPanelShowsCurrentWorkspaceBranchAndChangesAsync()
@@ -36,19 +101,26 @@ public class AddinIntegrationTests
     using var fixture = new TemporaryDirectory();
     var workspace = Directory.CreateDirectory(Path.Combine(fixture.Path, "workspace with spaces")).FullName;
     var outside = Directory.CreateDirectory(Path.Combine(fixture.Path, "ordinary folder")).FullName;
+
     await RunGitAsync(workspace, "init", "--initial-branch=topic");
     await RunGitAsync(workspace, "config", "user.name", "IDE Test");
     await RunGitAsync(workspace, "config", "user.email", "ide@example.invalid");
     await RunGitAsync(workspace, "config", "commit.gpgsign", "false");
     await RunGitAsync(workspace, "config", "core.hooksPath", Path.Combine(fixture.Path, "no-hooks"));
+
     File.WriteAllText(Path.Combine(workspace, "tracked.zasm"), "ret");
     File.WriteAllText(Path.Combine(workspace, "old name.zasm"), "nop");
+
     await RunGitAsync(workspace, "add", ".");
     await RunGitAsync(workspace, "commit", "-m", "Fixture");
+
     File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nnop");
+
     await RunGitAsync(workspace, "add", "tracked.zasm");
+
     File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nint3");
     File.WriteAllText(Path.Combine(workspace, "café.zasm"), "ret");
+
     await RunGitAsync(workspace, "mv", "old name.zasm", "new name.zasm");
 
     using var host = new AddinHost();
@@ -165,6 +237,158 @@ public class AddinIntegrationTests
     });
   }
 
+  [TestMethod]
+  public void RecentWorkspacesKeepsTenUniqueEntriesAcrossSessions()
+  {
+    using var fixture = new TemporaryDirectory();
+    var historyPath = Path.Combine(fixture.Path, "recent.json");
+    var recent = new RecentWorkspaceService(historyPath);
+    for (var i = 0; i < 12; i++)
+      recent.Record(Path.Combine(fixture.Path, $"workspace-{i}"), isFolder: true);
+
+    var reopened = Path.Combine(fixture.Path, "workspace-2");
+    recent.Record(reopened + Path.DirectorySeparatorChar, isFolder: true);
+    var restored = new RecentWorkspaceService(historyPath);
+
+    Assert.HasCount(10, restored.Items);
+    Assert.AreEqual(reopened, restored.Items[0].Path);
+    Assert.DoesNotContain(item => Path.GetFileName(item.Path) == "workspace-1", restored.Items);
+    Assert.AreSequenceEqual(recent.Items.ToArray(), restored.Items.ToArray());
+  }
+
+  [TestMethod]
+  [DataRow(true, "Welcome to Zero IDE")]
+  [DataRow(false, "Welcome to Zero IDE")]
+  public async Task WelcomePageCreatesAndReopensWorkspacesAsync(bool useAddin, string heading)
+  {
+    using var fixture = new TemporaryDirectory();
+    using var host = useAddin ? new AddinHost() : null;
+    host?.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "packages"));
+
+    await HeadlessTest.RunAsync(async () =>
+    {
+      var projectPath = Path.Combine(fixture.Path, "Example.zproj");
+      var solutionPath = Path.Combine(fixture.Path, "Example.zero");
+      File.WriteAllText(solutionPath, """<Solution><Project Path="Example.zproj" /></Solution>""");
+
+      var workspacePath = Directory.CreateDirectory(Path.Combine(fixture.Path, "workspace")).FullName;
+      var historyPath = Path.Combine(fixture.Path, "workspace-history.json");
+      var recent = new RecentWorkspaceService(historyPath);
+      var dialogs = new Mock<IEditorDialogService>();
+
+      dialogs.Setup(d => d.SaveNewProjectAsync()).ReturnsAsync(StorageFile(projectPath));
+      dialogs.Setup(d => d.OpenProjectOrSolutionAsync()).ReturnsAsync(StorageFile(solutionPath));
+      dialogs.Setup(d => d.OpenFolderAsync()).ReturnsAsync(workspacePath);
+
+      using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, recentWorkspaces: recent);
+      ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel)
+        ? shell
+        : Activator.CreateInstance(type)!);
+
+      Views.MainWindow? window = null;
+
+      try
+      {
+        window = new Views.MainWindow { Addins = host };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var menu = window.FindControl<MenuItem>("WelcomePageMenuItem")!;
+        Assert.AreEqual(useAddin, window.GetVisualDescendants().OfType<Views.WelcomePageView>().Any());
+
+        if (useAddin)
+          Assert.IsEmpty(shell.Documents);
+
+        menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var view = window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
+        Assert.Contains(block => block.Text == heading, view.GetVisualDescendants().OfType<TextBlock>());
+        Assert.Contains(block => block.Text == "No news is good news...", view.GetVisualDescendants().OfType<TextBlock>());
+        Assert.Contains(block => block.Text == "Coming soon...", view.GetVisualDescendants().OfType<TextBlock>());
+        Assert.IsNull(shell.ActiveDocument);
+        Assert.IsTrue(shell.CmdCloseDocument.CanExecute());
+        Assert.IsFalse(shell.CmdSave.CanExecute());
+
+        await RunCommandAsync(() => view.FindControl<Button>("NewProjectButton")!.Command!.Execute(null));
+        Assert.IsTrue(File.Exists(Path.ChangeExtension(projectPath, ".zasm")));
+        Assert.AreEqual(projectPath, shell.SolutionExplorer.Roots[0].Path);
+
+        await RunCommandAsync(() => view.FindControl<Button>("OpenProjectButton")!.Command!.Execute(null));
+        await RunCommandAsync(shell.CmdOpenFolder.Execute);
+        Assert.AreSequenceEqual(new[] { workspacePath, solutionPath, projectPath }, recent.Items.Select(item => item.Path).ToArray());
+
+        foreach (var path in new[] { solutionPath, projectPath, workspacePath })
+        {
+          Dispatcher.UIThread.RunJobs();
+          window.UpdateLayout();
+          var button = view.GetVisualDescendants().OfType<Button>()
+            .Single(control => control.CommandParameter is RecentWorkspace item && item.Path == path);
+
+          Assert.IsInstanceOfType<AsyncDelegateCommand<RecentWorkspace>>(button.Command);
+
+          await ((AsyncDelegateCommand<RecentWorkspace>)button.Command).Execute((RecentWorkspace)button.CommandParameter!, null);
+          Assert.AreEqual(path, shell.SolutionExplorer.Roots[0].Path);
+          Assert.AreEqual(path, recent.Items[0].Path);
+        }
+
+        Assert.AreSequenceEqual([.. recent.Items], [.. new RecentWorkspaceService(historyPath).Items]);
+
+        shell.CmdNew.Execute();
+        Assert.IsNotNull(shell.ActiveDocument);
+        Assert.HasCount(useAddin ? 1 : 2, shell.Documents);
+
+        menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.IsNull(shell.ActiveDocument);
+
+        shell.CmdCloseDocument.Execute();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.IsEmpty(window.GetVisualDescendants().OfType<Views.WelcomePageView>());
+        Assert.IsNotNull(shell.ActiveDocument);
+      }
+      finally
+      {
+        window?.Close();
+        Dispatcher.UIThread.RunJobs();
+        ViewModelLocationProvider.SetDefaultViewModelFactory(type => Activator.CreateInstance(type)!);
+      }
+
+      async Task RunCommandAsync(Action execute)
+      {
+        execute();
+        var deadline = Stopwatch.StartNew();
+        while (shell.IsBusy && deadline.Elapsed < TimeSpan.FromSeconds(5))
+          await Task.Delay(10, TestContext.CancellationToken);
+
+        Assert.IsFalse(shell.IsBusy);
+      }
+    });
+
+    static IStorageFile StorageFile(string path) =>
+      Mock.Of<IStorageFile>(file => file.Path == new Uri(path) && file.Name == Path.GetFileName(path));
+  }
+
+  /// <summary>Finds a rendered file row and its input position in the window.</summary>
+  /// <param name="window">The headless window containing the tree.</param>
+  /// <param name="section">The heading containing the file.</param>
+  /// <param name="label">The displayed file label.</param>
+  /// <returns>The file row and a point within its label.</returns>
+  private static (TreeViewItem Item, Point Position) FindFileRow(Window window, string section, string label)
+  {
+    Dispatcher.UIThread.RunJobs();
+    window.UpdateLayout();
+
+    var item = window.GetVisualDescendants().OfType<TreeViewItem>()
+      .Single(node => node.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var name } && name == label &&
+        node.FindAncestorOfType<TreeViewItem>()?.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var group } && group == section);
+
+    var text = item.GetVisualDescendants().OfType<TextBlock>().First(block => block.Text == label);
+    return (item, text.TranslatePoint(new Point(5, text.Bounds.Height / 2), window)!.Value);
+  }
+
   /// <summary>Double-clicks a rendered file leaf and waits for its diff to appear in the document dock.</summary>
   /// <param name="window">The headless window containing the Git tree and document dock.</param>
   /// <param name="section">The section heading containing the leaf.</param>
@@ -193,6 +417,32 @@ public class AddinIntegrationTests
 
     Assert.Fail($"No visible diff opened with heading '{leftTitle}'.");
     return null!;
+  }
+
+  /// <summary>Runs a Git command in an isolated test repository.</summary>
+  /// <param name="directory">The temporary repository directory.</param>
+  /// <param name="arguments">The Git arguments to execute.</param>
+  /// <returns>The command's standard output.</returns>
+  private static async Task<string> RunGitAsync(string directory, params string[] arguments)
+  {
+    var start = new ProcessStartInfo("git")
+    {
+      WorkingDirectory = directory,
+      UseShellExecute = false,
+      RedirectStandardError = true,
+      RedirectStandardOutput = true,
+    };
+
+    foreach (var argument in arguments)
+      start.ArgumentList.Add(argument);
+
+    using var process = Process.Start(start)!;
+    var error = process.StandardError.ReadToEndAsync();
+    var output = process.StandardOutput.ReadToEndAsync();
+    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+    Assert.AreEqual(0, process.ExitCode, await error);
+    return await output;
   }
 
   /// <summary>Uses a rendered file row's context menu and waits for the updated staged count.</summary>
@@ -226,48 +476,6 @@ public class AddinIntegrationTests
     Assert.AreEqual(expectedSection, panel.Items.FirstOrDefault()?.Label, panel.Text);
   }
 
-  /// <summary>Finds a rendered file row and its input position in the window.</summary>
-  /// <param name="window">The headless window containing the tree.</param>
-  /// <param name="section">The heading containing the file.</param>
-  /// <param name="label">The displayed file label.</param>
-  /// <returns>The file row and a point within its label.</returns>
-  private static (TreeViewItem Item, Point Position) FindFileRow(Window window, string section, string label)
-  {
-    Dispatcher.UIThread.RunJobs();
-    window.UpdateLayout();
-
-    var item = window.GetVisualDescendants().OfType<TreeViewItem>()
-      .Single(node => node.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var name } && name == label &&
-        node.FindAncestorOfType<TreeViewItem>()?.DataContext is global::Zero.Ide.Extensibility.IdeTreeItem { Label: var group } && group == section);
-
-    var text = item.GetVisualDescendants().OfType<TextBlock>().First(block => block.Text == label);
-    return (item, text.TranslatePoint(new Point(5, text.Bounds.Height / 2), window)!.Value);
-  }
-
-  /// <summary>Runs a Git command in an isolated test repository.</summary>
-  /// <param name="directory">The temporary repository directory.</param>
-  /// <param name="arguments">The Git arguments to execute.</param>
-  /// <returns>The command's standard output.</returns>
-  private static async Task<string> RunGitAsync(string directory, params string[] arguments)
-  {
-    var start = new ProcessStartInfo("git")
-    {
-      WorkingDirectory = directory,
-      UseShellExecute = false,
-      RedirectStandardError = true,
-      RedirectStandardOutput = true,
-    };
-    foreach (var argument in arguments)
-      start.ArgumentList.Add(argument);
-
-    using var process = Process.Start(start)!;
-    var error = process.StandardError.ReadToEndAsync();
-    var output = process.StandardOutput.ReadToEndAsync();
-    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
-    Assert.AreEqual(0, process.ExitCode, await error);
-    return await output;
-  }
-
   /// <summary>Waits for a triggered workspace operation to update the add-in panel.</summary>
   /// <param name="panel">The docked panel whose text is observed.</param>
   /// <param name="expected">The expected substring of the resulting panel text.</param>
@@ -291,66 +499,6 @@ public class AddinIntegrationTests
     {
       observable.PropertyChanged -= handler;
     }
-  }
-
-  /// <summary>Loads the sample through the real registry and checks the rendered dock panel after a Lite.EventIPC notification.</summary>
-  [TestMethod]
-  public async Task BuildMonitorDiscoversAndRendersCompilerResultAsync()
-  {
-    using var registry = new TemporaryDirectory();
-    using var host = new AddinHost();
-    var command = host.Discover(registry.Path, AppContext.BaseDirectory, System.IO.Path.Combine(registry.Path, "Packages"))
-      .Single(item => item.Label == "Build Monitor");
-
-    await HeadlessTest.RunAsync(async () =>
-    {
-      using var events = new IdeEventService();
-      using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>(), events: events);
-      var context = new AddinContext(shell.DockFactory, events);
-
-      var window = new Window
-      {
-        Width = 1000,
-        Height = 700,
-        Content = new DockControl { Layout = shell.Layout, Factory = shell.DockFactory, InitializeFactory = false, InitializeLayout = false },
-      };
-
-      try
-      {
-        window.Show();
-        command.Execute(context);
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
-
-        var view = window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single();
-        var panel = (AddinTextPanel)view.DataContext!;
-        Assert.Contains("Build a source file", panel.Text);
-
-        shell.DockFactory.CloseDockable(panel);
-        command.Execute(context);
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
-        Assert.AreSame(panel, window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().DataContext);
-
-        var updated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        ((INotifyPropertyChanged)panel).PropertyChanged += (_, args) =>
-        {
-          if (args.PropertyName == nameof(panel.Text))
-            updated.TrySetResult();
-        };
-        events.Publish(new BuildCompletedEvent(Guid.NewGuid(), System.IO.Path.GetFullPath("sample.zasm"),
-          "Debug", BuildExecutionMode.Build, false, new CompilerResult(0, "Compiler output", "sample.exe"), null));
-
-        await updated.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Contains("Succeeded", ((SelectableTextBlock)window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().Content!).Text ?? string.Empty);
-        Assert.Contains("Compiler output", panel.Text);
-      }
-      finally
-      {
-        host.Dispose();
-        window.Close();
-      }
-    });
   }
 
   /// <summary>Owns the isolated add-in registry used by the test.</summary>

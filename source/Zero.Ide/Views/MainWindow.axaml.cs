@@ -7,66 +7,79 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Zero.Ide.ViewModels;
 
-namespace Zero.Ide.Views
+namespace Zero.Ide.Views;
+
+public partial class MainWindow : Window
 {
-  public partial class MainWindow : Window
+  private bool _allowClose;
+  private bool _confirmingClose;
+
+  public MainWindow()
   {
-    private bool _allowClose;
-    private bool _confirmingClose;
-
-    public MainWindow()
-    {
-      InitializeComponent();
-      Closing += OnClosingAsync;
+    InitializeComponent();
+    Closing += OnClosingAsync;
 #if DEBUG
-      this.AttachDevTools();
+    this.AttachDevTools();
 #endif
+  }
+
+  protected override void OnClosed(EventArgs e)
+  {
+    RemoveAddinMenuItems();
+
+    if (DataContext is MainWindowViewModel viewModel)
+    {
+      viewModel.DockFactory.CloseFloatingWindows();
+      viewModel.Dispose();
     }
 
-    protected override void OnClosed(EventArgs e)
+    base.OnClosed(e);
+  }
+
+  /// <summary>Loads add-in contributions and queues the startup update check after rendering.</summary>
+  /// <param name="e">The window open notification.</param>
+  protected override void OnOpened(EventArgs e)
+  {
+    // On startup show only the Welcome Page and remove the placeholder "Untitled" document
+    if (Addins is not null && DataContext is MainWindowViewModel shell)
     {
-      RemoveAddinMenuItems();
-
-      if (DataContext is MainWindowViewModel viewModel)
-      {
-        viewModel.DockFactory.CloseFloatingWindows();
-        viewModel.Dispose();
-      }
-
-      base.OnClosed(e);
+      ShowWelcomePage();
+      shell.RemoveStartupPlaceholder();
     }
 
-    /// <summary>Discovers Tools menu contributions and queues the startup update check after rendering.</summary>
-    /// <param name="e">The window open notification.</param>
-    protected override void OnOpened(EventArgs e)
-    {
-      base.OnOpened(e);
-      InitializeAddins();
-      Dispatcher.UIThread.Post(async () =>
-      {
-        if (IsVisible && DataContext is MainWindowViewModel viewModel)
-          await viewModel.CheckForUpdatesOnStartupAsync();
-      }, DispatcherPriority.Background);
-    }
+    base.OnOpened(e);
+    InitializeAddins();
 
-    private async void OnClosingAsync(object? sender, WindowClosingEventArgs e)
+    Dispatcher.UIThread.Post(async () =>
     {
-      if (_allowClose || DataContext is not MainWindowViewModel viewModel) return;
-      e.Cancel = true;
-      if (_confirmingClose) return;
-      _confirmingClose = true;
-      try
+      if (IsVisible && DataContext is MainWindowViewModel viewModel)
+        await viewModel.CheckForUpdatesOnStartupAsync();
+    }, DispatcherPriority.Background);
+  }
+
+  private async void OnClosingAsync(object? sender, WindowClosingEventArgs e)
+  {
+    if (_allowClose || DataContext is not MainWindowViewModel viewModel)
+      return;
+
+    e.Cancel = true;
+
+    if (_confirmingClose)
+      return;
+
+    _confirmingClose = true;
+
+    try
+    {
+      if (await viewModel.CanCloseAsync())
       {
-        if (await viewModel.CanCloseAsync())
-        {
-          _allowClose = true;
-          Dispatcher.UIThread.Post(Close);
-        }
+        _allowClose = true;
+        Dispatcher.UIThread.Post(Close);
       }
-      finally
-      {
-        _confirmingClose = false;
-      }
+    }
+    finally
+    {
+      _confirmingClose = false;
     }
   }
 }

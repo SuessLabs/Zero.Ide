@@ -11,6 +11,40 @@ namespace Zero.Ide.Services;
 
 internal static partial class ProjectWorkspaceLoader
 {
+  /// <summary>Creates a project and a starter assembly source without overwriting existing files.</summary>
+  internal static ProjectWorkspace CreateProject(string path)
+  {
+    if (!HasExtension(path, SourceFileExtensions.Project))
+      throw new InvalidDataException($"Choose a local {SourceFileExtensions.Project} project file.");
+
+    if (File.Exists(path))
+      throw new IOException($"A project already exists at '{path}'.");
+
+    var sourcePath = Path.ChangeExtension(path, SourceFileExtensions.Assembly);
+    var root = new XElement("Project", new XElement("Entry", new XAttribute("Path", Path.GetFileName(sourcePath))));
+    var createdSource = false;
+    try
+    {
+      using (var stream = new FileStream(sourcePath, FileMode.CreateNew, FileAccess.Write))
+      {
+        createdSource = true;
+        using var writer = new StreamWriter(stream);
+        writer.WriteLine("start:");
+        writer.WriteLine("  ret");
+      }
+
+      WriteManifest(path, root, overwrite: false);
+    }
+    catch
+    {
+      if (createdSource)
+        File.Delete(sourcePath);
+      throw;
+    }
+
+    return Load(path);
+  }
+
   /// <summary>Creates a solution from Zero projects and loose Zero sources in a folder workspace.</summary>
   /// <param name="folder">The open folder to scan.</param>
   /// <param name="destination">The solution file to write.</param>
@@ -157,7 +191,7 @@ internal static partial class ProjectWorkspaceLoader
   /// <summary>Writes a manifest via a temporary file in its destination directory.</summary>
   /// <param name="path">The manifest path to replace.</param>
   /// <param name="root">The validated XML element to write.</param>
-  private static void WriteManifest(string path, XElement root)
+  private static void WriteManifest(string path, XElement root, bool overwrite = true)
   {
     var temporary = Path.Combine(Path.GetDirectoryName(path)!, $".{Guid.NewGuid():N}.tmp");
     try
@@ -167,7 +201,7 @@ internal static partial class ProjectWorkspaceLoader
       else
         new XDocument(root).Save(temporary);
 
-      File.Move(temporary, path, overwrite: true);
+      File.Move(temporary, path, overwrite);
     }
     finally
     {

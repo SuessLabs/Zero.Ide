@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Dock.Model.Controls;
+using Dock.Model.Core;
 using Prism.Commands;
 using Zero.Dbg;
 using Zero.Ide.Docking;
@@ -31,8 +32,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private readonly ISettingsService? _settings;
   private readonly IUpdateService? _updates;
 
-  private AddinDiffDocument? _activeDiff;
   private EditorDocument? _activeDocument;
+  private IDockable? _activeReadOnlyDocument;
   private string _buildConfiguration = BuildConstants.DebugConfiguration;
   private string _buildOutput = string.Empty;
   private EditorBuildState _buildState;
@@ -47,7 +48,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   public MainWindowViewModel(EditorViewModel editor, IEditorDialogService dialogs, ISettingsService? settings = null,
     ICompilerService? compilerService = null, IProgramRunner? programRunner = null, IUpdateService? updates = null,
-    IDebugSession? debugSession = null, EditorExecutionCoordinator? executionCoordinator = null, IIdeEventService? events = null)
+    IDebugSession? debugSession = null, EditorExecutionCoordinator? executionCoordinator = null, IIdeEventService? events = null,
+    RecentWorkspaceService? recentWorkspaces = null)
   {
     _dialogs = dialogs;
     _settings = settings;
@@ -56,6 +58,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     _executionCoordinator = executionCoordinator ?? (compilerService is null ? null : new EditorExecutionCoordinator(compilerService, programRunner, events));
     _programRunner = programRunner;
     _updates = updates;
+    RecentWorkspaces = recentWorkspaces ?? new RecentWorkspaceService();
 
     settings?.SettingsChanged += (_, _) => NotifyThemeChanged();
 
@@ -82,6 +85,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       .ObservesProperty(() => HasClosableDocument);
 
     CmdOpenFolder = CreateCommand(OpenFolderAsync);
+    CmdNewProject = CreateCommand(NewProjectAsync);
+    CmdOpenProject = CreateCommand(OpenProjectAsync);
+
+    CmdOpenRecentWorkspace = new AsyncDelegateCommand<RecentWorkspace>(OpenRecentWorkspaceAsync,
+      item => item is not null && !IsBusy && !IsDebugging)
+      .ObservesProperty(() => IsBusy)
+      .ObservesProperty(() => IsDebugging);
+
     CmdShowSolutionExplorer = CreateCommand(ShowSolutionExplorerAsync);
     CmdExit = new DelegateCommand(
       () => _dialogs.CloseWindow(),
@@ -254,7 +265,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public bool HasBuildTarget => _manifestOpen ? _startupProject is not null : HasActiveDocument;
 
   /// <summary>Gets whether the active source or comparison tab can be closed.</summary>
-  public bool HasClosableDocument => HasActiveDocument || _activeDiff is not null;
+  public bool HasClosableDocument => HasActiveDocument || _activeReadOnlyDocument is not null;
 
   public bool HasRunFailed => BuildState == EditorBuildState.RunFailed;
 
@@ -311,7 +322,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       return;
 
     _activeDocument = document;
-    _activeDiff = null;
+    _activeReadOnlyDocument = null;
     NotifyActiveDocumentChanged();
   }
 
@@ -415,15 +426,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
-  /// <summary>Activates a read-only comparison and clears the active source editor.</summary>
-  /// <param name="diff">The comparison taking focus.</param>
-  internal void ActivateDiff(AddinDiffDocument diff)
+  /// <summary>Activates a read-only tab and clears the active source editor.</summary>
+  internal void ActivateReadOnlyDocument(IDockable document)
   {
-    if (ReferenceEquals(_activeDiff, diff))
+    if (ReferenceEquals(_activeReadOnlyDocument, document))
       return;
 
     _activeDocument = null;
-    _activeDiff = diff;
+    _activeReadOnlyDocument = document;
     NotifyActiveDocumentChanged();
   }
 
@@ -440,17 +450,39 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       : Task.CompletedTask;
   }
 
-  /// <summary>Clears a closed comparison if another document has yet to take focus.</summary>
-  /// <param name="diff">The comparison that was closed.</param>
-  internal void OnDiffClosed(AddinDiffDocument diff)
+  /// <summary>Clears a closed read-only tab if another document has yet to take focus.</summary>
+  internal void OnReadOnlyDocumentClosed(IDockable document)
   {
-    if (!ReferenceEquals(_activeDiff, diff))
+    if (!ReferenceEquals(_activeReadOnlyDocument, document))
       return;
 
-    _activeDiff = null;
+    _activeReadOnlyDocument = null;
     NotifyActiveDocumentChanged();
   }
 
+  /// <summary>
+  ///   Removes the startup placeholder document when the only open document is an
+  ///   unmodified, empty, untitled document with no associated file.
+  /// </summary>
+  internal void RemoveStartupPlaceholder()
+  {
+    if (Documents is [var document] &&
+        document.File is null &&
+        document.Editor.FileName == "Untitled" &&
+        document.Editor.Text.Length == 0 &&
+       !document.IsModified)
+    {
+      RemoveDocument(document);
+    }
+  }
+
+  /// <summary>
+  ///   Configures an editor document for project text access and change notifications, then adds it to the document
+  ///   collection and docking layout.
+  /// </summary>
+  /// <remarks>Subscribes document and editor property change handlers before adding the document to
+  /// application-managed containers.</remarks>
+  /// <param name="document">The editor document to initialize and add.</param>
   private void AddDocument(EditorDocument document)
   {
     document.Editor.ReadProjectEntryText = ReadIntelliSenseProjectEntry;
@@ -662,11 +694,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
-  /// <summary>Closes the active comparison or prompts for unsaved source changes before closing.</summary>
+  /// <summary>Closes the active tab and prompts for any unsaved source changes.</summary>
   private async Task CloseActiveDocumentAsync()
   {
-    if (_activeDiff is { } diff)
-      DockFactory.RemoveDiff(diff);
+    if (_activeReadOnlyDocument is { } readOnlyDocument)
+      DockFactory.RemoveReadOnlyDocument(readOnlyDocument);
     else if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
       RemoveDocument(document);
   }
@@ -688,6 +720,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       return true;
 
     DockFactory.Activate(document);
+
     return await _dialogs.ConfirmSaveAsync(document.Editor.FileName) switch
     {
       SaveChangesChoice.Save => await SaveAsync(document, false),
@@ -743,6 +776,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     if (e.PropertyName is nameof(EditorDocument.Title) or nameof(EditorDocument.IsModified))
     {
       RaisePropertyChanged(nameof(Title));
+
       if (sender is EditorDocument document)
         DockFactory.UpdateWindowTitle(document);
     }
@@ -785,13 +819,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private async Task OpenFolderAsync()
   {
     var path = await _dialogs.OpenFolderAsync();
-    if (path is null)
-      return;
-
-    SolutionExplorer.LoadFolder(path);
-    SetStartupProject(null, manifestOpen: false);
-    DockFactory.ShowExplorer();
-    _events?.Publish(new WorkspaceOpenedEvent(Path.GetFullPath(path)));
+    if (path is not null)
+      OpenWorkspaceFolder(path);
   }
 
   private void RemoveDocument(EditorDocument document)

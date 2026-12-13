@@ -1,5 +1,8 @@
-<Addin id="Zero.Ide.Addins.ZeroCompiler" version="1.0" name="Zero Compiler"
-       category="Build Tools" description="Provides the Zero compiler, ZASM syntax highlighting, and ZASM IntelliSense.">
+<Addin id="Zero.Ide.Addins.ZeroCompiler"
+       version="1.0"
+       name="Zero Compiler"
+       category="Build Tools"
+       description="Provides the Zero compiler, ZASM syntax highlighting, and ZASM IntelliSense.">
   <Runtime>
     <Import assembly="Zero.Ide.Addins.ZeroCompiler.dll" />
   </Runtime>

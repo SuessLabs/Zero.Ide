@@ -23,4 +23,8 @@
   <ExtensionPoint path="/Zero/Ide/Editor/Bundles">
     <ExtensionNode name="Bundle" />
   </ExtensionPoint>
+
+  <ExtensionPoint path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
+    <ExtensionNode name="Type" />
+  </ExtensionPoint>
 </Addin>

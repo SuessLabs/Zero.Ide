@@ -26,9 +26,9 @@ public sealed class EditorDocument : Document, IDisposable
     UpdateTitle();
   }
 
-  public EditorViewModel Editor { get; }
-
   public string DisplayTitle => Title + (IsModified ? ModifiedSuffix : string.Empty);
+
+  public EditorViewModel Editor { get; }
 
   public IStorageFile? File { get; set; }
 

@@ -76,6 +76,7 @@ public partial class EditorView : UserControl
   {
     _intelliSense.Close();
     _viewModel?.PropertyChanged -= OnDocumentChanged;
+
     if (_editorActions is not null)
     {
       _viewModel?.DetachEditorActions(_editorActions);
