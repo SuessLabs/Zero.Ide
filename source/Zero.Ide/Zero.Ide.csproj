@@ -22,6 +22,7 @@
     <ProjectReference Include="../Addins/Zero.Ide.Addins.Git/Zero.Ide.Addins.Git.csproj" />
     <ProjectReference Include="../Addins/Zero.Ide.Addins.ZeroCompiler/Zero.Ide.Addins.ZeroCompiler.csproj" />
     <ProjectReference Include="../Addins/Zero.Ide.Addins.WelcomeNews/Zero.Ide.Addins.WelcomeNews.csproj" />
+    <ProjectReference Include="..\Zero.Ide.Core\Zero.Ide.Core.csproj" />
     <Content Include="../Zero.Ide.Addins/Zero.Ide.addin.xml" Link="Zero.Ide.addin.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../Addins/Zero.Ide.Addins.Sample/Sample.addin.xml" Link="Sample.addin.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../Addins/Zero.Ide.Addins.Git/Git.addin.xml" Link="Git.addin.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -47,11 +48,8 @@
     <PackageReference Include="Prism.DryIoc.Avalonia" />
   </ItemGroup>
 
-  <Target Name="ValidateIdeRuntime" BeforeTargets="Restore;PrepareForBuild;Publish"
-          Condition="'$(DesignTimeBuild)' != 'true'" Returns="$(RuntimeIdentifier)">
-    <Error Condition="'$(RuntimeIdentifier)' == 'linux-x86'"
-           Text="Zero.Ide cannot target linux-x86: .NET 10 has no Linux x86 runtime/app host, and SkiaSharp 2.88 lacks Linux x86 native assets. Use linux-x64, linux-arm, or linux-arm64." />
-    <Error Condition="!$([System.String]::Copy(';$(SupportedRuntimeIdentifiers);').Contains(';$(RuntimeIdentifier);'))"
-           Text="Zero.Ide does not support runtime '$(RuntimeIdentifier)'. Supported runtimes: $(SupportedRuntimeIdentifiers)." />
+  <Target Name="ValidateIdeRuntime" BeforeTargets="Restore;PrepareForBuild;Publish" Condition="'$(DesignTimeBuild)' != 'true'" Returns="$(RuntimeIdentifier)">
+    <Error Condition="'$(RuntimeIdentifier)' == 'linux-x86'" Text="Zero.Ide cannot target linux-x86: .NET 10 has no Linux x86 runtime/app host, and SkiaSharp 2.88 lacks Linux x86 native assets. Use linux-x64, linux-arm, or linux-arm64." />
+    <Error Condition="!$([System.String]::Copy(';$(SupportedRuntimeIdentifiers);').Contains(';$(RuntimeIdentifier);'))" Text="Zero.Ide does not support runtime '$(RuntimeIdentifier)'. Supported runtimes: $(SupportedRuntimeIdentifiers)." />
   </Target>
 </Project>

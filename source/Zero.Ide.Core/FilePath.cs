@@ -40,8 +40,8 @@ namespace Zero.Ide.Core;
 [Serializable]
 public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable<FilePath>
 {
-  public static readonly FilePath Empty = new FilePath(string.Empty);
-  public static readonly FilePath Null = new FilePath(null);
+  public static readonly FilePath Empty = new(string.Empty);
+  public static readonly FilePath Null = new(null);
   public static readonly StringComparer PathComparer = (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
   public static readonly StringComparison PathComparison = (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
@@ -98,7 +98,9 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
 
   public string? FileNameWithoutExtension => Path.GetFileNameWithoutExtension(_fileName);
 
-  public FilePath FullPath => new FilePath(!string.IsNullOrEmpty(_fileName) ? Path.GetFullPath(_fileName) : "");
+  public FilePath FullPath => new(!string.IsNullOrEmpty(_fileName)
+    ? Path.GetFullPath(_fileName)
+    : string.Empty);
 
   public bool IsAbsolute => Path.IsPathRooted(_fileName);
 
@@ -371,13 +373,14 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
 
   public override string ToString()
   {
-    return _fileName;
+    return _fileName ?? string.Empty;
   }
 
   int IComparable.CompareTo(object obj)
   {
-    if (!(obj is FilePath))
+    if (obj is not FilePath)
       return -1;
+
     return CompareTo((FilePath)obj);
   }
 
@@ -415,6 +418,7 @@ public static class FilePathUtil
     string[] array = new string[paths.Length];
     for (int n = 0; n < paths.Length; n++)
       array[n] = paths[n].ToString();
+
     return array;
   }
 }

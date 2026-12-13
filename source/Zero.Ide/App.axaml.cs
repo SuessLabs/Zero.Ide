@@ -10,6 +10,7 @@ using Prism.Ioc;
 using Prism.Mvvm;
 using Zero.Dbg;
 using Zero.Ide.Addins;
+using Zero.Ide.Core.Services;
 using Zero.Ide.Docking;
 using Zero.Ide.Services;
 using Zero.Ide.Themes;
@@ -54,6 +55,7 @@ public partial class App : PrismApplication
   {
     // Services
     containerRegistry.RegisterSingleton<AddinHost>();
+    containerRegistry.RegisterSingleton<UserProfileService>();
     containerRegistry.RegisterSingleton<IIdeEventService, IdeEventService>();
     containerRegistry.RegisterSingleton<IEditorDialogService, EditorDialogService>();
     containerRegistry.RegisterSingleton<ICompilerService, CompilerService>();
