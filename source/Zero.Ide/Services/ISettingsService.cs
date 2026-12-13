@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using Zero.Ide.Models;
 
 namespace Zero.Ide.Services;
@@ -17,4 +18,9 @@ public interface ISettingsService
   string? LoadError { get; }
 
   void Save(IdeSettings settings);
+
+  IReadOnlyDictionary<string, string> ReadAddinOptions(string key) => new Dictionary<string, string>();
+
+  void Save(IdeSettings settings, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> addinOptions) =>
+    Save(settings);
 }

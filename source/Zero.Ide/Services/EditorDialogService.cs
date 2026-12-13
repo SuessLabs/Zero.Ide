@@ -12,6 +12,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using Prism.Dialogs;
 using Zero.Ide.Models;
+using Zero.Ide.ViewModels;
 using Zero.Ide.Views;
 
 namespace Zero.Ide.Services;
@@ -248,11 +249,14 @@ public class EditorDialogService : IEditorDialogService
   public async Task ShowMessageAsync(string title, string message) =>
       await ShowDialogAsync(title, message, false);
 
-  public async Task ShowOptionsAsync() =>
+  public Task ShowOptionsAsync() => ShowOptionsAsync(string.Empty);
+
+  public async Task ShowOptionsAsync(string categoryKey) =>
     await _dialogService.ShowDialogAsync(nameof(OptionsDialogView), new DialogParameters
     {
       { KnownDialogParameters.WindowName, nameof(OptionsDialogWindow) },
       { KnownDialogParameters.ShowNonModal, false },
+      { OptionsDialogViewModel.CategoryKeyParameter, categoryKey },
     });
 
   private Task<IDialogResult> ShowDialogAsync(string title, string message, bool confirmSave) =>

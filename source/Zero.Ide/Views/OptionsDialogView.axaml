@@ -24,6 +24,28 @@
     <DataTemplate DataType="options:IndentationOptionsViewModel">
       <pages:IndentationOptionsView />
     </DataTemplate>
+    <DataTemplate DataType="options:AddinOptionsViewModel">
+      <ItemsControl ItemsSource="{Binding Fields}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="options:AddinOptionField">
+            <StackPanel Margin="0,0,0,12"
+                        IsEnabled="{Binding Definition.IsEnabled}"
+                        Spacing="4">
+              <CheckBox Content="{Binding Definition.Label}"
+                        IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                        IsVisible="{Binding Definition.IsCheckBox}" />
+              <StackPanel IsVisible="{Binding !Definition.IsCheckBox}" Spacing="5">
+                <TextBlock Text="{Binding Definition.Label}" FontWeight="SemiBold" />
+                <TextBox Text="{Binding Value, Mode=TwoWay}" AutomationProperties.Name="{Binding Definition.Label}" />
+              </StackPanel>
+              <TextBlock Text="{Binding Definition.Hint}"
+                         Opacity="0.7"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </DataTemplate>
   </UserControl.DataTemplates>
 
   <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto">

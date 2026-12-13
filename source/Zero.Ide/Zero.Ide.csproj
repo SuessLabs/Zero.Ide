@@ -21,10 +21,12 @@
     <ProjectReference Include="../Addins/Zero.Ide.Addins.Sample/Zero.Ide.Addins.Sample.csproj" />
     <ProjectReference Include="../Addins/Zero.Ide.Addins.Git/Zero.Ide.Addins.Git.csproj" />
     <ProjectReference Include="../Addins/Zero.Ide.Addins.ZeroCompiler/Zero.Ide.Addins.ZeroCompiler.csproj" />
+    <ProjectReference Include="../Addins/Zero.Ide.Addins.WelcomeNews/Zero.Ide.Addins.WelcomeNews.csproj" />
     <Content Include="../Zero.Ide.Addins/Zero.Ide.addin.xml" Link="Zero.Ide.addin.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../Addins/Zero.Ide.Addins.Sample/Sample.addin.xml" Link="Sample.addin.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../Addins/Zero.Ide.Addins.Git/Git.addin.xml" Link="Git.addin.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../Addins/Zero.Ide.Addins.ZeroCompiler/ZeroCompiler.addin.xml" Link="ZeroCompiler.addin.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../Addins/Zero.Ide.Addins.WelcomeNews/WelcomeNews.addin.xml" Link="WelcomeNews.addin.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Zero.Ide.Tests" />
   </ItemGroup>
 

@@ -311,6 +311,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   /// <summary>Gets the event service used to connect the desktop shell to add-in build notifications.</summary>
   internal IIdeEventService? Events => _events;
 
+  internal ISettingsService? SettingsService => _settings;
+
   private bool RunProjectOnF5 => _manifestOpen && !IsDebugging;
 
   private DelegateCommand StartCommand => RunProjectOnF5 ? CmdBuildAndRun : CmdDebugContinue;
@@ -449,6 +451,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       ? CheckForUpdatesAsync(checkOnStartup: true)
       : Task.CompletedTask;
   }
+
+  internal DelegateCommand CreateWelcomeNewsSettingsCommand(string categoryKey) =>
+                      CreateCommand(() => _dialogs.ShowOptionsAsync(categoryKey));
 
   /// <summary>Clears a closed read-only tab if another document has yet to take focus.</summary>
   internal void OnReadOnlyDocumentClosed(IDockable document)

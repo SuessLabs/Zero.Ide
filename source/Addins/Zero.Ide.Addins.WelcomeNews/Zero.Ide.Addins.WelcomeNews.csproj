@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
+    <InternalsVisibleTo Include="Zero.Ide.Tests" />
+  </ItemGroup>
+</Project>

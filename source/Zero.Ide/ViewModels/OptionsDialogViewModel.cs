@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using Prism.Commands;
 using Prism.Dialogs;
+using Zero.Ide.Addins;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels.Options;
 
@@ -14,6 +15,8 @@ namespace Zero.Ide.ViewModels;
 /// <summary>Owns the Options dialog's draft pages and saves their settings together.</summary>
 public class OptionsDialogViewModel : ViewModelBase, IDialogAware
 {
+  internal const string CategoryKeyParameter = "category";
+  private readonly Dictionary<string, AddinOptionsViewModel> _addinPages = new(StringComparer.OrdinalIgnoreCase);
   private readonly ISettingsService _settings;
   private string _errorMessage = string.Empty;
   private OptionsCategory? _selectedCategory;
@@ -22,13 +25,14 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
   /// <summary>Creates the option pages and the dialog's shared save commands.</summary>
   /// <param name="settings">The persisted IDE settings service.</param>
   /// <param name="dialogs">The service used to browse for the compiler.</param>
-  public OptionsDialogViewModel(ISettingsService settings, IEditorDialogService dialogs)
+  /// <param name="addins">The registry that supplies add-in pages.</param>
+  public OptionsDialogViewModel(ISettingsService settings, IEditorDialogService dialogs, AddinHost? addins = null)
   {
     _settings = settings;
     Compiler = new CompilerOptionsViewModel(dialogs);
     Compiler.PropertyChanged += OnCompilerPropertyChanged;
 
-    Categories =
+    List<OptionsCategory> categories =
     [
       new("environment", "Environment", General) { Children = [new("general", "General", General)] },
       new("compiler", "Compiler", Compiler),
@@ -43,6 +47,22 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
       },
     ];
 
+    try
+    {
+      if (addins is not null)
+        foreach (var provider in addins.GetOptionsPages())
+        {
+          var page = new AddinOptionsViewModel(provider);
+          if (_addinPages.TryAdd(provider.Key, page))
+            categories.Add(new OptionsCategory(provider.Key, provider.Title, page));
+        }
+    }
+    catch (Exception ex)
+    {
+      System.Diagnostics.Trace.TraceError($"Could not load add-in Options pages: {ex}");
+    }
+
+    Categories = categories;
     SelectedCategory = Categories[0].Children[0];
     CmdApply = new DelegateCommand(() => Save(), CanCloseDialog).ObservesProperty(() => IsBrowsing);
     CmdCancel = new DelegateCommand(() => RequestClose.Invoke(ButtonResult.Cancel), CanCloseDialog).ObservesProperty(() => IsBrowsing);
@@ -54,18 +74,16 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
   }
 
   public IReadOnlyList<OptionsCategory> Categories { get; }
-  public GeneralOptionsViewModel General { get; } = new();
-  public CompilerOptionsViewModel Compiler { get; }
-  public EditorOptionsViewModel Editor { get; } = new();
   public DelegateCommand CmdApply { get; }
   public DelegateCommand CmdCancel { get; }
   public DelegateCommand CmdOk { get; }
-  public DialogCloseListener RequestClose { get; }
-  public string SettingsFilePath => _settings.FilePath;
+  public CompilerOptionsViewModel Compiler { get; }
+  public EditorOptionsViewModel Editor { get; } = new();
+  public string ErrorMessage { get => _errorMessage; private set => SetProperty(ref _errorMessage, value); }
+  public GeneralOptionsViewModel General { get; } = new();
   public bool IsBrowsing => Compiler.IsBrowsing;
   public string PageTitle => SelectedCategory?.Title ?? "Options";
-  public string ErrorMessage { get => _errorMessage; private set => SetProperty(ref _errorMessage, value); }
-  public string StatusMessage { get => _statusMessage; private set => SetProperty(ref _statusMessage, value); }
+  public DialogCloseListener RequestClose { get; }
 
   public OptionsCategory? SelectedCategory
   {
@@ -76,6 +94,10 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
         RaisePropertyChanged(nameof(PageTitle));
     }
   }
+
+  public string SettingsFilePath => _settings.FilePath;
+
+  public string StatusMessage { get => _statusMessage; private set => SetProperty(ref _statusMessage, value); }
 
   public bool CanCloseDialog() => !IsBrowsing;
 
@@ -97,7 +119,20 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     Editor.Indentation.IndentationSize = settings.IndentationSize;
     Editor.Indentation.ConvertTabsToSpaces = settings.ConvertTabsToSpaces;
     Editor.CodeCleanup.TrimTrailingWhitespaceOnSave = settings.TrimTrailingWhitespaceOnSave;
+
+    foreach (var page in _addinPages)
+      page.Value.Load(_settings.ReadAddinOptions(page.Key));
+
     SelectedCategory = Categories[0].Children[0];
+    var categoryKey = parameters.GetValue<string>(CategoryKeyParameter);
+
+    foreach (var category in Categories)
+      if (category.Key.Equals(categoryKey, StringComparison.OrdinalIgnoreCase))
+      {
+        SelectedCategory = category;
+        break;
+      }
+
     ErrorMessage = _settings.LoadError ?? string.Empty;
     StatusMessage = string.Empty;
   }
@@ -128,7 +163,23 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     StatusMessage = string.Empty;
     try
     {
-      _settings.Save(_settings.Current with
+      var addinOptions = new Dictionary<string, IReadOnlyDictionary<string, string>>();
+      foreach (var page in _addinPages)
+      {
+        var values = page.Value.GetValues();
+        if (page.Value.Validate(values) is { } error)
+        {
+          ErrorMessage = error;
+          foreach (var category in Categories)
+            if (ReferenceEquals(category.Page, page.Value))
+              SelectedCategory = category;
+          return false;
+        }
+
+        addinOptions.Add(page.Key, values);
+      }
+
+      var settings = _settings.Current with
       {
         CheckForUpdatesOnStartup = General.CheckForUpdatesOnStartup,
         IncludePrereleaseUpdates = General.IncludePrereleaseUpdates,
@@ -141,7 +192,11 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
         ShowLineNumbers = Editor.Appearance.ShowLineNumbers,
         WordWrap = Editor.Appearance.WordWrap,
         TrimTrailingWhitespaceOnSave = Editor.CodeCleanup.TrimTrailingWhitespaceOnSave,
-      });
+      };
+      if (addinOptions.Count > 0)
+        _settings.Save(settings, addinOptions);
+      else
+        _settings.Save(settings);
 
       StatusMessage = "Settings saved.";
       return true;

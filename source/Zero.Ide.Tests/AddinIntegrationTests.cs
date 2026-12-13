@@ -307,6 +307,16 @@ public class AddinIntegrationTests
         var view = window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
         Assert.Contains(block => block.Text == heading, view.GetVisualDescendants().OfType<TextBlock>());
         Assert.Contains(block => block.Text == "No news is good news...", view.GetVisualDescendants().OfType<TextBlock>());
+
+        var newsSettings = view.FindControl<Button>("NewsSettingsButton")!;
+        Assert.AreEqual(useAddin, newsSettings.IsEnabled);
+
+        if (useAddin)
+        {
+          newsSettings.Command!.Execute(null);
+          dialogs.Verify(d => d.ShowOptionsAsync("welcome-page"), Times.Once);
+        }
+
         Assert.Contains(block => block.Text == "Coming soon...", view.GetVisualDescendants().OfType<TextBlock>());
         Assert.IsNull(shell.ActiveDocument);
         Assert.IsTrue(shell.CmdCloseDocument.CanExecute());

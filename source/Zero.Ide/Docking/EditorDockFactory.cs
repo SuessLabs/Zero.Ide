@@ -309,7 +309,7 @@ public sealed class EditorDockFactory : Factory
   }
 
   /// <summary>Opens the Welcome Page or activates its existing tab.</summary>
-  internal void ShowWelcomePage(Func<IdeWelcomePage> createPage)
+  internal void ShowWelcomePage(Func<IdeWelcomePage> createPage, Func<IWelcomeNewsProvider?> getNewsProvider)
   {
     if (_documents.VisibleDockables is { } documents)
       foreach (var item in documents)
@@ -320,7 +320,7 @@ public sealed class EditorDockFactory : Factory
           return;
         }
 
-    var document = new WelcomePageDocument(_owner, createPage())
+    var document = new WelcomePageDocument(_owner, createPage(), getNewsProvider())
     {
       Id = "Zero.Ide.WelcomePage",
       Title = "Welcome Page",

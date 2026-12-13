@@ -56,7 +56,24 @@ public sealed class IniSettingsService : ISettingsService
 
   public string? LoadError { get; private set; }
 
-  public void Save(IdeSettings settings)
+  public IReadOnlyDictionary<string, string> ReadAddinOptions(string key)
+  {
+    try
+    {
+      if (ReadValues().TryGetValue("Addin." + key, out var values))
+        return values;
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+      System.Diagnostics.Trace.TraceWarning($"Could not load add-in options for '{key}': {ex.Message}");
+    }
+
+    return new Dictionary<string, string>();
+  }
+
+  public void Save(IdeSettings settings) => Save(settings, new Dictionary<string, IReadOnlyDictionary<string, string>>());
+
+  public void Save(IdeSettings settings, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> addinOptions)
   {
     settings.Validate();
     // Re-read so settings owned by future versions or plugins are retained.
@@ -73,6 +90,10 @@ public sealed class IniSettingsService : ISettingsService
     Set(values, "Editor", "ShowLineNumbers", settings.ShowLineNumbers.ToString().ToLowerInvariant());
     Set(values, "Editor", "WordWrap", settings.WordWrap.ToString().ToLowerInvariant());
     Set(values, "CodeCleanup", "TrimTrailingWhitespaceOnSave", settings.TrimTrailingWhitespaceOnSave.ToString().ToLowerInvariant());
+
+    foreach (var page in addinOptions)
+      foreach (var field in page.Value)
+        Set(values, "Addin." + page.Key, field.Key, field.Value);
 
     Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
     var temporaryPath = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
