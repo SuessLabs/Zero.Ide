@@ -460,6 +460,29 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     NotifyActiveDocumentChanged();
   }
 
+  /// <summary>
+  ///   Removes the startup placeholder document when the only open document is an
+  ///   unmodified, empty, untitled document with no associated file.
+  /// </summary>
+  internal void RemoveStartupPlaceholder()
+  {
+    if (Documents is [var document] &&
+        document.File is null &&
+        document.Editor.FileName == "Untitled" &&
+        document.Editor.Text.Length == 0 &&
+       !document.IsModified)
+    {
+      RemoveDocument(document);
+    }
+  }
+
+  /// <summary>
+  ///   Configures an editor document for project text access and change notifications, then adds it to the document
+  ///   collection and docking layout.
+  /// </summary>
+  /// <remarks>Subscribes document and editor property change handlers before adding the document to
+  /// application-managed containers.</remarks>
+  /// <param name="document">The editor document to initialize and add.</param>
   private void AddDocument(EditorDocument document)
   {
     document.Editor.ReadProjectEntryText = ReadIntelliSenseProjectEntry;

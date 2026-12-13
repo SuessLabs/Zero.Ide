@@ -40,11 +40,15 @@ public partial class MainWindow : Window
   /// <param name="e">The window open notification.</param>
   protected override void OnOpened(EventArgs e)
   {
+    // On startup show only the Welcome Page and remove the placeholder "Untitled" document
+    if (Addins is not null && DataContext is MainWindowViewModel shell)
+    {
+      ShowWelcomePage();
+      shell.RemoveStartupPlaceholder();
+    }
+
     base.OnOpened(e);
     InitializeAddins();
-
-    if (Addins is not null)
-      ShowWelcomePage();
 
     Dispatcher.UIThread.Post(async () =>
     {
