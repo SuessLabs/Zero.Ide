@@ -1,26 +1,26 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
-// 
+//
 // Platform.cs
-//  
+//
 // Author:
 //       Damian Suess
 //       Michael Hutchinson <mhutch@xamarin.com>
-// 
+//
 // Copyright (c) 2026 Xeno Innovations, Inc. (http://xenoinnovations.com)
 // Copyright (c) 2011 Xamarin Inc. (http://xamarin.com)
-// 
+//
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
 // in the Software without restriction, including without limitation the rights
 // to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 // copies of the Software, and to permit persons to whom the Software is
 // furnished to do so, subject to the following conditions:
-// 
+//
 // The above copyright notice and this permission notice shall be included in
 // all copies or substantial portions of the Software.
-// 
+//
 // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
@@ -51,6 +51,8 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
   private static readonly char[] InvalidPathChars = Path.GetInvalidPathChars();
   private readonly string? _fileName;
 
+  public FilePath() => _fileName = null;
+
   public FilePath(string? name)
   {
     if (name != null &&
@@ -64,9 +66,9 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
   }
 
   /// <summary>
-  /// Returns a path in standard form, which can be used to be compared
-  /// for equality with other canonical paths. It is similar to FullPath,
-  /// but unlike FullPath, the directory "/a/b" is considered equal to "/a/b/"
+  ///   Returns a path in standard form, which can be used to be compared
+  ///   for equality with other canonical paths. It is similar to FullPath,
+  ///   but unlike FullPath, the directory "/a/b" is considered equal to "/a/b/"
   /// </summary>
   public FilePath CanonicalPath
   {
