@@ -48,7 +48,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   public MainWindowViewModel(EditorViewModel editor, IEditorDialogService dialogs, ISettingsService? settings = null,
     ICompilerService? compilerService = null, IProgramRunner? programRunner = null, IUpdateService? updates = null,
-    IDebugSession? debugSession = null, EditorExecutionCoordinator? executionCoordinator = null, IIdeEventService? events = null)
+    IDebugSession? debugSession = null, EditorExecutionCoordinator? executionCoordinator = null, IIdeEventService? events = null,
+    RecentWorkspaceService? recentWorkspaces = null)
   {
     _dialogs = dialogs;
     _settings = settings;
@@ -57,6 +58,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     _executionCoordinator = executionCoordinator ?? (compilerService is null ? null : new EditorExecutionCoordinator(compilerService, programRunner, events));
     _programRunner = programRunner;
     _updates = updates;
+    RecentWorkspaces = recentWorkspaces ?? new RecentWorkspaceService();
 
     settings?.SettingsChanged += (_, _) => NotifyThemeChanged();
 
@@ -83,6 +85,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       .ObservesProperty(() => HasClosableDocument);
 
     CmdOpenFolder = CreateCommand(OpenFolderAsync);
+    CmdNewProject = CreateCommand(NewProjectAsync);
+    CmdOpenProject = CreateCommand(OpenProjectAsync);
+
+    CmdOpenRecentWorkspace = new AsyncDelegateCommand<RecentWorkspace>(OpenRecentWorkspaceAsync,
+      item => item is not null && !IsBusy && !IsDebugging)
+      .ObservesProperty(() => IsBusy)
+      .ObservesProperty(() => IsDebugging);
+
     CmdShowSolutionExplorer = CreateCommand(ShowSolutionExplorerAsync);
     CmdExit = new DelegateCommand(
       () => _dialogs.CloseWindow(),
@@ -786,13 +796,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private async Task OpenFolderAsync()
   {
     var path = await _dialogs.OpenFolderAsync();
-    if (path is null)
-      return;
-
-    SolutionExplorer.LoadFolder(path);
-    SetStartupProject(null, manifestOpen: false);
-    DockFactory.ShowExplorer();
-    _events?.Publish(new WorkspaceOpenedEvent(Path.GetFullPath(path)));
+    if (path is not null)
+      OpenWorkspaceFolder(path);
   }
 
   private void RemoveDocument(EditorDocument document)

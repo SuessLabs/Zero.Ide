@@ -1,6 +1,7 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
+using System.IO;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -63,6 +64,9 @@ public partial class App : PrismApplication
 
     var settings = new IniSettingsService();
     containerRegistry.RegisterInstance<ISettingsService>(settings);
+    containerRegistry.RegisterInstance(new RecentWorkspaceService(
+      Path.Combine(Path.GetDirectoryName(settings.FilePath)!, "recent-workspaces.json")));
+
     RequestedThemeVariant = IdeThemes.GetVariant(settings.Current.Theme);
     settings.SettingsChanged += (_, _) => RequestedThemeVariant = IdeThemes.GetVariant(settings.Current.Theme);
 

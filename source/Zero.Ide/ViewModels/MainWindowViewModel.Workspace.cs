@@ -30,6 +30,14 @@ public partial class MainWindowViewModel
   /// <summary>Gets the command that saves the selected solution under a different path.</summary>
   public DelegateCommand CmdSaveSolutionAs { get; }
 
+  internal DelegateCommand CmdNewProject { get; }
+
+  internal DelegateCommand CmdOpenProject { get; }
+
+  internal AsyncDelegateCommand<RecentWorkspace> CmdOpenRecentWorkspace { get; }
+
+  internal RecentWorkspaceService RecentWorkspaces { get; }
+
   /// <summary>Renames a workspace file and retargets its open document while preserving unsaved edits and undo history.</summary>
   /// <param name="node">The real workspace file selected for renaming.</param>
   /// <param name="requestedName">The filename entered inline, or null to prompt with the modal rename dialog.</param>
@@ -120,9 +128,24 @@ public partial class MainWindowViewModel
     var name = Path.GetFileName(SolutionExplorer.SolutionPath);
     SolutionExplorer.ClearWorkspace();
     SetStartupProject(null, manifestOpen: false);
+
     _events?.Publish(new WorkspaceClosedEvent());
+
     Status = $"Closed {name}";
     return Task.CompletedTask;
+  }
+
+  private async Task NewProjectAsync()
+  {
+    var file = await _dialogs.SaveNewProjectAsync();
+    if (file is null)
+      return;
+
+    var path = Path.GetFullPath(file.TryGetLocalPath() ?? throw new InvalidOperationException("Choose a local project path."));
+    var workspace = await Task.Run(() => ProjectWorkspaceLoader.CreateProject(path));
+
+    ShowManifest(path, workspace);
+    Status = $"Created {Path.GetFileName(path)}";
   }
 
   /// <summary>Opens a solution or project and makes its startup project available to the build commands.</summary>
@@ -134,6 +157,64 @@ public partial class MainWindowViewModel
     var workspace = await Task.Run(() => ProjectWorkspaceLoader.Load(path));
     ShowManifest(path, workspace);
     Status = $"Opened {Path.GetFileName(path)}";
+  }
+
+  private async Task OpenProjectAsync()
+  {
+    var file = await _dialogs.OpenProjectOrSolutionAsync();
+    if (file is null)
+      return;
+
+    var path = file.TryGetLocalPath();
+    if (path is null || !ProjectWorkspaceLoader.IsManifest(path))
+      throw new InvalidOperationException("Choose a local .zero solution or .zproj project.");
+
+    await OpenManifestAsync(path);
+  }
+
+  private async Task OpenRecentWorkspaceAsync(RecentWorkspace? item)
+  {
+    if (item is null || IsBusy || IsDebugging)
+      return;
+
+    IsBusy = true;
+    try
+    {
+      if (!(item.IsFolder ? Directory.Exists(item.Path) : File.Exists(item.Path)))
+      {
+        RecentWorkspaces.Remove(item);
+        throw new FileNotFoundException($"The recent workspace is unavailable: {item.Path}");
+      }
+
+      if (item.IsFolder)
+        OpenWorkspaceFolder(item.Path);
+      else
+        await OpenManifestAsync(item.Path);
+    }
+    catch (Exception ex)
+    {
+      await _dialogs.ShowMessageAsync("Unable to open recent workspace", ex.Message);
+    }
+    finally
+    {
+      IsBusy = false;
+    }
+  }
+
+  private void OpenWorkspaceFolder(string path)
+  {
+    path = Path.GetFullPath(path);
+    if (!Directory.Exists(path))
+      throw new DirectoryNotFoundException($"The workspace folder is unavailable: {path}");
+
+    SolutionExplorer.LoadFolder(path);
+    SetStartupProject(null, manifestOpen: false);
+
+    DockFactory.ShowExplorer();
+    RecentWorkspaces.Record(path, isFolder: true);
+
+    _events?.Publish(new WorkspaceOpenedEvent(path));
+    Status = $"Opened {path}";
   }
 
   /// <summary>Gets a local solution path from the save picker.</summary>
@@ -337,6 +418,7 @@ public partial class MainWindowViewModel
 
     SetStartupProject(workspace.StartupProject, manifestOpen: true);
     DockFactory.ShowExplorer();
+    RecentWorkspaces.Record(path, isFolder: false);
 
     _events?.Publish(new WorkspaceOpenedEvent(Path.GetDirectoryName(path)!));
   }

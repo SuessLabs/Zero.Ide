@@ -12,10 +12,12 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Moq;
+using Prism.Commands;
 using Prism.Mvvm;
 using Zero.Ide.Addins;
 using Zero.Ide.Docking;
@@ -31,17 +33,27 @@ namespace Zero.Ide.Tests;
 public class AddinIntegrationTests
 {
   [TestMethod]
-  [DataRow(true, "Welcome to Zero Assembly Language")]
+  [DataRow(true, "Welcome to Zero IDE")]
   [DataRow(false, "Welcome to Zero IDE")]
-  public async Task WelcomePageUsesTheProviderOrFallbackAsync(bool useAddin, string heading)
+  public async Task WelcomePageCreatesAndReopensWorkspacesAsync(bool useAddin, string heading)
   {
     using var fixture = new TemporaryDirectory();
     using var host = useAddin ? new AddinHost() : null;
     host?.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "packages"));
 
-    await HeadlessTest.RunAsync(() =>
+    await HeadlessTest.RunAsync(async () =>
     {
-      using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>());
+      var projectPath = Path.Combine(fixture.Path, "Example.zproj");
+      var solutionPath = Path.Combine(fixture.Path, "Example.zero");
+      File.WriteAllText(solutionPath, """<Solution><Project Path="Example.zproj" /></Solution>""");
+      var workspacePath = Directory.CreateDirectory(Path.Combine(fixture.Path, "workspace")).FullName;
+      var historyPath = Path.Combine(fixture.Path, "workspace-history.json");
+      var recent = new RecentWorkspaceService(historyPath);
+      var dialogs = new Mock<IEditorDialogService>();
+      dialogs.Setup(d => d.SaveNewProjectAsync()).ReturnsAsync(StorageFile(projectPath));
+      dialogs.Setup(d => d.OpenProjectOrSolutionAsync()).ReturnsAsync(StorageFile(solutionPath));
+      dialogs.Setup(d => d.OpenFolderAsync()).ReturnsAsync(workspacePath);
+      using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, recentWorkspaces: recent);
       ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel)
         ? shell
         : Activator.CreateInstance(type)!);
@@ -64,13 +76,34 @@ public class AddinIntegrationTests
 
         var view = window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
         Assert.Contains(block => block.Text == heading, view.GetVisualDescendants().OfType<TextBlock>());
+        Assert.Contains(block => block.Text == "No news is good news...", view.GetVisualDescendants().OfType<TextBlock>());
+        Assert.Contains(block => block.Text == "Coming soon...", view.GetVisualDescendants().OfType<TextBlock>());
         Assert.IsNull(shell.ActiveDocument);
         Assert.IsTrue(shell.CmdCloseDocument.CanExecute());
         Assert.IsFalse(shell.CmdSave.CanExecute());
 
-        view.FindControl<Button>("NewFileButton")!.Command!.Execute(null);
+        await RunCommandAsync(() => view.FindControl<Button>("NewProjectButton")!.Command!.Execute(null));
+        Assert.IsTrue(File.Exists(Path.ChangeExtension(projectPath, ".zasm")));
+        Assert.AreEqual(projectPath, shell.SolutionExplorer.Roots[0].Path);
+        await RunCommandAsync(() => view.FindControl<Button>("OpenProjectButton")!.Command!.Execute(null));
+        await RunCommandAsync(shell.CmdOpenFolder.Execute);
+        CollectionAssert.AreEqual(new[] { workspacePath, solutionPath, projectPath }, recent.Items.Select(item => item.Path).ToArray());
+
+        foreach (var path in new[] { solutionPath, projectPath, workspacePath })
+        {
+          Dispatcher.UIThread.RunJobs();
+          window.UpdateLayout();
+          var button = view.GetVisualDescendants().OfType<Button>()
+            .Single(control => control.CommandParameter is RecentWorkspace item && item.Path == path);
+          Assert.IsInstanceOfType<AsyncDelegateCommand<RecentWorkspace>>(button.Command);
+          await ((AsyncDelegateCommand<RecentWorkspace>)button.Command).Execute((RecentWorkspace)button.CommandParameter!, null);
+          Assert.AreEqual(path, shell.SolutionExplorer.Roots[0].Path);
+          Assert.AreEqual(path, recent.Items[0].Path);
+        }
+
+        CollectionAssert.AreEqual(recent.Items.ToArray(), new RecentWorkspaceService(historyPath).Items.ToArray());
+        shell.CmdNew.Execute();
         Assert.IsNotNull(shell.ActiveDocument);
-        Assert.HasCount(2, shell.Documents);
 
         menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Assert.IsNull(shell.ActiveDocument);
@@ -87,7 +120,37 @@ public class AddinIntegrationTests
         Dispatcher.UIThread.RunJobs();
         ViewModelLocationProvider.SetDefaultViewModelFactory(type => Activator.CreateInstance(type)!);
       }
+
+      async Task RunCommandAsync(Action execute)
+      {
+        execute();
+        var deadline = Stopwatch.StartNew();
+        while (shell.IsBusy && deadline.Elapsed < TimeSpan.FromSeconds(5))
+          await Task.Delay(10);
+        Assert.IsFalse(shell.IsBusy);
+      }
     });
+
+    static IStorageFile StorageFile(string path) =>
+      Mock.Of<IStorageFile>(file => file.Path == new Uri(path) && file.Name == Path.GetFileName(path));
+  }
+
+  [TestMethod]
+  public void RecentWorkspacesKeepsTenUniqueEntriesAcrossSessions()
+  {
+    using var fixture = new TemporaryDirectory();
+    var historyPath = Path.Combine(fixture.Path, "recent.json");
+    var recent = new RecentWorkspaceService(historyPath);
+    for (var i = 0; i < 12; i++)
+      recent.Record(Path.Combine(fixture.Path, $"workspace-{i}"), isFolder: true);
+
+    var reopened = Path.Combine(fixture.Path, "workspace-2");
+    recent.Record(reopened + Path.DirectorySeparatorChar, isFolder: true);
+    var restored = new RecentWorkspaceService(historyPath);
+    Assert.HasCount(10, restored.Items);
+    Assert.AreEqual(reopened, restored.Items[0].Path);
+    Assert.DoesNotContain(item => Path.GetFileName(item.Path) == "workspace-1", restored.Items);
+    CollectionAssert.AreEqual(recent.Items.ToArray(), restored.Items.ToArray());
   }
 
   /// <summary>Verifies manifest discovery and the rendered Git panel follow the current workspace and show real Git changes.</summary>

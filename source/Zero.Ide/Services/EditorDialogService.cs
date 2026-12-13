@@ -136,6 +136,20 @@ public class EditorDialogService : IEditorDialogService
       ?? throw new InvalidOperationException("Select a local workspace folder.");
   }
 
+  public async Task<IStorageFile?> OpenProjectOrSolutionAsync()
+  {
+    var files = await Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+    {
+      Title = "Open solution or project",
+      FileTypeFilter = [new FilePickerFileType("Zero solutions and projects")
+      {
+        Patterns = [SourceFileExtensions.ZeroPattern, SourceFileExtensions.ProjectPattern],
+      }],
+    });
+
+    return files.Count > 0 ? files[0] : null;
+  }
+
   /// <summary>Prompts for a new filename using the shared Prism editor dialog.</summary>
   /// <param name="fileName">The filename to prepopulate, including its extension.</param>
   /// <returns>The entered filename on confirmation, or null when canceled.</returns>
@@ -169,6 +183,16 @@ public class EditorDialogService : IEditorDialogService
         FilePickerFileTypes.All,
         ],
       });
+
+  public Task<IStorageFile?> SaveNewProjectAsync() =>
+    Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+    {
+      Title = "New Zero project",
+      SuggestedFileName = "Project" + SourceFileExtensions.Project,
+      DefaultExtension = SourceFileExtensions.Project.TrimStart('.'),
+      ShowOverwritePrompt = false,
+      FileTypeChoices = [new FilePickerFileType("Zero project") { Patterns = [SourceFileExtensions.ProjectPattern] }],
+    });
 
   /// <inheritdoc />
   public async Task<IStorageFile?> SaveSolutionFileAsync(string suggestedName, string directory)
