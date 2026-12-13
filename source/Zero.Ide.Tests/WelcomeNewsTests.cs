@@ -29,6 +29,32 @@ namespace Zero.Ide.Tests;
 public sealed class WelcomeNewsTests
 {
   [TestMethod]
+  public async Task EnabledFeedsReturnHeadlinesEvenWhenAnotherFeedFailsAsync()
+  {
+    using var handler = new FixtureHandler();
+    using var client = new HttpClient(handler);
+    var provider = new WelcomeNewsProvider(client);
+    var settings = new Dictionary<string, string>
+    {
+      ["SuessLabsZero"] = "true",
+      ["HackerNews"] = "true",
+      ["HackTheBox"] = "false",
+      ["CustomFeed"] = "https://example.org/feed.xml",
+    };
+
+    var result = await provider.ReadNewsAsync(settings, CancellationToken.None);
+    Assert.AreSequenceEqual(
+      ["https://news.ycombinator.com/rss", "https://example.org/feed.xml"],
+      [.. handler.Requests],
+      Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
+
+    Assert.IsTrue(result.HasUnavailableFeed);
+    Assert.HasCount(1, result.Articles);
+    Assert.AreEqual("A headline", result.Articles[0].Title);
+    Assert.AreEqual(new Uri("https://news.ycombinator.com/story"), result.Articles[0].Link);
+  }
+
+  [TestMethod]
   public async Task OptionsPageLoadsFromAddinAndSavesValidFeedsAsync()
   {
     var fixture = Directory.CreateTempSubdirectory("zero-welcome-news-");
@@ -37,13 +63,16 @@ public sealed class WelcomeNewsTests
       using var addins = new AddinHost();
       addins.Discover(Path.Combine(fixture.FullName, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.FullName, "packages"));
       var path = Path.Combine(fixture.FullName, "settings.ini");
+
       await HeadlessTest.RunAsync(() =>
       {
         var settings = new IniSettingsService(path);
         var options = new OptionsDialogViewModel(settings, Mock.Of<IEditorDialogService>(), addins);
         var parameters = new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "welcome-page" } };
+
         options.OnDialogOpened(parameters);
         Assert.AreEqual("Welcome Page", options.PageTitle);
+
         var page = (AddinOptionsViewModel)options.SelectedCategory!.Page;
         Assert.AreEqual("https://www.hackthebox.com/blog/tag/news/rss.xml", page.Fields[2].Definition.Hint);
 
@@ -54,21 +83,28 @@ public sealed class WelcomeNewsTests
           Dispatcher.UIThread.RunJobs();
           window.UpdateLayout();
           var checkboxes = window.GetVisualDescendants().OfType<CheckBox>().Where(c => c.IsVisible).ToArray();
-          CollectionAssert.AreEqual(new[] { "SuessLabs.com Zero", "Hacker News", "Hack The Box News" },
+
+          Assert.AreSequenceEqual(
+            ["SuessLabs Zero", "Hacker News", "Hack The Box News"],
             checkboxes.Select(c => c.Content).ToArray());
+
           Assert.IsFalse(checkboxes[0].IsEffectivelyEnabled);
+
           checkboxes[1].IsChecked = true;
           page.Fields[3].Value = "file:///tmp/feed.xml";
           options.CmdApply.Execute();
-          StringAssert.Contains(options.ErrorMessage, "HTTP or HTTPS");
+
+          Assert.Contains("HTTP or HTTPS", options.ErrorMessage);
           Assert.IsFalse(File.Exists(path));
 
           page.Fields[3].Value = "https://example.org/news.xml";
           options.CmdApply.Execute();
           Assert.AreEqual("Settings saved.", options.StatusMessage);
+
           var saved = new IniSettingsService(path).ReadAddinOptions("welcome-page");
           Assert.AreEqual("true", saved["HackerNews"]);
           Assert.AreEqual("https://example.org/news.xml", saved["CustomFeed"]);
+
           page.Fields[3].Value = "https://example.org/draft.xml";
           options.OnDialogOpened(parameters);
           Assert.AreEqual("https://example.org/news.xml", page.Fields[3].Value);
@@ -95,15 +131,19 @@ public sealed class WelcomeNewsTests
       {
         using var client = new HttpClient(new FixtureHandler());
         var settings = new IniSettingsService(Path.Combine(fixture.FullName, "settings.ini"));
+
         using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>(), settings);
+
         var document = new WelcomePageDocument(shell, new IdeWelcomePage("Welcome", ""), new WelcomeNewsProvider(client));
         var view = new WelcomePageView { DataContext = document };
         var window = new Window { Content = view, Width = 900, Height = 750 };
+
         try
         {
           window.Show();
           Assert.IsEmpty(document.Articles);
           var refreshed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
           document.PropertyChanged += (_, e) =>
           {
             if (e.PropertyName == nameof(WelcomePageDocument.Articles) && document.Articles.Count > 0)
@@ -114,7 +154,8 @@ public sealed class WelcomeNewsTests
             ["welcome-page"] = new Dictionary<string, string> { ["HackerNews"] = "true" },
           });
 
-          await refreshed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+          await refreshed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+
           Dispatcher.UIThread.RunJobs();
           window.UpdateLayout();
           Assert.Contains(block => block.Text == "A headline", view.GetVisualDescendants().OfType<TextBlock>());
@@ -129,28 +170,6 @@ public sealed class WelcomeNewsTests
     {
       fixture.Delete(recursive: true);
     }
-  }
-
-  [TestMethod]
-  public async Task EnabledFeedsReturnHeadlinesEvenWhenAnotherFeedFailsAsync()
-  {
-    using var handler = new FixtureHandler();
-    using var client = new HttpClient(handler);
-    var provider = new WelcomeNewsProvider(client);
-    var settings = new Dictionary<string, string>
-    {
-      ["SuessLabsZero"] = "true",
-      ["HackerNews"] = "true",
-      ["HackTheBox"] = "false",
-      ["CustomFeed"] = "https://example.org/feed.xml",
-    };
-    var result = await provider.ReadNewsAsync(settings, CancellationToken.None);
-    CollectionAssert.AreEquivalent(new[] { "https://news.ycombinator.com/rss", "https://example.org/feed.xml" },
-      handler.Requests.ToArray());
-    Assert.IsTrue(result.HasUnavailableFeed);
-    Assert.HasCount(1, result.Articles);
-    Assert.AreEqual("A headline", result.Articles[0].Title);
-    Assert.AreEqual(new Uri("https://news.ycombinator.com/story"), result.Articles[0].Link);
   }
 
   private sealed class FixtureHandler : HttpMessageHandler
@@ -177,4 +196,6 @@ public sealed class WelcomeNewsTests
       });
     }
   }
+
+  public TestContext TestContext { get; set; }
 }
