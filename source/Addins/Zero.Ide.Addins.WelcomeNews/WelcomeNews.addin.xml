@@ -1,0 +1,21 @@
+<Addin id="Zero.Ide.Addins.WelcomeNews"
+       version="1.0"
+       name="Welcome Page News"
+       category="IDE"
+       description="Configures RSS feeds and displays their headlines on the Welcome Page.">
+  <Runtime>
+    <Import assembly="Zero.Ide.Addins.WelcomeNews.dll" />
+  </Runtime>
+  
+  <Dependencies>
+    <Addin id="Zero.Ide" version="1.0" />
+  </Dependencies>
+
+  <Extension path="/Zero/Ide/OptionsPages">
+    <OptionsPage id="Zero.Ide.Options.WelcomePage" class="Zero.Ide.Addins.WelcomeNews.WelcomeNewsProvider" />
+  </Extension>
+
+  <Extension path="/Zero/Ide/WelcomePage/NewsProviders">
+    <Provider id="Zero.Ide.WelcomePage.News" class="Zero.Ide.Addins.WelcomeNews.WelcomeNewsProvider" />
+  </Extension>
+</Addin>

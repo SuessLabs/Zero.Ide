@@ -20,14 +20,6 @@ public partial class MainWindow
   /// <summary>Gets or sets the application-owned registry shared with the compiler service.</summary>
   internal AddinHost? Addins { get; set; }
 
-  private void OnWelcomePageClick(object? sender, RoutedEventArgs e) => ShowWelcomePage();
-
-  private void ShowWelcomePage()
-  {
-    if (DataContext is MainWindowViewModel shell)
-      shell.DockFactory.ShowWelcomePage(CreateWelcomePage);
-  }
-
   private IdeWelcomePage CreateWelcomePage()
   {
     try
@@ -43,6 +35,19 @@ public partial class MainWindow
     return new IdeWelcomePage(
       "Welcome to Zero IDE",
       "Open a .zero solution or a .zproj project to build and debug from the IDE.");
+  }
+
+  private IWelcomeNewsProvider? GetWelcomeNewsProvider()
+  {
+    try
+    {
+      return Addins?.GetWelcomeNewsProvider();
+    }
+    catch (Exception ex)
+    {
+      Trace.TraceError(ex.ToString());
+      return null;
+    }
   }
 
   /// <summary>Loads Tools menu metadata from the IDE installation and the user's add-in directory.</summary>
@@ -89,6 +94,8 @@ public partial class MainWindow
       await new AddinManagerWindow(host).ShowDialog(this);
   }
 
+  private void OnWelcomePageClick(object? sender, RoutedEventArgs e) => ShowWelcomePage();
+
   /// <summary>Removes contributed menu items before their command instances are disposed.</summary>
   private void RemoveAddinMenuItems()
   {
@@ -96,5 +103,11 @@ public partial class MainWindow
       ToolsMenu.Items.Remove(item);
 
     _addinMenuItems.Clear();
+  }
+
+  private void ShowWelcomePage()
+  {
+    if (DataContext is MainWindowViewModel shell)
+      shell.DockFactory.ShowWelcomePage(CreateWelcomePage, GetWelcomeNewsProvider);
   }
 }

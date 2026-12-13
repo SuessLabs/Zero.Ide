@@ -59,4 +59,6 @@ public interface IEditorDialogService
   Task ShowMessageAsync(string title, string message);
 
   Task ShowOptionsAsync();
+
+  Task ShowOptionsAsync(string categoryKey) => ShowOptionsAsync();
 }

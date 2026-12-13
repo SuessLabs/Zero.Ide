@@ -24,6 +24,14 @@
     <ExtensionNode name="Bundle" />
   </ExtensionPoint>
 
+  <ExtensionPoint path="/Zero/Ide/OptionsPages">
+    <ExtensionNode name="OptionsPage" />
+  </ExtensionPoint>
+
+  <ExtensionPoint path="/Zero/Ide/WelcomePage/NewsProviders">
+    <ExtensionNode name="Provider" />
+  </ExtensionPoint>
+
   <ExtensionPoint path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
     <ExtensionNode name="Type" />
   </ExtensionPoint>

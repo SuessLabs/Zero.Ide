@@ -19,9 +19,10 @@ public sealed class AddinHost : IDisposable
   private const string DefaultCompilerId = "Zero.Ide.Compiler.Zero";
   private const string EditorBundlesPath = "/Zero/Ide/Editor/Bundles";
   private const string OptionsAnchorId = "Zero.Ide.Tools.Options";
+  private const string OptionsPagesPath = "/Zero/Ide/OptionsPages";
   private const string TextEditorExtensionsPath = "/Zero/Ide/TextEditorExtensions";
+  private const string WelcomeNewsProvidersPath = "/Zero/Ide/WelcomePage/NewsProviders";
   private const string WelcomePageProvidersPath = "/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider";
-
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
   private readonly AddinEngine _engine = new();
 
@@ -140,6 +141,21 @@ public sealed class AddinHost : IDisposable
     return _editorSyntaxBundles.GetValueOrDefault(extension);
   }
 
+  /// <summary>Loads Options pages contributed by installed add-ins.</summary>
+  public IReadOnlyList<IOptionsPageProvider> GetOptionsPages()
+  {
+    EnsureDefaultRegistry();
+    return ReadContributions<IOptionsPageProvider>(OptionsPagesPath);
+  }
+
+  /// <summary>Loads the first available provider for the Welcome Page news column.</summary>
+  public IWelcomeNewsProvider? GetWelcomeNewsProvider()
+  {
+    EnsureDefaultRegistry();
+    var providers = ReadContributions<IWelcomeNewsProvider>(WelcomeNewsProvidersPath);
+    return providers.Count > 0 ? providers[0] : null;
+  }
+
   /// <summary>Opens a setup registry without changing the extension instances running in this session.</summary>
   public AddinManagement OpenManagement()
   {
@@ -220,6 +236,25 @@ public sealed class AddinHost : IDisposable
     }
 
     return commands;
+  }
+
+  private List<T> ReadContributions<T>(string path)
+  {
+    var providers = new List<T>();
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
+    {
+      try
+      {
+        if (node.CreateInstance() is T provider)
+          providers.Add(provider);
+      }
+      catch (Exception ex)
+      {
+        System.Diagnostics.Trace.TraceError($"Could not load add-in extension '{node.Id}': {ex}");
+      }
+    }
+
+    return providers;
   }
 
   private Dictionary<string, T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)

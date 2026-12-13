@@ -17,7 +17,8 @@ Zero IDE makes use of the Lite.Addins library, a hard-fork of the vererable Mono
 | `/Zero/Ide/TextEditorExtensions` | `Class` | Editor completion and hover help through `IEditorIntelliSenseProvider`. |
 | `/Zero/Ide/Editor/Bundles` | `Bundle` | Syntax highlighting through `IEditorSyntaxBundle`. |
 | `/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider` | `Type` | Welcome Page content through `IWelcomePageProvider`. |
-| `/Zero/Ide/OptionsPages`      |                    | Pages beneath Tools > Options.                                                                                   |
+| `/Zero/Ide/OptionsPages` | `OptionsPage` | Pages beneath Tools > Options through `IOptionsPageProvider`. |
+| `/Zero/Ide/WelcomePage/NewsProviders` | `Provider` | News headlines supplied through `IWelcomeNewsProvider`. |
 
 ## `/Zero/Ide/Commands` (Command)
 

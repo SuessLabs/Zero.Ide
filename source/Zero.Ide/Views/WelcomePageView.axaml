@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dock="using:Zero.Ide.Docking"
+             xmlns:sdk="using:Zero.Ide.Extensibility"
              xmlns:services="using:Zero.Ide.Services"
              xmlns:views="using:Zero.Ide.Views"
              x:Class="Zero.Ide.Views.WelcomePageView"
@@ -94,15 +95,35 @@
                          VerticalAlignment="Center"
                          Classes="welcome-heading" />
               <Button Content="⚙"
+                      x:Name="NewsSettingsButton"
                       Grid.Column="1"
                       Padding="6,2"
                       AutomationProperties.Name="Welcome Page settings"
+                      Command="{Binding NewsSettings}"
                       FontSize="17"
-                      IsEnabled="False" />
+                      IsEnabled="{Binding HasNewsProvider}" />
             </Grid>
-            <TextBlock Text="No news is good news..."
+            <TextBlock Text="{Binding NewsStatus}"
                        Foreground="{DynamicResource IdeSecondaryBrush}"
+                       IsVisible="{Binding HasNewsStatus}"
                        TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Articles}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="sdk:IdeNewsArticle">
+                  <Button Margin="0,0,0,4"
+                          Padding="8,6"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Left"
+                          Click="OnNewsArticleClickAsync"
+                          ToolTip.Tip="{Binding Link}">
+                    <TextBlock Text="{Binding Title}"
+                               MaxLines="3"
+                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="Wrap" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
         </Border>
         <Border Grid.Column="2" Classes="welcome-column">
