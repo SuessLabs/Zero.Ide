@@ -6,7 +6,7 @@ using Zero.Ide.Services;
 
 var destination = Path.GetFullPath(args.Length > 0 ? args[0] : "docs/images/ide-execution");
 Directory.CreateDirectory(destination);
-foreach (var mode in Enum.GetValues<EditorExecutionMode>())
+foreach (var mode in Enum.GetValues<BuildExecutionMode>())
 {
   var path = Path.Combine(destination, $"{mode.ToString().ToLowerInvariant()}.dot");
   File.WriteAllText(path, EditorExecutionCoordinator.ExportStateDiagram(mode), new UTF8Encoding(false));
