@@ -14,7 +14,7 @@ public static class BrandingService
 
   public static readonly string? ProfileDirectoryName;
 
-  private static string _applicationLongName;
+  private static string _applicationLongName = DefaultApplicationName;
   private static string _applicationName = DefaultApplicationName;
   private static XDocument? _brandingDocument;
   private static XDocument? _localizedBrandingDocument;

@@ -70,6 +70,10 @@ on the IDE executable or its internal view models.
 
 [Zero IDE Add-ins](ide-addins.md)
 
+## Stored Data
+
+See, [Cached Files](ide-cached-files.md) for more information about data created and stored.
+
 ## First Milestone
 
 Open **Tools > Build Monitor** in a rebuilt IDE, then build a ZASM file. The

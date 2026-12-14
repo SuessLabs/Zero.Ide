@@ -44,41 +44,27 @@ public class UserProfileService
   /// <summary>User-visible root location for user-created data files such as templates, snippets and color schemes.</summary>
   public FilePath UserDataRoot { get; private set; }
 
-  /// <summary>
-  ///   Creates a Windows-specific user profile configuration with application data directories
-  ///   under roaming and local application data roots.
-  /// </summary>
-  /// <remarks>Uses the current user's ApplicationData and LocalApplicationData folders as base paths.</remarks>
-  /// <param name="version">Version string used to resolve the application identifier for profile directory names.</param>
-  /// <returns>
-  ///   A UserProfileService populated with user data, configuration, install, log, cache, and
-  ///   temporary directory paths for Windows.
-  /// </returns>
-  internal UserProfileService ForWindows(string version)
+  /// <summary>Gets a location by its ID.</summary>
+  internal FilePath GetLocation(UserDataKind kind)
   {
-    string appId = GetAppId(version);
-    FilePath local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    FilePath roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-
-    // Windows KNOWNFOLDERID GUID for the LocalLow user profile folder (FOLDERID_LocalAppDataLow)
-    ////FilePath localLow = GetKnownFolderPath (new Guid ("A520A1A4-1780-4FF6-BD18-167343C5AF16"));
-
-    local = local.Combine(appId);
-    roaming = roaming.Combine(appId);
-
-    return new UserProfileService()
+    return kind switch
     {
-      UserDataRoot = roaming,
-      ConfigDir = roaming.Combine("Config"),
-      LocalConfigDir = local.Combine("Config"),
-      LocalInstallDir = local.Combine("LocalInstall"),
-      LogDir = local.Combine("Logs"),
-      CacheDir = local.Combine("Cache"),
-      TempDir = local.Combine("Temp"),
+      UserDataKind.LocalInstall => LocalInstallDir,
+      UserDataKind.Cache => CacheDir,
+      UserDataKind.UserData => UserDataRoot,
+      UserDataKind.Logs => LogDir,
+      UserDataKind.Config => ConfigDir,
+      UserDataKind.LocalConfig => LocalConfigDir,
+      UserDataKind.Temp => TempDir,
+      _ => throw new ArgumentException("Unknown UserDataLocation:" + kind.ToString()),
     };
   }
 
-  internal UserProfileService ForMac(string version)
+  /// <summary>Creates a macOS user profile configuration using the resolved application identifier under the user's Library folder.</summary>
+  /// <remarks>Uses paths under ~/Library, including Preferences, Caches, Logs, and Application Support.</remarks>
+  /// <param name="version">Product version used to resolve the application identifier.</param>
+  /// <returns>A UserProfileService configured with macOS paths for user data, preferences, cache, logs, local install, and temporary files.</returns>
+  internal UserProfileService GetMacLayout(string version)
   {
     string appId = GetAppId(version);
     FilePath home = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
@@ -102,7 +88,25 @@ public class UserProfileService
     };
   }
 
-  internal UserProfileService ForUnix(string version)
+  /// <summary>Gets a <see cref="UserProfileService"/> based on the operating system and the specified profile version.</summary>
+  /// <param name="profileVersion">Profile version to load.</param>
+  /// <returns>A <see cref="UserProfileService"/> configured for Windows, macOS, or Unix.</returns>
+  internal UserProfileService GetProfile(string profileVersion)
+  {
+    ////var brandedEnvVar = BrandingService.BrandEnvironmentVariable(PROFILE_ENV_VAR);
+    ////FilePath testProfileRoot = Environment.GetEnvironmentVariable(brandedEnvVar);
+    ////if (!testProfileRoot.IsNullOrEmpty)
+    ////  return UserProfileService.ForTest(profileVersion, testProfileRoot);
+
+    if (OperatingSystem.IsWindows())
+      return GetWindowsLayout(profileVersion);
+    else if (OperatingSystem.IsMacOS())
+      return GetMacLayout(profileVersion);
+    else
+      return GetUnixLayout(profileVersion);
+  }
+
+  internal UserProfileService GetUnixLayout(string version)
   {
     FilePath home = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
     FilePath xdgDataHome = new(Environment.GetEnvironmentVariable("XDG_DATA_HOME"));
@@ -135,40 +139,44 @@ public class UserProfileService
     };
   }
 
-  /// <summary>Gets a location by its ID.</summary>
-  internal FilePath GetLocation(UserDataKind kind)
+  /// <summary>
+  ///   Creates a Windows-specific user profile configuration with application data directories
+  ///   under roaming and local application data roots.
+  /// </summary>
+  /// <remarks>Uses the current user's ApplicationData and LocalApplicationData folders as base paths.</remarks>
+  /// <param name="version">Version string used to resolve the application identifier for profile directory names.</param>
+  /// <returns>
+  ///   A UserProfileService populated with user data, configuration, install, log, cache, and
+  ///   temporary directory paths for Windows.
+  /// </returns>
+  internal UserProfileService GetWindowsLayout(string version)
   {
-    return kind switch
+    string appId = GetAppId(version);
+    FilePath local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    FilePath roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+    // Windows KNOWNFOLDERID GUID for the LocalLow user profile folder (FOLDERID_LocalAppDataLow)
+    ////FilePath localLow = GetKnownFolderPath (new Guid ("A520A1A4-1780-4FF6-BD18-167343C5AF16"));
+
+    local = local.Combine(appId);
+    roaming = roaming.Combine(appId);
+
+    return new UserProfileService()
     {
-      UserDataKind.LocalInstall => LocalInstallDir,
-      UserDataKind.Cache => CacheDir,
-      UserDataKind.UserData => UserDataRoot,
-      UserDataKind.Logs => LogDir,
-      UserDataKind.Config => ConfigDir,
-      UserDataKind.LocalConfig => LocalConfigDir,
-      UserDataKind.Temp => TempDir,
-      _ => throw new ArgumentException("Unknown UserDataLocation:" + kind.ToString()),
+      UserDataRoot = roaming,
+      ConfigDir = roaming.Combine("Config"),
+      LocalConfigDir = local.Combine("Config"),
+      LocalInstallDir = local.Combine("LocalInstall"),
+      LogDir = local.Combine("Logs"),
+      CacheDir = local.Combine("Cache"),
+      TempDir = local.Combine("Temp"),
     };
   }
 
-  /// <summary>Gets a <see cref="UserProfileService"/> based on the operating system and the specified profile version.</summary>
-  /// <param name="profileVersion">Profile version to load.</param>
-  /// <returns>A <see cref="UserProfileService"/> configured for Windows, macOS, or Unix.</returns>
-  internal UserProfileService GetProfile(string profileVersion)
-  {
-    ////var brandedEnvVar = BrandingService.BrandEnvironmentVariable(PROFILE_ENV_VAR);
-    ////FilePath testProfileRoot = Environment.GetEnvironmentVariable(brandedEnvVar);
-    ////if (!testProfileRoot.IsNullOrEmpty)
-    ////  return UserProfileService.ForTest(profileVersion, testProfileRoot);
-
-    if (OperatingSystem.IsWindows())
-      return ForWindows(profileVersion);
-    else if (OperatingSystem.IsMacOS())
-      return ForMac(profileVersion);
-    else
-      return ForUnix(profileVersion);
-  }
-
+  /// <summary>Builds the application identifier by combining the profile directory name and version.</summary>
+  /// <remarks>Uses the profile directory name when available; otherwise uses the default application name.</remarks>
+  /// <param name="version">The version segment to append to the profile directory name.</param>
+  /// <returns>A combined identifier string in the form of profile directory name and version.</returns>
   private static string GetAppId(string version)
   {
     string profileDirectoryName = BrandingService.ProfileDirectoryName
