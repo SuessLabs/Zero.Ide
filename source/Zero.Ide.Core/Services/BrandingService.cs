@@ -10,11 +10,12 @@ namespace Zero.Ide.Core.Services;
 public static class BrandingService
 {
   public const string DefaultApplicationName = "ZeroIDE";
+  public const string DefaultEnvironmentVariable = "ZERO_IDE";
 
   public static readonly string? ProfileDirectoryName;
 
+  private static string _applicationLongName;
   private static string _applicationName = DefaultApplicationName;
-
   private static XDocument? _brandingDocument;
   private static XDocument? _localizedBrandingDocument;
 
@@ -25,6 +26,23 @@ public static class BrandingService
   }
 
   public static event EventHandler? ApplicationNameChanged;
+
+  public static string ApplicationLongName
+  {
+    get => _applicationLongName;
+
+    set
+    {
+      if (string.IsNullOrEmpty(value))
+        value = DefaultApplicationName;
+
+      if (_applicationLongName != value)
+      {
+        _applicationLongName = value;
+        OnApplicationNameChanged();
+      }
+    }
+  }
 
   public static string ApplicationName
   {
@@ -41,6 +59,21 @@ public static class BrandingService
         OnApplicationNameChanged();
       }
     }
+  }
+
+  public static string BrandApplicationLongName(string s)
+  {
+    return s.Replace(DefaultApplicationName, ApplicationLongName);
+  }
+
+  public static string BrandApplicationName(string s)
+  {
+    return s.Replace(DefaultApplicationName, ApplicationName);
+  }
+
+  public static string BrandEnvironmentVariable(string envVar)
+  {
+    return envVar.Replace(DefaultEnvironmentVariable, ProfileDirectoryName?.ToUpper());
   }
 
   public static XElement? GetElement(params string[] keyPath)

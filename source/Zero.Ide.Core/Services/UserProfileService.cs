@@ -105,16 +105,16 @@ public class UserProfileService
   internal UserProfileService ForUnix(string version)
   {
     FilePath home = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
-    FilePath xdgDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+    FilePath xdgDataHome = new(Environment.GetEnvironmentVariable("XDG_DATA_HOME"));
 
     if (xdgDataHome.IsNullOrEmpty)
       xdgDataHome = home.Combine(".local", "share");
 
-    FilePath xdgConfigHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+    FilePath xdgConfigHome = new(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME"));
     if (xdgConfigHome.IsNullOrEmpty)
       xdgConfigHome = home.Combine(".config");
 
-    FilePath xdgCacheHome = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
+    FilePath xdgCacheHome = new(Environment.GetEnvironmentVariable("XDG_CACHE_HOME"));
     if (xdgCacheHome.IsNullOrEmpty)
       xdgCacheHome = home.Combine(".cache");
 
@@ -169,8 +169,11 @@ public class UserProfileService
       return ForUnix(profileVersion);
   }
 
-  private string GetAppId(string version)
+  private static string GetAppId(string version)
   {
-    return System.IO.Path.Combine(BrandingService.ProfileDirectoryName, version);
+    string profileDirectoryName = BrandingService.ProfileDirectoryName
+      ?? BrandingService.DefaultApplicationName;
+
+    return System.IO.Path.Combine(profileDirectoryName, version);
   }
 }
