@@ -22,24 +22,21 @@ internal sealed class WelcomePageDocument(MainWindowViewModel shell, IdeWelcomeP
   private IReadOnlyList<IdeNewsArticle> _articles = [];
   private string _newsStatus = "No news is good news...";
 
-  public ICommand NewProject => shell.CmdNewProject;
-
-  public ICommand OpenProject => shell.CmdOpenProject;
-
-  public ICommand OpenRecent => shell.CmdOpenRecentWorkspace;
-
-  public ICommand? NewsSettings { get; } = newsProvider is null ? null : shell.CreateWelcomeNewsSettingsCommand(newsProvider.OptionsKey);
-  public bool HasNewsProvider => NewsSettings is not null;
-  public IdeWelcomePage Page { get; } = page;
-  public ReadOnlyObservableCollection<RecentWorkspace> Recent => shell.RecentWorkspaces.Items;
-
-  internal ISettingsService? Settings => shell.SettingsService;
-
   public IReadOnlyList<IdeNewsArticle> Articles
   {
     get => _articles;
     private set => SetProperty(ref _articles, value);
   }
+
+  public bool HasNewsProvider => NewsSettings is not null;
+
+  public bool HasNewsStatus => NewsStatus.Length > 0;
+
+  public ICommand NewProject => shell.CmdNewProject;
+
+  public ICommand? NewsSettings { get; } = newsProvider is null
+    ? null
+    : shell.CreateWelcomeNewsSettingsCommand(newsProvider.OptionsKey);
 
   public string NewsStatus
   {
@@ -51,7 +48,15 @@ internal sealed class WelcomePageDocument(MainWindowViewModel shell, IdeWelcomeP
     }
   }
 
-  public bool HasNewsStatus => NewsStatus.Length > 0;
+  public ICommand OpenProject => shell.CmdOpenProject;
+
+  public ICommand OpenRecent => shell.CmdOpenRecentWorkspace;
+
+  public IdeWelcomePage Page { get; } = page;
+
+  public ReadOnlyObservableCollection<RecentWorkspace> Recent => shell.RecentWorkspaces.Items;
+
+  internal ISettingsService? Settings => shell.SettingsService;
 
   internal async Task RefreshNewsAsync(CancellationToken cancellationToken)
   {

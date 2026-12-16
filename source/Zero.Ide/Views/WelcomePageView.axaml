@@ -88,6 +88,8 @@
             </ItemsControl>
           </StackPanel>
         </Border>
+
+        <!-- Column-1: News -->
         <Border Grid.Column="1" Classes="welcome-column">
           <StackPanel Spacing="10">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
@@ -107,25 +109,29 @@
                        Foreground="{DynamicResource IdeSecondaryBrush}"
                        IsVisible="{Binding HasNewsStatus}"
                        TextWrapping="Wrap" />
-            <ItemsControl ItemsSource="{Binding Articles}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="sdk:IdeNewsArticle">
-                  <Button Margin="0,0,0,4"
-                          Padding="8,6"
-                          HorizontalAlignment="Stretch"
-                          HorizontalContentAlignment="Left"
-                          Click="OnNewsArticleClickAsync"
-                          ToolTip.Tip="{Binding Link}">
-                    <TextBlock Text="{Binding Title}"
-                               MaxLines="3"
-                               TextTrimming="CharacterEllipsis"
-                               TextWrapping="Wrap" />
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <ScrollViewer Height="400">
+              <ItemsControl ItemsSource="{Binding Articles}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="sdk:IdeNewsArticle">
+                    <Button Margin="0,0,0,4"
+                            Padding="8,6"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Click="OnNewsArticleClickAsync"
+                            ToolTip.Tip="{Binding Link}">
+                      <TextBlock Text="{Binding Title}"
+                                 MaxLines="3"
+                                 TextTrimming="CharacterEllipsis"
+                                 TextWrapping="Wrap" />
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
           </StackPanel>
         </Border>
+
+        <!-- Column-2: Tips -->
         <Border Grid.Column="2" Classes="welcome-column">
           <StackPanel Spacing="10">
             <TextBlock Text="Tips" Classes="welcome-heading" />
