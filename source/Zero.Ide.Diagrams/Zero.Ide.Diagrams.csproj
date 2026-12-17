@@ -8,6 +8,7 @@
     <BaseOutputPath>../../output/Zero.Ide.Diagrams/</BaseOutputPath>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Lite.StateMachine.DotGraph" />
     <ProjectReference Include="../Zero.Ide/Zero.Ide.csproj" />
   </ItemGroup>
 </Project>
