@@ -116,10 +116,15 @@ Section "Zero IDE and Zero CLI (required)" Core
   
   CreateShortcut "$SMPROGRAMS\SuessLabs Zero\Zero IDE.lnk" "$INSTDIR\ide\Zero.Ide.exe"
   !insertmacro RegisterProduct
+
   WriteRegStr HKLM "${IDE_CAPABILITIES}" "ApplicationName" "Zero IDE"
-  WriteRegStr HKLM "${IDE_CAPABILITIES}" "ApplicationDescription" "Open Zero solutions and projects."
+  WriteRegStr HKLM "${IDE_CAPABILITIES}" "ApplicationDescription" "Open Zero solutions, projects, and source files."
+
   !insertmacro RegisterIdeFileType ".zero" "SuessLabs.Zero.Solution" "Zero Solution"
   !insertmacro RegisterIdeFileType ".zproj" "SuessLabs.Zero.Project" "Zero Project"
+  !insertmacro RegisterIdeFileType ".zasm" "SuessLabs.Zero.Assembly" "Zero Assembly Source"
+  !insertmacro RegisterIdeFileType ".zsrc" "SuessLabs.Zero.Source" "Zero Source"
+
   WriteRegStr HKLM "Software\RegisteredApplications" "Zero IDE" "${IDE_CAPABILITIES}"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
@@ -129,6 +134,8 @@ Section "Uninstall"
   ; Remove registered files
   !insertmacro UnregisterIdeFileType ".zero" "SuessLabs.Zero.Solution"
   !insertmacro UnregisterIdeFileType ".zproj" "SuessLabs.Zero.Project"
+  !insertmacro UnregisterIdeFileType ".zasm" "SuessLabs.Zero.Assembly"
+  !insertmacro UnregisterIdeFileType ".zsrc" "SuessLabs.Zero.Source"
   DeleteRegValue HKLM "Software\RegisteredApplications" "Zero IDE"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 

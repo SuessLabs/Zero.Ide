@@ -2,9 +2,12 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Zero.Ide.Models;
+using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Views;
@@ -14,8 +17,8 @@ public partial class MainWindow : Window
   private bool _allowClose;
   private bool _confirmingClose;
 
-  /// <summary>Gets or sets the solution or project path supplied at application startup.</summary>
-  internal string? StartupWorkspacePath { get; set; }
+  /// <summary>Gets or sets the file path supplied at application startup.</summary>
+  internal string? StartupFilePath { get; set; }
 
   public MainWindow()
   {
@@ -39,7 +42,7 @@ public partial class MainWindow : Window
     base.OnClosed(e);
   }
 
-  /// <summary>Loads add-in contributions and queues workspace opening and the update check after rendering.</summary>
+  /// <summary>Loads add-in contributions and queues file opening and the update check after rendering.</summary>
   /// <param name="e">The window open notification.</param>
   protected override void OnOpened(EventArgs e)
   {
@@ -53,15 +56,17 @@ public partial class MainWindow : Window
     base.OnOpened(e);
     InitializeAddins();
 
-    var workspacePath = StartupWorkspacePath;
-    StartupWorkspacePath = null;
+    var path = StartupFilePath;
+    StartupFilePath = null;
     Dispatcher.UIThread.Post(async () =>
     {
       if (!IsVisible || DataContext is not MainWindowViewModel viewModel)
         return;
 
-      if (workspacePath is not null)
-        await viewModel.OpenWorkspaceFileAsync(workspacePath);
+      if (path is not null &&
+          (ProjectWorkspaceLoader.IsManifest(path) ||
+           Path.GetExtension(path).ToLowerInvariant() is SourceFileExtensions.Assembly or SourceFileExtensions.Source))
+        await viewModel.OpenWorkspaceFileAsync(path);
 
       if (IsVisible)
         await viewModel.CheckForUpdatesOnStartupAsync();
