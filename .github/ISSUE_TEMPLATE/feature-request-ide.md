@@ -2,9 +2,10 @@
 name: IDE Feature Request
 about: Suggest an idea for this project
 title: "[Request] [IDE] "
-labels: IDE, enhancement, not-reviewed
+labels: enhancement
 assignees: ''
 type: Feature
+
 ---
 
 ## Description

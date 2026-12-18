@@ -1,10 +1,11 @@
 ---
-name: Zero Assembly Feature Request
-about: Suggest an idea for this project
-title: "[Request] [ZASM] "
-labels: Compiler, enhancement, not-reviewed
-assignees: ''
+name: Add-In Feature Request
+about: Suggest a new Add-In idea for this project
+title: "[Request] [Add-in] "
+labels: add-in, enhancement
+assignees: DamianSuess
 type: Feature
+
 ---
 
 ## Description

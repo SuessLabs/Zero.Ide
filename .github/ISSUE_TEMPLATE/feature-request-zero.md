@@ -2,9 +2,10 @@
 name: Compiler Feature Request
 about: Suggest an idea for this project
 title: "[Request] [Zero] "
-labels: Compiler, enhancement, not-reviewed
+labels: enhancement
 assignees: ''
 type: Feature
+
 ---
 
 ## Description

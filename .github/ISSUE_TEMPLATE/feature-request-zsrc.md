@@ -2,9 +2,10 @@
 name: Zero Language Feature Request
 about: Suggest an idea for this project
 title: "[Request] [ZSRC] "
-labels: Compiler, enhancement, not-reviewed
+labels: enhancement
 assignees: ''
 type: Feature
+
 ---
 
 ## Description
