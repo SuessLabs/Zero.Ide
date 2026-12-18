@@ -48,6 +48,10 @@ public partial class App : PrismApplication
     DataTemplates.Add(new DockViewLocator(addins));
     var window = Container.Resolve<MainWindow>();
     window.Addins = addins;
+    if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { Args: [var path, ..] } &&
+        ProjectWorkspaceLoader.IsManifest(path))
+      window.StartupWorkspacePath = path;
+
     return window;
   }
 

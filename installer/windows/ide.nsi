@@ -2,10 +2,37 @@
 !define VERSION "${IDE_VERSION}"
 !define MUI_ICON "${__FILEDIR__}\..\..\source\Zero.Ide\Assets\zero-logo.ico"
 !define MUI_UNICON "${MUI_ICON}"
+!define IDE_CAPABILITIES "Software\SuessLabs\Zero\Ide\Capabilities"
 
 Name "Zero IDE ${VERSION}"
 OutFile "${OUTPUT}"
 !include "common.nsh"
+
+!macro RegisterIdeFileType EXTENSION PROGID DESCRIPTION
+  WriteRegStr HKLM "Software\Classes\${PROGID}" "" "${DESCRIPTION}"
+  WriteRegStr HKLM "Software\Classes\${PROGID}\DefaultIcon" "" '$\"$INSTDIR\ide\Zero.Ide.exe$\",0'
+  WriteRegStr HKLM "Software\Classes\${PROGID}\shell\open\command" "" '$\"$INSTDIR\ide\Zero.Ide.exe$\" $\"%1$\"'
+  WriteRegStr HKLM "Software\Classes\${EXTENSION}\OpenWithProgids" "${PROGID}" ""
+  WriteRegStr HKLM "${IDE_CAPABILITIES}\FileAssociations" "${EXTENSION}" "${PROGID}"
+
+  ; Provide a default for unclaimed extensions. Windows manages per-user choices.
+  ReadRegStr $0 HKCR "${EXTENSION}" ""
+  ${If} $0 == ""
+    WriteRegStr HKLM "Software\Classes\${EXTENSION}" "" "${PROGID}"
+  ${EndIf}
+!macroend
+
+!macro UnregisterIdeFileType EXTENSION PROGID
+  ReadRegStr $0 HKLM "Software\Classes\${EXTENSION}" ""
+  ${If} $0 == "${PROGID}"
+    DeleteRegValue HKLM "Software\Classes\${EXTENSION}" ""
+  ${EndIf}
+
+  DeleteRegValue HKLM "Software\Classes\${EXTENSION}\OpenWithProgids" "${PROGID}"
+  DeleteRegKey /ifempty HKLM "Software\Classes\${EXTENSION}\OpenWithProgids"
+  DeleteRegKey /ifempty HKLM "Software\Classes\${EXTENSION}"
+  DeleteRegKey HKLM "Software\Classes\${PROGID}"
+!macroend
 
 ; The running IDE starts setup with /WAITPID before closing. Wait before the
 ; wizard can install either product, so loaded DLLs cannot be replaced too soon.
@@ -89,9 +116,23 @@ Section "Zero IDE and Zero CLI (required)" Core
   
   CreateShortcut "$SMPROGRAMS\SuessLabs Zero\Zero IDE.lnk" "$INSTDIR\ide\Zero.Ide.exe"
   !insertmacro RegisterProduct
+  WriteRegStr HKLM "${IDE_CAPABILITIES}" "ApplicationName" "Zero IDE"
+  WriteRegStr HKLM "${IDE_CAPABILITIES}" "ApplicationDescription" "Open Zero solutions and projects."
+  !insertmacro RegisterIdeFileType ".zero" "SuessLabs.Zero.Solution" "Zero Solution"
+  !insertmacro RegisterIdeFileType ".zproj" "SuessLabs.Zero.Project" "Zero Project"
+  WriteRegStr HKLM "Software\RegisteredApplications" "Zero IDE" "${IDE_CAPABILITIES}"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 Section "Uninstall"
+
+  ; Remove registered files
+  !insertmacro UnregisterIdeFileType ".zero" "SuessLabs.Zero.Solution"
+  !insertmacro UnregisterIdeFileType ".zproj" "SuessLabs.Zero.Project"
+  DeleteRegValue HKLM "Software\RegisteredApplications" "Zero IDE"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+
+  ; Remove links and installer folders
   Delete "$SMPROGRAMS\SuessLabs Zero\Zero IDE.lnk"
   RMDir "$SMPROGRAMS\SuessLabs Zero"
   !include "${STAGE}\uninstall-ide.nsh"

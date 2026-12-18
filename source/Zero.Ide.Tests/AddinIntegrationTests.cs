@@ -381,6 +381,63 @@ public class AddinIntegrationTests
       Mock.Of<IStorageFile>(file => file.Path == new Uri(path) && file.Name == Path.GetFileName(path));
   }
 
+  /// <summary>Verifies the main window opens a launch path with spaces after startup.</summary>
+  /// <param name="openSolution">Whether to open the solution or the project directly.</param>
+  [TestMethod]
+  [DataRow(true)]
+  [DataRow(false)]
+  public async Task StartupWorkspaceOpensInSolutionExplorerAsync(bool openSolution)
+  {
+    await HeadlessTest.RunAsync(async () =>
+    {
+      var fixture = Directory.CreateTempSubdirectory("Zero IDE startup ");
+      try
+      {
+        var project = Path.Combine(fixture.FullName, "Example Project.zproj");
+        File.WriteAllText(project, """<Project><Entry Path="main.zasm" /></Project>""");
+        var solution = Path.Combine(fixture.FullName, "Example Solution.zero");
+        File.WriteAllText(solution, """<Solution><Project Path="Example Project.zproj" /></Solution>""");
+        var path = openSolution ? solution : project;
+        var dialogs = new Mock<IEditorDialogService>(MockBehavior.Strict);
+        var recent = new RecentWorkspaceService(Path.Combine(fixture.FullName, "history.json"));
+        using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, recentWorkspaces: recent);
+        ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel)
+          ? shell
+          : Activator.CreateInstance(type)!);
+
+        Views.MainWindow? window = null;
+        try
+        {
+          var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+          shell.PropertyChanged += (_, e) =>
+          {
+            if (e.PropertyName == nameof(shell.IsBusy) && !shell.IsBusy)
+              opened.TrySetResult();
+          };
+
+          window = new Views.MainWindow { StartupWorkspacePath = path };
+          window.Show();
+          await opened.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+          Assert.AreEqual(path, shell.SolutionExplorer.Roots.Single().Path);
+          Assert.IsTrue(shell.HasBuildTarget);
+        }
+        finally
+        {
+          window?.Close();
+          Dispatcher.UIThread.RunJobs();
+          ViewModelLocationProvider.SetDefaultViewModelFactory(type => Activator.CreateInstance(type)!);
+        }
+      }
+      finally
+      {
+        File.Delete(Path.Combine(fixture.FullName, "Example Project.zproj"));
+        File.Delete(Path.Combine(fixture.FullName, "Example Solution.zero"));
+        File.Delete(Path.Combine(fixture.FullName, "history.json"));
+        fixture.Delete();
+      }
+    });
+  }
+
   /// <summary>Finds a rendered file row and its input position in the window.</summary>
   /// <param name="window">The headless window containing the tree.</param>
   /// <param name="section">The heading containing the file.</param>
