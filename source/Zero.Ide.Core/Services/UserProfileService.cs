@@ -28,6 +28,9 @@ public class UserProfileService
   /// <summary>Location for current preferences/settings.</summary>
   public FilePath ConfigDir { get; private set; }
 
+  /// <summary>Gets local user folder (i.e. "%AppData%/Local").</summary>
+  ////public FilePath LocalBaseDir { get; private set; }
+
   /// <summary>Preferences/settings specific to the local machine.</summary>
   public FilePath LocalConfigDir { get; private set; }
 
@@ -81,6 +84,7 @@ public class UserProfileService
       CacheDir = cache,
       UserDataRoot = data,
       ConfigDir = preferences,
+      ////LocalBaseDir = LocalBaseDir,
       LocalConfigDir = preferences,
       LogDir = logs,
       LocalInstallDir = appSupport.Combine("LocalInstall"),
@@ -165,6 +169,7 @@ public class UserProfileService
     {
       UserDataRoot = roaming,
       ConfigDir = roaming.Combine("Config"),
+      ////LocalBaseDir = local, 
       LocalConfigDir = local.Combine("Config"),
       LocalInstallDir = local.Combine("LocalInstall"),
       LogDir = local.Combine("Logs"),

@@ -47,7 +47,7 @@ public class BuildTests
       dialogs.Setup(d => d.SaveSolutionFileAsync("workspace.zero", folder)).ReturnsAsync(CreateFile(solution).Object);
       dialogs.Setup(d => d.SaveSolutionFileAsync("Workspace.zero", folder)).ReturnsAsync(CreateFile(copy).Object);
       var current = IdeSettings.Default with { CompilerPath = "compiler" };
-      var settings = Mock.Of<ISettingsService>(s => s.Current == current);
+      var settings = Mock.Of<ISettingsService>(s => s.Ide == current);
       var compiler = new Mock<ICompilerService>(MockBehavior.Strict);
       var runner = new Mock<IProgramRunner>(MockBehavior.Strict);
       var output = Path.Combine(second, "program.exe");
@@ -291,7 +291,7 @@ public class BuildTests
     container.RegisterInstance<ICompilerService>(Mock.Of<ICompilerService>());
     container.RegisterInstance<IProgramRunner>(Mock.Of<IProgramRunner>());
     container.RegisterInstance<IEditorDialogService>(Mock.Of<IEditorDialogService>());
-    container.RegisterInstance<ISettingsService>(Mock.Of<ISettingsService>(s => s.Current == IdeSettings.Default));
+    container.RegisterInstance<ISettingsService>(Mock.Of<ISettingsService>(s => s.Ide == IdeSettings.Default));
     container.RegisterSingleton<EditorViewModel>();
     container.RegisterSingleton<MainWindowViewModel>();
     var shell = container.Resolve<MainWindowViewModel>();
@@ -338,7 +338,7 @@ public class BuildTests
             var runner = new Mock<IProgramRunner>(MockBehavior.Strict);
             var dialogs = CreateDialogs(null);
             var current = IdeSettings.Default with { CompilerPath = "compiler" };
-            var settings = Mock.Of<ISettingsService>(s => s.Current == current);
+            var settings = Mock.Of<ISettingsService>(s => s.Ide == current);
             var output = Path.Combine(project.FullName, "program.exe");
 
             compiler.Setup(c => c.BuildAsync("compiler", entryPath, "Debug", false,
@@ -511,7 +511,7 @@ public class BuildTests
   {
     var settings = new Mock<ISettingsService>();
     settings
-      .SetupGet(s => s.Current)
+      .SetupGet(s => s.Ide)
       .Returns(IdeSettings.Default with { CompilerPath = "compiler", TrimTrailingWhitespaceOnSave = true });
 
     return new EditorViewModel(settings.Object);

@@ -149,7 +149,7 @@ public sealed class WelcomeNewsTests
             if (e.PropertyName == nameof(WelcomePageDocument.Articles) && document.Articles.Count > 0)
               refreshed.TrySetResult();
           };
-          settings.Save(settings.Current, new Dictionary<string, IReadOnlyDictionary<string, string>>
+          settings.Save(settings.Ide, new Dictionary<string, IReadOnlyDictionary<string, string>>
           {
             ["welcome-page"] = new Dictionary<string, string> { ["HackerNews"] = "true" },
           });

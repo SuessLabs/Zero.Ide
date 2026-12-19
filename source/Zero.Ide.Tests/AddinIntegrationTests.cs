@@ -381,6 +381,96 @@ public class AddinIntegrationTests
       Mock.Of<IStorageFile>(file => file.Path == new Uri(path) && file.Name == Path.GetFileName(path));
   }
 
+  /// <summary>Verifies the main window opens a launch path with spaces after startup.</summary>
+  /// <param name="fileName">The file to open at startup.</param>
+  /// <param name="isWorkspace">Whether the file should open in Solution Explorer.</param>
+  [TestMethod]
+  [DataRow("Example Solution.zero", true)]
+  [DataRow("Example Project.zproj", true)]
+  [DataRow("Example Assembly.ZASM", false)]
+  [DataRow("Example Source.zsrc", false)]
+  public async Task StartupFileOpensInTheAppropriateViewAsync(string fileName, bool isWorkspace)
+  {
+    await HeadlessTest.RunAsync(async () =>
+    {
+      const string sourceText = "; Source received at startup";
+
+      var fixture = Directory.CreateTempSubdirectory("Zero IDE startup ");
+      var path = Path.Combine(fixture.FullName, fileName);
+
+      try
+      {
+        var project = Path.Combine(fixture.FullName, "Example Project.zproj");
+        File.WriteAllText(project, """<Project><Entry Path="main.zasm" /></Project>""");
+        var solution = Path.Combine(fixture.FullName, "Example Solution.zero");
+
+        File.WriteAllText(solution, """<Solution><Project Path="Example Project.zproj" /></Solution>""");
+        var dialogs = new Mock<IEditorDialogService>(MockBehavior.Strict);
+
+        if (!isWorkspace)
+        {
+          File.WriteAllText(path, sourceText);
+          var source = new Mock<IStorageFile>();
+          source.SetupGet(file => file.Path).Returns(new Uri(path));
+          source.SetupGet(file => file.Name).Returns(fileName);
+          source.Setup(file => file.OpenReadAsync()).ReturnsAsync(() => File.OpenRead(path));
+          dialogs.Setup(dialog => dialog.GetLocalFileAsync(path)).ReturnsAsync(source.Object);
+        }
+
+        var recent = new RecentWorkspaceService(Path.Combine(fixture.FullName, "history.json"));
+        using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, recentWorkspaces: recent);
+        ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel)
+          ? shell
+          : Activator.CreateInstance(type)!);
+
+        Views.MainWindow? window = null;
+
+        try
+        {
+          var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+          shell.PropertyChanged += (_, e) =>
+          {
+            if (e.PropertyName == nameof(shell.IsBusy) && !shell.IsBusy)
+              opened.TrySetResult();
+          };
+
+          window = new Views.MainWindow { StartupFilePath = path };
+          window.Show();
+
+          await opened.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+
+          if (isWorkspace)
+          {
+            Assert.AreEqual(path, shell.SolutionExplorer.Roots.Single().Path);
+            Assert.IsTrue(shell.HasBuildTarget);
+          }
+          else
+          {
+            Assert.AreEqual(fileName, shell.ActiveDocument?.Editor.FileName);
+            Assert.AreEqual(sourceText, shell.ActiveDocument?.Editor.Text);
+          }
+        }
+        finally
+        {
+          window?.Close();
+          Dispatcher.UIThread.RunJobs();
+          ViewModelLocationProvider.SetDefaultViewModelFactory(type => Activator.CreateInstance(type)!);
+        }
+      }
+      finally
+      {
+        File.Delete(Path.Combine(fixture.FullName, "Example Project.zproj"));
+        File.Delete(Path.Combine(fixture.FullName, "Example Solution.zero"));
+
+        if (!isWorkspace)
+          File.Delete(path);
+
+        File.Delete(Path.Combine(fixture.FullName, "history.json"));
+        fixture.Delete();
+      }
+    });
+  }
+
   /// <summary>Finds a rendered file row and its input position in the window.</summary>
   /// <param name="window">The headless window containing the tree.</param>
   /// <param name="section">The heading containing the file.</param>

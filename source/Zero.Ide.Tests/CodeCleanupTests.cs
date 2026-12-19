@@ -130,7 +130,7 @@ public class CodeCleanupTests
   private static EditorViewModel CreateEditor(bool cleanupEnabled)
   {
     var settings = new Mock<ISettingsService>();
-    settings.SetupGet(s => s.Current)
+    settings.SetupGet(s => s.Ide)
             .Returns(IdeSettings.Default with { TrimTrailingWhitespaceOnSave = cleanupEnabled });
 
     return new EditorViewModel(settings.Object);

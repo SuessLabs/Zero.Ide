@@ -100,6 +100,9 @@ public static class BrandingService
     return null;
   }
 
+  /// <summary>Gets the string value of the element at the specified key path or NULL.</summary>
+  /// <param name="keyPath">The ordered set of keys that identifies the path to the target element.</param>
+  /// <returns>The string value of the matching element, or <see langword="null"/> if no element is found.</returns>
   public static string? GetString(params string[] keyPath)
   {
     var xmlElement = GetElement(keyPath);

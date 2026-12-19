@@ -48,14 +48,18 @@ public partial class App : PrismApplication
     DataTemplates.Add(new DockViewLocator(addins));
     var window = Container.Resolve<MainWindow>();
     window.Addins = addins;
+
+    if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { Args: [var path, ..] })
+      window.StartupFilePath = path;
+
     return window;
   }
 
   protected override void RegisterTypes(IContainerRegistry containerRegistry)
   {
     // Services
-    containerRegistry.RegisterSingleton<AddinHost>();
     containerRegistry.RegisterSingleton<UserProfileService>();
+    containerRegistry.RegisterSingleton<AddinHost>();
     containerRegistry.RegisterSingleton<IIdeEventService, IdeEventService>();
     containerRegistry.RegisterSingleton<IEditorDialogService, EditorDialogService>();
     containerRegistry.RegisterSingleton<ICompilerService, CompilerService>();
@@ -64,13 +68,21 @@ public partial class App : PrismApplication
     containerRegistry.RegisterSingleton<IDebugSession, IdeDebugSession>();
     containerRegistry.RegisterSingleton<IUpdateService, UpdateService>();
 
+    // TODO: Consider using the container to resolve ISettingsService instead of creating a new instance.
+    ////containerRegistry.RegisterSingleton<ISettingsService, IniSettingsService>();
+    ////var settings = Container.Resolve<ISettingsService>();
     var settings = new IniSettingsService();
     containerRegistry.RegisterInstance<ISettingsService>(settings);
     containerRegistry.RegisterInstance(new RecentWorkspaceService(
       Path.Combine(Path.GetDirectoryName(settings.FilePath)!, "recent-workspaces.json")));
 
-    RequestedThemeVariant = IdeThemes.GetVariant(settings.Current.Theme);
-    settings.SettingsChanged += (_, _) => RequestedThemeVariant = IdeThemes.GetVariant(settings.Current.Theme);
+    containerRegistry.RegisterInstance(new RecentWorkspaceService(
+      Path.Combine(
+        Path.GetDirectoryName(settings.FilePath)!,
+        "recent-workspaces.json")));
+
+    RequestedThemeVariant = IdeThemes.GetVariant(settings.Ide.Theme);
+    settings.SettingsChanged += (_, _) => RequestedThemeVariant = IdeThemes.GetVariant(settings.Ide.Theme);
 
     // ViewModels
     containerRegistry.Register<EditorViewModel>();

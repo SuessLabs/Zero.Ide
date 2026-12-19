@@ -173,7 +173,10 @@ public sealed class AddinHost : IDisposable
   /// <summary>Initializes the application registry before reading any extension point.</summary>
   private void EnsureDefaultRegistry()
   {
-    var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZeroIDE", "Addins");
+    var directory = Path.Combine(
+      Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+      "ZeroIDE",
+      "Addins");
 
     // The Lite.Addins cache contains engine type names and cannot reuse Mono.Addins scan data.
     InitializeRegistry(
