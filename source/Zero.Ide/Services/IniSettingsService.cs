@@ -6,20 +6,29 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using Zero.Ide.Core.Services;
 using Zero.Ide.Models;
 
 namespace Zero.Ide.Services;
 
 public sealed class IniSettingsService : ISettingsService
 {
-  public IniSettingsService(UserProfileService userProfile)
+  // TODO: Use UserProfileService to determine the settings file path instead of hardcoding it.
+  public IniSettingsService() : this(Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+    "ZeroIDE",
+    "settings.ini"))
   {
-    ////var cfg = userProfile.ConfigDir;
-    string filePath = Path.Combine(
-      Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-      "ZeroIDE",
-      "settings.ini");
+  }
+
+  public IniSettingsService(string filePath)
+  {
+    ////public IniSettingsService(UserProfileService userProfile)
+    ////{
+    ////  ////var cfg = userProfile.ConfigDir;
+    ////  string filePath = Path.Combine(
+    ////    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+    ////    "ZeroIDE",
+    ////    "settings.ini");
 
     FilePath = Path.GetFullPath(filePath);
 

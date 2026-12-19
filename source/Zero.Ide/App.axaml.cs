@@ -67,9 +67,15 @@ public partial class App : PrismApplication
     containerRegistry.RegisterSingleton<EditorExecutionCoordinator>();
     containerRegistry.RegisterSingleton<IDebugSession, IdeDebugSession>();
     containerRegistry.RegisterSingleton<IUpdateService, UpdateService>();
-    containerRegistry.RegisterSingleton<ISettingsService, IniSettingsService>();
 
-    var settings = Container.Resolve<ISettingsService>();
+    // TODO: Consider using the container to resolve ISettingsService instead of creating a new instance.
+    ////containerRegistry.RegisterSingleton<ISettingsService, IniSettingsService>();
+    ////var settings = Container.Resolve<ISettingsService>();
+    var settings = new IniSettingsService();
+    containerRegistry.RegisterInstance<ISettingsService>(settings);
+    containerRegistry.RegisterInstance(new RecentWorkspaceService(
+      Path.Combine(Path.GetDirectoryName(settings.FilePath)!, "recent-workspaces.json")));
+
     containerRegistry.RegisterInstance(new RecentWorkspaceService(
       Path.Combine(
         Path.GetDirectoryName(settings.FilePath)!,
