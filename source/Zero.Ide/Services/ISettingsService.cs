@@ -11,10 +11,13 @@ public interface ISettingsService
 {
   event EventHandler? SettingsChanged;
 
-  IdeSettings Current { get; }
+  /// <summary>Gets IDE-related settings.</summary>
+  IdeSettings Ide { get; }
 
+  /// <summary>Gets the settings file path.</summary>
   string FilePath { get; }
 
+  /// <summary>Gets any load error message.</summary>
   string? LoadError { get; }
 
   void Save(IdeSettings settings);

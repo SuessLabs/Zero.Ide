@@ -78,7 +78,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
     }
   }
 
-  public IdeSettings Settings => _settingsService?.Current ?? IdeSettings.Default;
+  public IdeSettings Settings => _settingsService?.Ide ?? IdeSettings.Default;
 
   public string Text
   {

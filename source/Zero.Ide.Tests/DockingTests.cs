@@ -50,7 +50,7 @@ public class DockingTests
     dialogs.Setup(d => d.OpenFilesAsync()).ReturnsAsync([first.File.Object, second.File.Object]);
 
     var settings = new Mock<ISettingsService>();
-    settings.SetupGet(s => s.Current).Returns(IdeSettings.Default with { CompilerPath = "compiler" });
+    settings.SetupGet(s => s.Ide).Returns(IdeSettings.Default with { CompilerPath = "compiler" });
 
     var compiler = new Mock<ICompilerService>();
     compiler
@@ -119,7 +119,7 @@ public class DockingTests
   {
     var settings = new Mock<ISettingsService>();
 
-    settings.SetupGet(service => service.Current)
+    settings.SetupGet(service => service.Ide)
             .Returns(IdeSettings.Default);
 
     var editor = new EditorViewModel(settings.Object);

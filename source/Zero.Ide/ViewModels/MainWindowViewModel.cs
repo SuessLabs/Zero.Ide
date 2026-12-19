@@ -285,13 +285,13 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     private set => SetProperty(ref _isCheckingForUpdates, value);
   }
 
-  public bool IsCoolSlateTheme => _settings?.Current.Theme == IdeTheme.CoolSlate;
+  public bool IsCoolSlateTheme => _settings?.Ide.Theme == IdeTheme.CoolSlate;
 
-  public bool IsDarkTheme => _settings?.Current.Theme == IdeTheme.Dark;
+  public bool IsDarkTheme => _settings?.Ide.Theme == IdeTheme.Dark;
 
-  public bool IsLightTheme => _settings?.Current.Theme == IdeTheme.Light;
+  public bool IsLightTheme => _settings?.Ide.Theme == IdeTheme.Light;
 
-  public bool IsSystemTheme => (_settings?.Current.Theme ?? IdeTheme.System) == IdeTheme.System;
+  public bool IsSystemTheme => (_settings?.Ide.Theme ?? IdeTheme.System) == IdeTheme.System;
 
   public IRootDock Layout { get; }
 
@@ -447,7 +447,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     _startupUpdateChecked = true;
 
-    return _settings?.Current.CheckForUpdatesOnStartup == true
+    return _settings?.Ide.CheckForUpdatesOnStartup == true
       ? CheckForUpdatesAsync(checkOnStartup: true)
       : Task.CompletedTask;
   }
@@ -521,7 +521,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       var mode = debugAfterBuild ? BuildExecutionMode.Debug : runAfterBuild ? BuildExecutionMode.Run : BuildExecutionMode.Build;
 
       var request = new EditorExecutionRequest(
-        (project is null ? editor!.Settings : _settings?.Current ?? Editor.Settings).CompilerPath,
+        (project is null ? editor!.Settings : _settings?.Ide ?? Editor.Settings).CompilerPath,
         configuration,
         cleanFirst,
         mode,
@@ -610,7 +610,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       if (!checkOnStartup)
         Status = "Checking for updates...";
 
-      var update = await _updates.CheckAsync(_settings?.Current.IncludePrereleaseUpdates == true);
+      var update = await _updates.CheckAsync(_settings?.Ide.IncludePrereleaseUpdates == true);
       if (_disposed)
         return;
 
@@ -920,7 +920,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       if (_settings is null)
         throw new InvalidOperationException("Settings are unavailable.");
 
-      _settings.Save(_settings.Current with { Theme = theme });
+      _settings.Save(_settings.Ide with { Theme = theme });
       return Task.CompletedTask;
     }
     finally

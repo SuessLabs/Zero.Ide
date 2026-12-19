@@ -107,7 +107,7 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
 
   public void OnDialogOpened(IDialogParameters parameters)
   {
-    var settings = _settings.Current;
+    var settings = _settings.Ide;
     General.CheckForUpdatesOnStartup = settings.CheckForUpdatesOnStartup;
     General.IncludePrereleaseUpdates = settings.IncludePrereleaseUpdates;
     Compiler.CompilerPath = settings.CompilerPath;
@@ -179,7 +179,7 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
         addinOptions.Add(page.Key, values);
       }
 
-      var settings = _settings.Current with
+      var settings = _settings.Ide with
       {
         CheckForUpdatesOnStartup = General.CheckForUpdatesOnStartup,
         IncludePrereleaseUpdates = General.IncludePrereleaseUpdates,

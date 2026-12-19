@@ -6,27 +6,30 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using Zero.Ide.Core.Services;
 using Zero.Ide.Models;
 
 namespace Zero.Ide.Services;
 
 public sealed class IniSettingsService : ISettingsService
 {
-  public IniSettingsService() : this(Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZeroIDE", "settings.ini"))
+  public IniSettingsService(UserProfileService userProfile)
   {
-  }
+    ////var cfg = userProfile.ConfigDir;
+    string filePath = Path.Combine(
+      Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+      "ZeroIDE",
+      "settings.ini");
 
-  public IniSettingsService(string filePath)
-  {
     FilePath = Path.GetFullPath(filePath);
+
     try
     {
       var values = ReadValues();
       var defaults = IdeSettings.Default;
       var compilerPath = Get(values, "Compiler", "Path", defaults.CompilerPath);
 
-      Current = new IdeSettings
+      Ide = new IdeSettings
       {
         CheckForUpdatesOnStartup = ReadBoolean(Get(values, "Environment", "CheckForUpdatesOnStartup", ""), defaults.CheckForUpdatesOnStartup),
         IncludePrereleaseUpdates = ReadBoolean(Get(values, "Environment", "IncludePrereleaseUpdates", ""), defaults.IncludePrereleaseUpdates),
@@ -43,14 +46,14 @@ public sealed class IniSettingsService : ISettingsService
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
     {
-      Current = IdeSettings.Default;
+      Ide = IdeSettings.Default;
       LoadError = $"Settings could not be loaded. Defaults are in use. {ex.Message}";
     }
   }
 
   public event EventHandler? SettingsChanged;
 
-  public IdeSettings Current { get; private set; }
+  public IdeSettings Ide { get; private set; }
 
   public string FilePath { get; }
 
@@ -128,7 +131,7 @@ public sealed class IniSettingsService : ISettingsService
         File.Delete(temporaryPath);
     }
 
-    Current = settings;
+    Ide = settings;
     LoadError = null;
     SettingsChanged?.Invoke(this, EventArgs.Empty);
   }

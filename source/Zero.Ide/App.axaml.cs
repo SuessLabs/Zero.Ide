@@ -58,8 +58,8 @@ public partial class App : PrismApplication
   protected override void RegisterTypes(IContainerRegistry containerRegistry)
   {
     // Services
-    containerRegistry.RegisterSingleton<AddinHost>();
     containerRegistry.RegisterSingleton<UserProfileService>();
+    containerRegistry.RegisterSingleton<AddinHost>();
     containerRegistry.RegisterSingleton<IIdeEventService, IdeEventService>();
     containerRegistry.RegisterSingleton<IEditorDialogService, EditorDialogService>();
     containerRegistry.RegisterSingleton<ICompilerService, CompilerService>();
@@ -67,14 +67,16 @@ public partial class App : PrismApplication
     containerRegistry.RegisterSingleton<EditorExecutionCoordinator>();
     containerRegistry.RegisterSingleton<IDebugSession, IdeDebugSession>();
     containerRegistry.RegisterSingleton<IUpdateService, UpdateService>();
+    containerRegistry.RegisterSingleton<ISettingsService, IniSettingsService>();
 
-    var settings = new IniSettingsService();
-    containerRegistry.RegisterInstance<ISettingsService>(settings);
+    var settings = Container.Resolve<ISettingsService>();
     containerRegistry.RegisterInstance(new RecentWorkspaceService(
-      Path.Combine(Path.GetDirectoryName(settings.FilePath)!, "recent-workspaces.json")));
+      Path.Combine(
+        Path.GetDirectoryName(settings.FilePath)!,
+        "recent-workspaces.json")));
 
-    RequestedThemeVariant = IdeThemes.GetVariant(settings.Current.Theme);
-    settings.SettingsChanged += (_, _) => RequestedThemeVariant = IdeThemes.GetVariant(settings.Current.Theme);
+    RequestedThemeVariant = IdeThemes.GetVariant(settings.Ide.Theme);
+    settings.SettingsChanged += (_, _) => RequestedThemeVariant = IdeThemes.GetVariant(settings.Ide.Theme);
 
     // ViewModels
     containerRegistry.Register<EditorViewModel>();

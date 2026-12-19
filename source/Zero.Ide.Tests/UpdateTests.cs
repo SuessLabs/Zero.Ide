@@ -207,7 +207,7 @@ public class UpdateTests
     updates.Setup(s => s.CheckAsync(includePrereleases)).Returns(check.Task);
 
     var settings = new Mock<ISettingsService>();
-    settings.SetupGet(s => s.Current).Returns(IdeSettings.Default with
+    settings.SetupGet(s => s.Ide).Returns(IdeSettings.Default with
     {
       CheckForUpdatesOnStartup = enabled,
       IncludePrereleaseUpdates = includePrereleases,

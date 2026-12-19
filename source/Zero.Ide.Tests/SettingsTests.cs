@@ -62,9 +62,9 @@ public class SettingsTests
     Assert.IsTrue(editor.Settings.WordWrap);
     Assert.IsTrue(editor.Settings.TrimTrailingWhitespaceOnSave);
     Assert.AreEqual(IdeTheme.CoolSlate, editor.Settings.Theme);
-    Assert.IsFalse(service.Current.CheckForUpdatesOnStartup);
-    Assert.IsTrue(service.Current.IncludePrereleaseUpdates);
-    Assert.AreEqual(service.Current, new IniSettingsService(_filePath).Current);
+    Assert.IsFalse(service.Ide.CheckForUpdatesOnStartup);
+    Assert.IsTrue(service.Ide.IncludePrereleaseUpdates);
+    Assert.AreEqual(service.Ide, new IniSettingsService(_filePath).Ide);
     Assert.AreEqual("mov eax, 1", editor.Text);
     Assert.IsTrue(editor.Document.UndoStack.CanUndo);
   }
@@ -116,7 +116,8 @@ public class SettingsTests
 
         var apply = view.GetVisualDescendants().OfType<Button>().Single(button => button.Content is "Apply");
         apply.Command!.Execute(null);
-        var saved = new IniSettingsService(_filePath).Current;
+        var saved = new IniSettingsService(_filePath).Ide;
+
         Assert.IsFalse(saved.CheckForUpdatesOnStartup);
         Assert.IsTrue(saved.TrimTrailingWhitespaceOnSave);
       }
@@ -143,7 +144,7 @@ public class SettingsTests
     options.CmdCancel.Execute();
 
     Assert.AreEqual(ButtonResult.Cancel, result?.Result);
-    Assert.AreEqual(IdeSettings.Default, service.Current);
+    Assert.AreEqual(IdeSettings.Default, service.Ide);
     Assert.IsFalse(File.Exists(_filePath));
   }
 
@@ -187,14 +188,14 @@ public class SettingsTests
     var editor = container.Resolve<EditorViewModel>();
     service.Save(IdeSettings.Default with { FontSize = 18 });
 
-    Assert.AreSame(service.Current, editor.Settings);
+    Assert.AreSame(service.Ide, editor.Settings);
   }
 
   [TestMethod]
   public void FailedMenuThemeSaveKeepsPreviousSelectionAndReportsError()
   {
     var service = new Mock<ISettingsService>();
-    service.SetupGet(s => s.Current).Returns(IdeSettings.Default);
+    service.SetupGet(s => s.Ide).Returns(IdeSettings.Default);
     service.Setup(s => s.Save(It.IsAny<IdeSettings>())).Throws(new IOException("Disk full"));
 
     var dialogs = new Mock<IEditorDialogService>();
@@ -232,7 +233,7 @@ public class SettingsTests
     service.SettingsChanged += (_, _) => notifications++;
     service.Save(expected);
 
-    Assert.AreEqual(expected, new IniSettingsService(_filePath).Current);
+    Assert.AreEqual(expected, new IniSettingsService(_filePath).Ide);
     Assert.AreEqual(1, notifications);
 
     StringAssert.Contains(File.ReadAllText(_filePath), "[Compiler]");
@@ -273,9 +274,9 @@ public class SettingsTests
     var notifications = 0;
     service.SettingsChanged += (_, _) => notifications++;
 
-    Assert.ThrowsExactly<ArgumentException>(() => service.Save(service.Current with { FontSize = 100 }));
+    Assert.ThrowsExactly<ArgumentException>(() => service.Save(service.Ide with { FontSize = 100 }));
     Assert.AreEqual(original, File.ReadAllText(_filePath));
-    Assert.AreEqual(IdeSettings.Default, service.Current);
+    Assert.AreEqual(IdeSettings.Default, service.Ide);
     Assert.AreEqual(0, notifications);
   }
 
@@ -294,7 +295,7 @@ public class SettingsTests
       malformed line
       """);
 
-    var actual = new IniSettingsService(_filePath).Current;
+    var actual = new IniSettingsService(_filePath).Ide;
 
     Assert.AreEqual(14, actual.FontSize);
     Assert.AreEqual(2, actual.IndentationSize);
@@ -308,7 +309,7 @@ public class SettingsTests
   public void MenuThemeChangesPreserveEditorSettingsAndTrackOptionsChanges()
   {
     var service = new IniSettingsService(_filePath);
-    service.Save(service.Current with { FontSize = 19, WordWrap = true });
+    service.Save(service.Ide with { FontSize = 19, WordWrap = true });
     var main = new MainWindowViewModel(new EditorViewModel(service), Mock.Of<IEditorDialogService>(), service);
 
     Assert.IsTrue(main.IsSystemTheme);
@@ -317,8 +318,8 @@ public class SettingsTests
 
     Assert.IsTrue(main.IsCoolSlateTheme);
     Assert.IsFalse(main.IsSystemTheme);
-    Assert.AreEqual(19, service.Current.FontSize);
-    Assert.IsTrue(service.Current.WordWrap);
+    Assert.AreEqual(19, service.Ide.FontSize);
+    Assert.IsTrue(service.Ide.WordWrap);
 
     var notifications = 0;
     main.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(main.IsLightTheme)) notifications++; };
@@ -337,14 +338,14 @@ public class SettingsTests
 
     main.CmdThemeSystem.Execute();
     Assert.IsTrue(main.IsSystemTheme);
-    Assert.AreEqual(IdeTheme.System, new IniSettingsService(_filePath).Current.Theme);
+    Assert.AreEqual(IdeTheme.System, new IniSettingsService(_filePath).Ide.Theme);
   }
 
   [TestMethod]
   public void MissingFileUsesDefaultsWithoutCreatingFile()
   {
     var service = new IniSettingsService(_filePath);
-    Assert.AreEqual(IdeSettings.Default, service.Current);
+    Assert.AreEqual(IdeSettings.Default, service.Ide);
     Assert.IsFalse(File.Exists(_filePath));
   }
 
@@ -352,7 +353,7 @@ public class SettingsTests
   public void OkDoesNotCloseWhenSaveFails()
   {
     var service = new Mock<ISettingsService>();
-    service.SetupGet(s => s.Current).Returns(IdeSettings.Default);
+    service.SetupGet(s => s.Ide).Returns(IdeSettings.Default);
     service.SetupGet(s => s.FilePath).Returns(_filePath);
     service.Setup(s => s.Save(It.IsAny<IdeSettings>())).Throws(new IOException("Disk full"));
 
@@ -381,7 +382,7 @@ public class SettingsTests
     options.CmdOk.Execute();
 
     Assert.AreEqual(ButtonResult.OK, result?.Result);
-    Assert.AreEqual(4, new IniSettingsService(_filePath).Current.IndentationSize);
+    Assert.AreEqual(4, new IniSettingsService(_filePath).Ide.IndentationSize);
   }
 
   [TestMethod]
@@ -392,7 +393,7 @@ public class SettingsTests
     var service = new IniSettingsService(Path.Combine(blocker, "settings.ini"));
 
     Assert.ThrowsExactly<IOException>(() => service.Save(IdeSettings.Default with { FontSize = 18 }));
-    Assert.AreEqual(IdeSettings.Default, service.Current);
+    Assert.AreEqual(IdeSettings.Default, service.Ide);
   }
 
   [TestMethod]
@@ -400,7 +401,7 @@ public class SettingsTests
   {
     File.WriteAllText(_filePath, "[Future]\nValue=\"a \"\"quote\"\"; # = value\"\n[Editor]\nFutureOption=enabled\n");
     var service = new IniSettingsService(_filePath);
-    service.Save(service.Current with { FontSize = 18 });
+    service.Save(service.Ide with { FontSize = 18 });
     var contents = File.ReadAllText(_filePath);
 
     Assert.Contains("[Future]", contents);
@@ -420,10 +421,10 @@ public class SettingsTests
     File.WriteAllText(_filePath, $"[Appearance]\nTheme={value}\n");
     var service = new IniSettingsService(_filePath);
 
-    Assert.AreEqual(expected, service.Current.Theme);
+    Assert.AreEqual(expected, service.Ide.Theme);
 
-    service.Save(service.Current);
-    Assert.AreEqual(expected, new IniSettingsService(_filePath).Current.Theme);
+    service.Save(service.Ide);
+    Assert.AreEqual(expected, new IniSettingsService(_filePath).Ide.Theme);
   }
 
   [TestMethod]
