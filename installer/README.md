@@ -74,7 +74,8 @@ they are not copied into `tools`. NuGet packages are restored normally by the bu
 ## Windows / NSIS
 
 The CLI setup installs to `C:\Program Files\SuessLabs\Zero` by default and offers
-a custom destination and an unchecked **Add Zero CLI to the system PATH** option.
+a custom destination and a checked-by-default **Add Zero CLI to the system PATH**
+option. Silent CLI setup adds Zero to PATH when passed `/ADDPATH=1`.
 Both products use the same root; installers reuse it on upgrades and reject a
 different root while either product remains installed. To relocate, uninstall
 the IDE and then CLI first. Administrator access is required.

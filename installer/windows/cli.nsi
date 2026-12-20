@@ -14,8 +14,11 @@ Section "Zero CLI, headers, samples and documentation (required)" Core
   !insertmacro RegisterProduct
 SectionEnd
 
-Section /o "Add Zero CLI to the system PATH (open a new terminal)" Path
+Section "Add Zero CLI to the system PATH (open a new terminal)" Path
+  ; Silent setup uses /ADDPATH=1 in .onInstSuccess so the IDE can honor its own checkbox.
+  IfSilent done
   Call AddPath
+done:
 SectionEnd
 
 Function AddPath
