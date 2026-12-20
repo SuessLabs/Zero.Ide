@@ -18,11 +18,13 @@ using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Moq;
 using Prism.Commands;
+using Prism.Dialogs;
 using Prism.Mvvm;
 using Zero.Ide.Addins;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Services;
+using Zero.Ide.Templates;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Tests;
@@ -33,6 +35,130 @@ namespace Zero.Ide.Tests;
 public class AddinIntegrationTests
 {
   public TestContext TestContext { get; set; }
+
+  /// <summary>Exercises a third-party XML-only package, including file reuse and an invalid sibling contribution.</summary>
+  [TestMethod]
+  public void ExternalAddinProvidesProjectAndFileTemplates()
+  {
+    using var directory = new TemporaryDirectory();
+    var packages = Directory.CreateDirectory(Path.Combine(directory.Path, "packages")).FullName;
+    var addon = Directory.CreateDirectory(Path.Combine(packages, "ThirdParty")).FullName;
+    File.WriteAllText(Path.Combine(addon, "Example.addin.xml"), """
+      <Addin id="Example.Templates" version="1.0">
+        <Dependencies><Addin id="Zero.Ide" version="1.0" /></Dependencies>
+        <Extension path="/Zero/Ide/FileTemplates">
+          <FileTemplate id="Example.Main" file="Main.xft.xml" />
+        </Extension>
+        <Extension path="/Zero/Ide/ProjectTemplates">
+          <ProjectTemplate id="Example.Missing" file="Missing.xpt.xml" />
+          <ProjectTemplate id="Example.App" file="App.xpt.xml" />
+        </Extension>
+      </Addin>
+      """);
+    File.WriteAllText(Path.Combine(addon, "Main.xft.xml"), """
+      <Template><TemplateFiles><File src="main.txt" /></TemplateFiles></Template>
+      """);
+    File.WriteAllText(Path.Combine(addon, "main.txt"), "; ${ProjectName} in ${SolutionName}\nstart:\n  ret");
+    File.WriteAllText(Path.Combine(addon, "App.xpt.xml"), """
+      <Template>
+        <TemplateConfiguration><_Name>Demo</_Name><Category>Examples</Category></TemplateConfiguration>
+        <Combine>
+          <Project type="zproj">
+            <Files>
+              <FileTemplateReference TemplateID="Example.Main" name="src/main.zasm" />
+              <File name="README.md">${ProjectName}</File>
+            </Files>
+          </Project>
+        </Combine>
+      </Template>
+      """);
+
+    using var host = new AddinHost();
+    host.Discover(Path.Combine(directory.Path, "registry"), AppContext.BaseDirectory, packages);
+    var template = host.GetProjectTemplates().Single(t => t.Id == "Example.App");
+    var plan = ProjectPlan.Prepare(template, directory.Path, "Sample & Co", "Demo", false);
+    var project = ProjectWorkspaceLoader.Load(plan.Create()).StartupProject!;
+    Assert.AreEqual("Demo", File.ReadAllText(project.Files.Single()));
+    Assert.Contains("Demo in Sample & Co", File.ReadAllText(project.EntryPath));
+    Assert.ThrowsExactly<InvalidDataException>(() => TemplatePath.Validate("src/../../escape"));
+  }
+
+  /// <summary>Verifies packaged project and file template discovery, preview, creation and workspace loading.</summary>
+  [TestMethod]
+  public async Task NewProjectWizardCreatesBundledTemplatesAsync()
+  {
+    using var directory = new TemporaryDirectory();
+    using var host = new AddinHost();
+    host.Discover(Path.Combine(directory.Path, "registry"), AppContext.BaseDirectory, Path.Combine(directory.Path, "packages"));
+    var templates = host.GetProjectTemplates();
+    var console = templates.Single(t => t.Id == "Zero.Ide.ZeroCompiler.Console");
+    foreach (var template in templates)
+    {
+      var nested = template == console;
+      var plan = ProjectPlan.Prepare(template, directory.Path, template.Name, "My App", nested);
+      var path = plan.Create();
+      var workspace = ProjectWorkspaceLoader.Load(path);
+      Assert.IsNotNull(workspace.StartupProject);
+      Assert.IsTrue(File.Exists(workspace.StartupProject.EntryPath));
+      Assert.AreEqual(Path.Combine(plan.DirectoryPath, nested ? "My App" : "", "My App" + template.FileExtension),
+        workspace.StartupProject.Path);
+      var source = File.ReadAllText(workspace.StartupProject.EntryPath);
+      if (nested)
+        Assert.Contains("Hello Zero!", source);
+      Assert.ThrowsExactly<IOException>(() => plan.Create());
+      Assert.AreEqual(source, File.ReadAllText(workspace.StartupProject.EntryPath));
+    }
+
+    Assert.IsTrue(templates.Any(t => t.FileExtension == ".nsisproj"));
+    Assert.ThrowsExactly<InvalidDataException>(() => ProjectPlan.Prepare(console, directory.Path, "../escape", "Test", true));
+
+    await HeadlessTest.RunAsync(async () =>
+    {
+      var model = new NewProjectDialogViewModel(host) { Category = console.Category, Location = directory.Path };
+      var view = new Views.NewProjectDialogView { DataContext = model };
+      var window = new Views.NewProjectDialogWindow { Content = view };
+      try
+      {
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsTrue(model.CmdNext.CanExecute());
+        await model.CmdNext.Execute(null);
+        Assert.IsTrue(model.IsConfiguring);
+        Assert.IsFalse(model.CmdNext.CanExecute());
+        model.ProjectName = "My Project";
+        Assert.AreEqual(model.ProjectName, model.SolutionName);
+        model.SolutionName = "My Solution";
+        model.ProjectName = "App";
+        var solution = model.Preview.Single().Children.Single();
+        Assert.AreEqual("My Solution.zero", solution.Children[0].Name);
+        CollectionAssert.AreEquivalent(new[] { "App.zproj", "App.zasm" },
+          solution.Children[1].Children.Select(child => child.Name).ToArray());
+        model.CmdPrevious.Execute();
+        Assert.IsFalse(model.IsConfiguring);
+        Assert.IsFalse(Directory.Exists(Path.Combine(directory.Path, "My Solution")));
+        await model.CmdNext.Execute(null);
+        model.SolutionName = console.Name;
+        await model.CmdNext.Execute(null);
+        Assert.Contains("already exists", model.Error);
+
+        IDialogResult? result = null;
+        DialogUtilities.InitializeListener(model, (IDialogResult value) => result = value);
+        model.SolutionName = "My Solution";
+        model.Nested = false;
+        await model.CmdNext.Execute(null);
+        Assert.IsNotNull(result, model.Error);
+        Assert.AreEqual(ButtonResult.OK, result.Result);
+        var solutionPath = result.Parameters.GetValue<string>(NewProjectDialogViewModel.SolutionPathKey);
+        Assert.AreEqual(Path.Combine(directory.Path, "My Solution", "My Solution.zero"), solutionPath);
+        var workspace = ProjectWorkspaceLoader.Load(solutionPath);
+        Assert.AreEqual(Path.Combine(directory.Path, "My Solution", "App.zasm"), workspace.StartupProject!.EntryPath);
+      }
+      finally
+      {
+        window.Close();
+      }
+    });
+  }
 
   /// <summary>Loads the sample through the real registry and checks the rendered dock panel after a Lite.EventIPC notification.</summary>
   [TestMethod]
@@ -276,8 +402,9 @@ public class AddinIntegrationTests
       var recent = new RecentWorkspaceService(historyPath);
       var dialogs = new Mock<IEditorDialogService>();
 
-      dialogs.Setup(d => d.SaveNewProjectAsync()).ReturnsAsync(StorageFile(projectPath));
-      dialogs.Setup(d => d.OpenProjectOrSolutionAsync()).ReturnsAsync(StorageFile(solutionPath));
+      File.WriteAllText(projectPath, """<Project><Entry Path="Example.zasm" /></Project>""");
+      dialogs.Setup(d => d.ShowNewProjectAsync()).ReturnsAsync(solutionPath);
+      dialogs.Setup(d => d.OpenProjectOrSolutionAsync()).ReturnsAsync(StorageFile(projectPath));
       dialogs.Setup(d => d.OpenFolderAsync()).ReturnsAsync(workspacePath);
 
       using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, recentWorkspaces: recent);
@@ -323,12 +450,12 @@ public class AddinIntegrationTests
         Assert.IsFalse(shell.CmdSave.CanExecute());
 
         await RunCommandAsync(() => view.FindControl<Button>("NewProjectButton")!.Command!.Execute(null));
-        Assert.IsTrue(File.Exists(Path.ChangeExtension(projectPath, ".zasm")));
-        Assert.AreEqual(projectPath, shell.SolutionExplorer.Roots[0].Path);
+        dialogs.Verify(d => d.ShowNewProjectAsync(), Times.Once);
+        Assert.AreEqual(solutionPath, shell.SolutionExplorer.Roots[0].Path);
 
         await RunCommandAsync(() => view.FindControl<Button>("OpenProjectButton")!.Command!.Execute(null));
         await RunCommandAsync(shell.CmdOpenFolder.Execute);
-        Assert.AreSequenceEqual(new[] { workspacePath, solutionPath, projectPath }, recent.Items.Select(item => item.Path).ToArray());
+        Assert.AreSequenceEqual(new[] { workspacePath, projectPath, solutionPath }, recent.Items.Select(item => item.Path).ToArray());
 
         foreach (var path in new[] { solutionPath, projectPath, workspacePath })
         {

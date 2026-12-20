@@ -34,7 +34,8 @@ public class BuildTests
     try
     {
       var project = Path.Combine(fixture.FullName, "Example.nsisproj");
-      var workspace = ProjectWorkspaceLoader.CreateProject(project);
+      File.WriteAllText(project, """<Project><Startup Path="Example.nsi" /></Project>""");
+      var workspace = ProjectWorkspaceLoader.Load(project);
       Assert.AreEqual(Path.ChangeExtension(project, ".nsi"), workspace.StartupProject!.EntryPath);
       var solution = Path.Combine(fixture.FullName, "Example.zero");
       File.WriteAllText(solution, """<Solution><Project Path="Example.nsisproj"/></Solution>""");

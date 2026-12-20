@@ -73,6 +73,7 @@
             <Path Classes="menu-icon" Data="{StaticResource IconNewFile}" />
           </MenuItem.Icon>
         </MenuItem>
+        <MenuItem Command="{Binding CmdNewProject}" Header="New _Project..." />
         <MenuItem Command="{Binding CmdOpen}"
                   Header="_Open"
                   InputGesture="Ctrl+O">

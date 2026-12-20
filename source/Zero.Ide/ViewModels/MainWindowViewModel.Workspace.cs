@@ -30,7 +30,8 @@ public partial class MainWindowViewModel
   /// <summary>Gets the command that saves the selected solution under a different path.</summary>
   public DelegateCommand CmdSaveSolutionAs { get; }
 
-  internal DelegateCommand CmdNewProject { get; }
+  /// <summary>Opens the same project wizard from File and the Welcome Page.</summary>
+  public DelegateCommand CmdNewProject { get; }
 
   internal DelegateCommand CmdOpenProject { get; }
 
@@ -135,16 +136,13 @@ public partial class MainWindowViewModel
     return Task.CompletedTask;
   }
 
+  /// <summary>Opens the generated solution and sets its startup project as the build target.</summary>
   private async Task NewProjectAsync()
   {
-    var file = await _dialogs.SaveNewProjectAsync();
-    if (file is null)
+    if (await _dialogs.ShowNewProjectAsync() is not { } path)
       return;
 
-    var path = Path.GetFullPath(file.TryGetLocalPath() ?? throw new InvalidOperationException("Choose a local project path."));
-    var workspace = await Task.Run(() => ProjectWorkspaceLoader.CreateProject(path));
-
-    ShowManifest(path, workspace);
+    await OpenManifestAsync(path);
     Status = $"Created {Path.GetFileName(path)}";
   }
 

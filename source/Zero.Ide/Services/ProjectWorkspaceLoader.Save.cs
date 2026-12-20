@@ -11,52 +11,6 @@ namespace Zero.Ide.Services;
 
 internal static partial class ProjectWorkspaceLoader
 {
-  /// <summary>Creates a project and a starter assembly source without overwriting existing files.</summary>
-  internal static ProjectWorkspace CreateProject(string path)
-  {
-    var nsis = HasExtension(path, SourceFileExtensions.NsisProject);
-    if (!IsProject(path))
-      throw new InvalidDataException($"Choose a local {SourceFileExtensions.Project} or {SourceFileExtensions.NsisProject} project file.");
-
-    if (File.Exists(path))
-      throw new IOException($"A project already exists at '{path}'.");
-
-    var sourcePath = Path.ChangeExtension(path, nsis ? SourceFileExtensions.NsisScript : SourceFileExtensions.Assembly);
-    var root = new XElement("Project", new XElement(nsis ? "Startup" : "Entry", new XAttribute("Path", Path.GetFileName(sourcePath))));
-    var createdSource = false;
-    try
-    {
-      using (var stream = new FileStream(sourcePath, FileMode.CreateNew, FileAccess.Write))
-      {
-        createdSource = true;
-        using var writer = new StreamWriter(stream);
-        if (nsis)
-        {
-          writer.WriteLine("OutFile \"Setup.exe\"");
-          writer.WriteLine("RequestExecutionLevel user");
-          writer.WriteLine("Section");
-          writer.WriteLine("  DetailPrint \"Welcome\"");
-          writer.WriteLine("SectionEnd");
-        }
-        else
-        {
-          writer.WriteLine("start:");
-          writer.WriteLine("  ret");
-        }
-      }
-
-      WriteManifest(path, root, overwrite: false);
-    }
-    catch
-    {
-      if (createdSource)
-        File.Delete(sourcePath);
-      throw;
-    }
-
-    return Load(path);
-  }
-
   /// <summary>Creates a solution from Zero projects and loose Zero sources in a folder workspace.</summary>
   /// <param name="folder">The open folder to scan.</param>
   /// <param name="destination">The solution file to write.</param>

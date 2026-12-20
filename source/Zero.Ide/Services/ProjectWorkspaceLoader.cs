@@ -183,7 +183,16 @@ internal static partial class ProjectWorkspaceLoader
       includes.Add(ResolvePath(directory, Required(include, "Path")));
 
     var point = ((string?)entry.Attribute("Point"))?.Trim();
-    return new ZeroProject(path, source, new ProjectBuildOptions(includes, string.IsNullOrEmpty(point) ? null : point));
+    var sources = new HashSet<string>(PathComparer);
+
+    foreach (var file in root.Elements("File"))
+      sources.Add(ResolvePath(directory, Required(file, "Path")));
+
+    sources.Remove(source);
+    return new ZeroProject(path, source, new ProjectBuildOptions(includes, string.IsNullOrEmpty(point) ? null : point))
+    {
+      Files = [.. sources],
+    };
   }
 
   /// <summary>Checks the manifest root and rejects unsupported schema versions.</summary>

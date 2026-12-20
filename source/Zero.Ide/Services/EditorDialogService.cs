@@ -187,20 +187,6 @@ public class EditorDialogService : IEditorDialogService
         ],
       });
 
-  public Task<IStorageFile?> SaveNewProjectAsync() =>
-    Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-    {
-      Title = "New project",
-      SuggestedFileName = "Project" + SourceFileExtensions.Project,
-      DefaultExtension = SourceFileExtensions.Project.TrimStart('.'),
-      ShowOverwritePrompt = false,
-      FileTypeChoices =
-      [
-        new FilePickerFileType("Zero project") { Patterns = [SourceFileExtensions.ProjectPattern] },
-        new FilePickerFileType("NSIS project") { Patterns = ["*.nsisproj"] },
-      ],
-    });
-
   /// <inheritdoc />
   public async Task<IStorageFile?> SaveSolutionFileAsync(string suggestedName, string directory)
   {
@@ -217,13 +203,13 @@ public class EditorDialogService : IEditorDialogService
   }
 
   public async Task ShowAboutAsync() =>
-      await _dialogService.ShowDialogAsync(
-        nameof(AboutDialogView),
-        new DialogParameters
-        {
+        await _dialogService.ShowDialogAsync(
+          nameof(AboutDialogView),
+          new DialogParameters
+          {
           { KnownDialogParameters.WindowName, nameof(AboutDialogWindow) },
           { KnownDialogParameters.ShowNonModal, false },
-        });
+          });
 
   /// <summary>Opens the native file manager and selects the file on Windows and macOS, or opens its containing folder on Linux.</summary>
   /// <param name="path">The fully qualified path of an existing local file.</param>
@@ -253,7 +239,19 @@ public class EditorDialogService : IEditorDialogService
   }
 
   public async Task ShowMessageAsync(string title, string message) =>
-      await ShowDialogAsync(title, message, false);
+        await ShowDialogAsync(title, message, false);
+
+  /// <inheritdoc />
+  public async Task<string?> ShowNewProjectAsync()
+  {
+    var result = await _dialogService.ShowDialogAsync(nameof(NewProjectDialogView), new DialogParameters
+    {
+      { KnownDialogParameters.WindowName, nameof(NewProjectDialogWindow) },
+      { KnownDialogParameters.ShowNonModal, false },
+    });
+
+    return result.Result == ButtonResult.OK ? result.Parameters.GetValue<string>(NewProjectDialogViewModel.SolutionPathKey) : null;
+  }
 
   public Task ShowOptionsAsync() => ShowOptionsAsync(string.Empty);
 

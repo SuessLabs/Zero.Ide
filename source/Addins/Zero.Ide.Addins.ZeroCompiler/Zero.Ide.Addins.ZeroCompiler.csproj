@@ -8,4 +8,7 @@
     <ProjectReference Include="../../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
     <ProjectReference Include="$(ZeroCompilerSourceRoot)/Zero/Zero.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="Templates/**/*.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

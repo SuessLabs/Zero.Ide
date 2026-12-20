@@ -12,6 +12,14 @@
     <Addin id="Zero.Ide" version="1.0" />
   </Dependencies>
 
+  <Extension path="/Zero/Ide/ProjectTemplates">
+    <ProjectTemplate id="Zero.Ide.Nsis.Installer" file="Templates/Nsis/Installer.xpt.xml" />
+  </Extension>
+
+  <Extension path="/Zero/Ide/FileTemplates">
+    <FileTemplate id="Zero.Ide.Nsis.Installer.File" file="Templates/Nsis/Installer.xft.xml" />
+  </Extension>
+
   <Extension path="/Zero/Ide/CompilerProviders">
     <CompilerProvider id="Zero.Ide.Compiler.Nsis" class="Zero.Ide.Addins.Nsis.NsisCompiler" />
   </Extension>

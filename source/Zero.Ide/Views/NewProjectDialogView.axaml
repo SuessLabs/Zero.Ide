@@ -1,0 +1,208 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="using:Zero.Ide.Models"
+             xmlns:templates="using:Zero.Ide.Templates"
+             xmlns:views="using:Zero.Ide.Views"
+             xmlns:vm="using:Zero.Ide.ViewModels"
+             x:Class="Zero.Ide.Views.NewProjectDialogView"
+             x:DataType="vm:NewProjectDialogViewModel"
+             Background="{DynamicResource IdeChromeBrush}">
+  <UserControl.Resources>
+    <StreamGeometry x:Key="TerminalIcon">M1,2 H23 V22 H1 Z M3,6 V20 H21 V6 Z M6,9 L10,13 L6,17 L5,16 L8,13 L5,10 Z M12,16 H18 V18 H12 Z</StreamGeometry>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource IdeSecondaryBrush}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="MinWidth" Value="88" />
+    </Style>
+    <Style Selector="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto,Auto">
+    <TextBlock Text="{Binding Heading}"
+               Margin="24,18"
+               FontSize="24"
+               FontWeight="SemiBold" />
+    <Border Grid.Row="1"
+            Background="{DynamicResource IdePanelBrush}"
+            BorderBrush="{DynamicResource IdeBorderBrush}"
+            BorderThickness="0,1"
+            IsEnabled="{Binding !IsBusy}">
+      <Grid>
+        <Grid ColumnDefinitions="1*,1.65*,1.25*" IsVisible="{Binding !IsConfiguring}">
+          <DockPanel Margin="12,20,12,12">
+            <TextBlock Text="CATEGORIES"
+                       Margin="10,0,0,14"
+                       Classes="section"
+                       DockPanel.Dock="Top" />
+            <ListBox ItemsSource="{Binding Categories}" SelectedItem="{Binding Category, Mode=TwoWay}" />
+          </DockPanel>
+          <Border Grid.Column="1"
+                  Padding="12,20,12,12"
+                  Background="{DynamicResource IdeEditorBrush}">
+            <DockPanel>
+              <TextBlock Text="TEMPLATES"
+                         Margin="10,0,0,14"
+                         Classes="section"
+                         DockPanel.Dock="Top" />
+              <ListBox ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate, Mode=TwoWay}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="templates:ProjectTemplate">
+                    <Grid Margin="0,5"
+                          ColumnDefinitions="Auto,*,Auto"
+                          ColumnSpacing="10">
+                      <PathIcon Width="19"
+                                Height="19"
+                                Data="{StaticResource TerminalIcon}" />
+                      <TextBlock Text="{Binding Name}"
+                                 Grid.Column="1"
+                                 VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Language}"
+                                 Grid.Column="2"
+                                 VerticalAlignment="Center"
+                                 FontSize="11" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Border>
+          <StackPanel Grid.Column="2"
+                      Margin="24,38"
+                      Spacing="12">
+            <PathIcon Width="80"
+                      Height="80"
+                      Margin="0,0,0,16"
+                      Data="{StaticResource TerminalIcon}"
+                      Foreground="{DynamicResource IdeSecondaryBrush}" />
+            <TextBlock Text="{Binding SelectedTemplate.Name}"
+                       FontSize="17"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding SelectedTemplate.Description}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="2*,1*" IsVisible="{Binding IsConfiguring}">
+          <ScrollViewer VerticalContentAlignment="Center">
+            <Grid Margin="28"
+                  ColumnDefinitions="Auto,*,Auto"
+                  ColumnSpacing="12"
+                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                  RowSpacing="12">
+              <TextBlock Text="Project name" VerticalAlignment="Center" />
+              <TextBox Text="{Binding ProjectName}"
+                       Grid.Column="1"
+                       Grid.ColumnSpan="2"
+                       Watermark="Project" />
+              <TextBlock Text="Solution name"
+                         Grid.Row="1"
+                         VerticalAlignment="Center" />
+              <TextBox Text="{Binding SolutionName}"
+                       Grid.Row="1"
+                       Grid.Column="1"
+                       Grid.ColumnSpan="2"
+                       Watermark="Solution" />
+              <Separator Grid.Row="2" Grid.ColumnSpan="3" />
+              <TextBlock Text="Location"
+                         Grid.Row="3"
+                         VerticalAlignment="Center" />
+              <TextBox Text="{Binding Location}"
+                       Grid.Row="3"
+                       Grid.Column="1" />
+              <Button Content="Browse..."
+                      Grid.Row="3"
+                      Grid.Column="2"
+                      Click="BrowseAsync" />
+              <CheckBox Grid.Row="4"
+                        Grid.Column="1"
+                        Grid.ColumnSpan="2"
+                        IsChecked="{Binding Nested}">
+                <TextBlock Text="Create a project directory within the solution directory" TextWrapping="Wrap" />
+              </CheckBox>
+              <Separator Grid.Row="5" Grid.ColumnSpan="3" />
+              <TextBlock Text="Version control"
+                         Grid.Row="6"
+                         VerticalAlignment="Center" />
+              <CheckBox Content="Use Git for version control"
+                        Grid.Row="6"
+                        Grid.Column="1"
+                        Grid.ColumnSpan="2"
+                        IsChecked="{Binding UseGit}" />
+              <CheckBox Content="Create a .gitignore file"
+                        Grid.Row="7"
+                        Grid.Column="1"
+                        Grid.ColumnSpan="2"
+                        IsChecked="{Binding AddIgnore}"
+                        IsEnabled="{Binding UseGit}" />
+            </Grid>
+          </ScrollViewer>
+          <Border Grid.Column="1"
+                  Padding="20"
+                  Background="{DynamicResource IdeEditorBrush}">
+            <DockPanel>
+              <TextBlock Text="PREVIEW"
+                         Margin="0,0,0,16"
+                         Classes="section"
+                         DockPanel.Dock="Top" />
+              <TreeView Background="Transparent"
+                        FontSize="13"
+                        ItemsSource="{Binding Preview}"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <TreeView.Styles>
+                  <Style Selector="TreeViewItem">
+                    <Setter Property="IsExpanded" Value="True" />
+                  </Style>
+                </TreeView.Styles>
+                <TreeView.ItemTemplate>
+                  <TreeDataTemplate DataType="models:WorkspaceNode" ItemsSource="{Binding Children}">
+                    <Grid ColumnDefinitions="Auto,*"
+                          ColumnSpacing="6"
+                          ToolTip.Tip="{Binding Name}">
+                      <Image Width="16"
+                             Height="16"
+                             Source="{Binding FileExtension, Converter={x:Static views:SolutionExplorerView.FileIcon}}" />
+                      <TextBlock Text="{Binding Name}"
+                                 Grid.Column="1"
+                                 TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </TreeDataTemplate>
+                </TreeView.ItemTemplate>
+              </TreeView>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </Grid>
+    </Border>
+    <TextBlock Text="{Binding Error}"
+               Grid.Row="2"
+               Margin="20,8,20,0"
+               Foreground="IndianRed"
+               IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+               TextWrapping="Wrap" />
+    <Grid Grid.Row="3"
+          Margin="20,14"
+          ColumnDefinitions="Auto,*,Auto,Auto"
+          ColumnSpacing="10">
+      <Button Content="Cancel"
+              Command="{Binding CmdCancel}"
+              IsCancel="True" />
+      <Button Content="Previous"
+              Grid.Column="2"
+              Command="{Binding CmdPrevious}" />
+      <Button Content="Next"
+              Grid.Column="3"
+              Classes="accent"
+              Command="{Binding CmdNext}"
+              IsDefault="True" />
+    </Grid>
+  </Grid>
+</UserControl>

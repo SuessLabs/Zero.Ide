@@ -34,8 +34,6 @@ public interface IEditorDialogService
 
   Task<IStorageFile?> OpenProjectOrSolutionAsync();
 
-  Task<IStorageFile?> SaveNewProjectAsync();
-
   /// <summary>Prompts for a replacement filename using a modal Prism dialog.</summary>
   /// <param name="fileName">The current filename, including its extension.</param>
   /// <returns>The entered filename, or null when canceled.</returns>
@@ -57,6 +55,9 @@ public interface IEditorDialogService
   Task ShowInFileExplorerAsync(string path);
 
   Task ShowMessageAsync(string title, string message);
+
+  /// <summary>Shows the new project wizard and returns the created solution path, or null on cancellation.</summary>
+  Task<string?> ShowNewProjectAsync();
 
   Task ShowOptionsAsync();
 

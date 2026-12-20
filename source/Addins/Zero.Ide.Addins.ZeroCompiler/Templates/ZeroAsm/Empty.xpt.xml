@@ -1,0 +1,24 @@
+<Template>
+  <TemplateConfiguration>
+    <_Name>Empty Project</_Name>
+    <Category>Zero Assembly</Category>
+    <LanguageName>ZASM</LanguageName>
+    <_Description>Starts with a minimal assembly entry point.</_Description>
+  </TemplateConfiguration>
+
+  <Solution name="${SolutionName}" directory=".">
+    <Options>
+      <StartupProject>${ProjectName}</StartupProject>
+    </Options>
+
+    <Project name="${ProjectName}" directory="." type="zproj">
+      <Options>
+        <Entry Path="${ProjectName}.zasm" />
+      </Options>
+
+      <Files>
+        <FileTemplateReference TemplateID="Zero.Ide.ZeroCompiler.Empty.File" />
+      </Files>
+    </Project>
+  </Solution>
+</Template>

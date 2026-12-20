@@ -12,6 +12,14 @@
     <Anchor id="Zero.Ide.Tools.Options" />
   </Extension>
 
+  <ExtensionPoint path="/Zero/Ide/ProjectTemplates">
+    <ExtensionNode name="ProjectTemplate" type="Zero.Ide.Templates.TemplateNode" />
+  </ExtensionPoint>
+
+  <ExtensionPoint path="/Zero/Ide/FileTemplates">
+    <ExtensionNode name="FileTemplate" type="Zero.Ide.Templates.TemplateNode" />
+  </ExtensionPoint>
+
   <ExtensionPoint path="/Zero/Ide/CompilerProviders">
     <ExtensionNode name="CompilerProvider" />
   </ExtensionPoint>

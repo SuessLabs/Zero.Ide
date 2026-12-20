@@ -22,6 +22,16 @@ and packaging instructions.
 
 ## Create your first project
 
+1. Select **New Project...** on the Welcome Page or **File > New Project...**.
+2. Choose **Zero Assembly > Console Project** and click **Next**.
+3. Name the project `HelloZero`. Choose a parent folder and check the preview.
+4. Click **Next** to create and open `HelloZero.zero`. Expand the project in Solution Explorer and double-click `HelloZero.zasm`.
+5. Choose **Build > Build** (`Ctrl+B`) to compile or press **F5** to debug the startup project.
+
+See [New Project templates](project-templates.md) to contribute a template from an add-in.
+
+## Start with a single assembly file
+
 1. Create a writable folder named `HelloZero`, then select it with **File > Open Folder...**.
 2. Choose **File > New**, then **File > Save As...** and save the file as `hello.zasm`.
 3. Paste and save the program from [Hello, Zero Assembly](https://suesslabs.github.io/ZeroCompiler/zasm/zasm-01-05-hello-zero-assembly.html).

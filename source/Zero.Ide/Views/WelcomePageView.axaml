@@ -53,7 +53,7 @@
           <StackPanel Spacing="10">
             <TextBlock Text="Solutions" Classes="welcome-heading" />
             <WrapPanel>
-              <Button Content="New..."
+              <Button Content="New Project..."
                       x:Name="NewProjectButton"
                       Margin="0,0,6,4"
                       Command="{Binding NewProject}" />

@@ -1,0 +1,24 @@
+<Template>
+  <TemplateConfiguration>
+    <_Name>Installer Project</_Name>
+    <Category>Installers</Category>
+    <LanguageName>NSIS</LanguageName>
+    <_Description>Prints a welcome message in a Windows installer.</_Description>
+  </TemplateConfiguration>
+
+  <Solution name="${SolutionName}" directory=".">
+    <Options>
+      <StartupProject>${ProjectName}</StartupProject>
+    </Options>
+
+    <Project name="${ProjectName}" directory="." type="nsisproj">
+      <Options>
+        <Startup Path="${ProjectName}.nsi" />
+      </Options>
+
+      <Files>
+        <FileTemplateReference TemplateID="Zero.Ide.Nsis.Installer.File" />
+      </Files>
+    </Project>
+  </Solution>
+</Template>
