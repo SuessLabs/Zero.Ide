@@ -22,9 +22,8 @@ public sealed class NslLanguage : NsisLanguage
 public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
 {
   private static readonly List<EditorCompletionItem> Commands = LoadCommands();
-  private static readonly List<EditorCompletionItem> Variables = LoadVariables();
-
   private static readonly List<EditorCompletionItem> NslCommands = LoadNslCommands();
+  private static readonly List<EditorCompletionItem> Variables = LoadVariables();
   private readonly bool _assembler;
 
   public NsisLanguage()
@@ -39,13 +38,53 @@ public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
   }
 
   public string FileExtension => FileExtensions[0];
+
   public IReadOnlyList<string> FileExtensions { get; }
+
   private List<EditorCompletionItem> Instructions => _assembler ? NslCommands : Commands;
+
+  public EditorCompletionList? GetCompletions(EditorIntelliSenseQuery query)
+  {
+    var (line, column, comments, open) = query;
+    if (open && column == line.Length)
+      return null;
+
+    foreach (var span in comments)
+    {
+      var comment = line.AsSpan(span.Start, span.Length);
+      var singleLine = _assembler
+        ? comment.StartsWith("//")
+        : comment.StartsWith(";") || comment.StartsWith("#");
+
+      if (column >= span.Start && (column < span.End || (column == span.End && singleLine)))
+        return null;
+    }
+
+    var start = column;
+    var end = column;
+    while (start > 0 && IsToken(line[start - 1]))
+      start--;
+
+    while (end < line.Length && IsToken(line[end]))
+      end++;
+
+    var variable = start < end && line[start] == '$';
+    if (!_assembler && !variable && !line.AsSpan(0, start).Trim().IsEmpty)
+      return null;
+
+    return new EditorCompletionList(
+      new EditorLineSpan(start, end - start),
+      variable ? Variables : Instructions,
+      _assembler ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+
+    static bool IsToken(char c) => char.IsLetterOrDigit(c) || c is '_' or '!' or '#' or '$';
+  }
 
   public XmlReader OpenSyntax(bool darkTheme)
   {
     XNamespace ns = "http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008";
     var keywords = new XElement(ns + "Keywords", new XAttribute("color", "Instruction"));
+
     foreach (var command in Instructions)
       if (char.IsLetter(command.Text[0]))
         keywords.Add(new XElement(ns + "Word", command.Text));
@@ -67,8 +106,10 @@ public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
         </RuleSet>
       </SyntaxDefinition>
       """);
+
     var rules = syntax.Element(ns + "RuleSet")!;
     rules.Add(keywords);
+
     Color("Comment", "#6A9955", "#39712D");
     Color("String", "#CE9178", "#9C2F16");
     Color("Directive", "#C586C0", "#7A238C");
@@ -76,41 +117,11 @@ public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
     Color("Variable", "#9CDCFE", "#0066CC");
     Color("Number", "#B5CEA8", "#14664E");
     Color("Label", "#DCDCAA", "#795E26");
+
     return syntax.CreateReader();
 
     void Color(string name, string dark, string light) =>
       syntax.AddFirst(new XElement(ns + "Color", new XAttribute("name", name), new XAttribute("foreground", darkTheme ? dark : light)));
-  }
-
-  public EditorCompletionList? GetCompletions(EditorIntelliSenseQuery query)
-  {
-    var (line, column, comments, open) = query;
-    if (open && column == line.Length)
-      return null;
-
-    foreach (var span in comments)
-    {
-      var comment = line.AsSpan(span.Start, span.Length);
-      var singleLine = _assembler ? comment.StartsWith("//") : comment.StartsWith(";") || comment.StartsWith("#");
-      if (column >= span.Start && (column < span.End || (column == span.End && singleLine)))
-        return null;
-    }
-
-    var start = column;
-    var end = column;
-    while (start > 0 && IsToken(line[start - 1]))
-      start--;
-    while (end < line.Length && IsToken(line[end]))
-      end++;
-
-    var variable = start < end && line[start] == '$';
-    if (!_assembler && !variable && !line.AsSpan(0, start).Trim().IsEmpty)
-      return null;
-
-    return new EditorCompletionList(new EditorLineSpan(start, end - start), variable ? Variables : Instructions,
-      _assembler ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
-
-    static bool IsToken(char c) => char.IsLetterOrDigit(c) || c is '_' or '!' or '#' or '$';
   }
 
   private static List<EditorCompletionItem> LoadCommands()
@@ -130,8 +141,10 @@ public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
   private static List<EditorCompletionItem> LoadNslCommands()
   {
     var items = new List<EditorCompletionItem>();
-    const string words = "function return section sectiongroup uninstall page if else while for break continue true false " +
+    const string words =
+      "function return section sectiongroup uninstall page if else while for break continue true false " +
       "returnvar toint eval defined type format length nsisconst #define #macro #if #else #include #nsis";
+
     foreach (var word in words.Split(' '))
       items.Add(new EditorCompletionItem(word, word, [word.StartsWith('#') ? "nsL directive" : "nsL keyword or built-in"]));
 

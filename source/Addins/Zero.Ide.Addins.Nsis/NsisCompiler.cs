@@ -13,6 +13,8 @@ namespace Zero.Ide.Addins.Nsis;
 
 public sealed class NsisCompiler : ICompilerProvider
 {
+  private const string MakeNsis = "makensis.exe";
+
   public Task<CompilerProviderResult> BuildAsync(
     string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions options) =>
     BuildAsync(compilerPath, sourcePath, configuration, cleanFirst);
@@ -23,7 +25,7 @@ public sealed class NsisCompiler : ICompilerProvider
       throw new FileNotFoundException($"Cannot find NSIS startup script '{sourcePath}'.");
 
     var windows = OperatingSystem.IsWindows();
-    var executable = Path.Combine(compilerPath, windows ? "makensis.exe" : "makensis");
+    var executable = Path.Combine(compilerPath, windows ? MakeNsis : "makensis");
     if (!Path.IsPathFullyQualified(executable) || !File.Exists(executable))
       throw new FileNotFoundException("Cannot find makensis. Check Tools > Options > NSIS > NSIS Path.");
 
@@ -38,6 +40,7 @@ public sealed class NsisCompiler : ICompilerProvider
       StandardOutputEncoding = Encoding.UTF8,
       StandardErrorEncoding = Encoding.UTF8,
     };
+
     if (windows)
     {
       start.ArgumentList.Add("/OUTPUTCHARSET");
@@ -50,15 +53,19 @@ public sealed class NsisCompiler : ICompilerProvider
     using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start makensis.");
     var stdout = process.StandardOutput.ReadToEndAsync();
     var stderr = process.StandardError.ReadToEndAsync();
+
     await process.WaitForExitAsync();
+
     var log = await stdout;
     var diagnostics = log + await stderr;
+
     if (process.ExitCode != 0)
       return new CompilerProviderResult(process.ExitCode, diagnostics, string.Empty);
 
     // Use the compiler's expanded OutFile, including defines and included headers.
     using var lines = new StringReader(log);
     string? output = null;
+
     while (lines.ReadLine() is { } line)
     {
       if (line.StartsWith("Output: \"", StringComparison.Ordinal) && line.EndsWith('"') && line.Length > 10)

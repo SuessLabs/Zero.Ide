@@ -9,8 +9,6 @@ namespace Zero.Ide.Addins.Nsis;
 
 public sealed class NsisOptions : IOptionsPageProvider
 {
-  public string Key => "NSIS";
-  public string Title => "NSIS";
   public IReadOnlyList<IdeOption> Fields { get; } =
   [
     new IdeOption("Path", "NSIS Path", Hint: "Select the folder containing makensis.exe.")
@@ -19,4 +17,8 @@ public sealed class NsisOptions : IOptionsPageProvider
       DownloadUri = new Uri("https://nsis.sourceforge.io/Download"),
     },
   ];
+
+  public string Key => "NSIS";
+
+  public string Title => "NSIS";
 }

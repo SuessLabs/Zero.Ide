@@ -1,6 +1,5 @@
 <Solution>
   <Project Path="Zero.Ide/Zero.Ide.csproj" />
-  <Project Path="Zero.Ide.Tests/Zero.Ide.Tests.csproj" />
   <Project Path="Zero.Ide.Core/Zero.Ide.Core.csproj" Id="5a98a2e1-0363-4f6b-b14a-0c38b8dd04bb" />
   <Project Path="Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
   <Folder Name="/Solution Items/">
@@ -12,6 +11,9 @@
     <File Path="Directory.Packages.props" />
     <File Path="stylecop.json" />
     <File Path="Version.props" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Zero.Ide.Tests/Zero.Ide.Tests.csproj" />
   </Folder>
   <Project Path="Zero.Ide.Addins/Zero.Ide.Addins.csproj" />
   <Folder Name="/Addins/">
