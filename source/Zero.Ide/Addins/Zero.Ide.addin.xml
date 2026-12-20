@@ -1,6 +1,6 @@
 <Addin id="Zero.Ide" version="1.0" isroot="true">
   <Runtime>
-    <Import assembly="Zero.Ide.Addins.dll" />
+    <Import assembly="Zero.Ide.dll" />
   </Runtime>
 
   <ExtensionPoint path="/Zero/Ide/Commands">
