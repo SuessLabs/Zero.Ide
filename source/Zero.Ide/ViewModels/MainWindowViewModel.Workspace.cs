@@ -186,7 +186,7 @@ public partial class MainWindowViewModel
   private async Task OpenManifestAsync(string path)
   {
     path = Path.GetFullPath(path);
-    var workspace = await Task.Run(() => ProjectWorkspaceLoader.Load(path));
+    var workspace = await Task.Run(() => Workspaces.Load(path));
     ShowManifest(path, workspace);
     Status = $"Opened {Path.GetFileName(path)}";
   }
@@ -198,8 +198,8 @@ public partial class MainWindowViewModel
       return;
 
     var path = file.TryGetLocalPath();
-    if (path is null || !ProjectWorkspaceLoader.IsManifest(path))
-      throw new InvalidOperationException("Choose a local .zero solution or a .zproj or .nsisproj project.");
+    if (path is null || !Workspaces.IsManifest(path))
+      throw new InvalidOperationException("Choose a local solution or a supported project.");
 
     await OpenManifestAsync(path);
   }
@@ -260,8 +260,8 @@ public partial class MainWindowViewModel
       return null;
 
     var path = file.TryGetLocalPath();
-    if (path is null || !string.Equals(Path.GetExtension(path), SourceFileExtensions.Zero, StringComparison.OrdinalIgnoreCase))
-      throw new InvalidOperationException($"Choose a local {SourceFileExtensions.Zero} solution file.");
+    if (path is null || !string.Equals(Path.GetExtension(path), ProjectWorkspaceLoader.SolutionExtension, StringComparison.OrdinalIgnoreCase))
+      throw new InvalidOperationException($"Choose a local {ProjectWorkspaceLoader.SolutionExtension} solution file.");
 
     return Path.GetFullPath(path);
   }
@@ -329,11 +329,11 @@ public partial class MainWindowViewModel
   {
     var folder = SolutionExplorer.WorkspacePath!;
     var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
-    var destination = await PickSolutionPathAsync((name.Length == 0 ? "Solution" : name) + SourceFileExtensions.Zero, folder);
+    var destination = await PickSolutionPathAsync((name.Length == 0 ? "Solution" : name) + ProjectWorkspaceLoader.SolutionExtension, folder);
     if (destination is null)
       return;
 
-    var workspace = await Task.Run(() => ProjectWorkspaceLoader.SaveFolderAsSolution(folder, destination));
+    var workspace = await Task.Run(() => Workspaces.SaveFolderAsSolution(folder, destination));
     ShowManifest(destination, workspace);
     Status = $"Saved {Path.GetFileName(destination)}";
   }
@@ -375,12 +375,12 @@ public partial class MainWindowViewModel
     var node = SolutionExplorer.SelectedNode!;
     if (node.IsSolution)
     {
-      var workspace = await Task.Run(() => ProjectWorkspaceLoader.SaveSolution(node.Path, node.Path));
+      var workspace = await Task.Run(() => Workspaces.SaveSolution(node.Path, node.Path));
       ShowManifest(node.Path, workspace);
     }
     else
     {
-      var project = await Task.Run(() => ProjectWorkspaceLoader.SaveProject(node.Path));
+      var project = await Task.Run(() => Workspaces.SaveProject(node.Path));
       if (!await SaveProjectSourcesAsync(project))
         return;
 
@@ -400,7 +400,7 @@ public partial class MainWindowViewModel
     if (destination is null)
       return;
 
-    var workspace = await Task.Run(() => ProjectWorkspaceLoader.SaveSolution(path, destination));
+    var workspace = await Task.Run(() => Workspaces.SaveSolution(path, destination));
     ShowManifest(destination, workspace);
     Status = $"Saved {Path.GetFileName(destination)}";
   }
@@ -429,7 +429,7 @@ public partial class MainWindowViewModel
     IsBusy = true;
     try
     {
-      var project = await Task.Run(() => ProjectWorkspaceLoader.SaveStartupProject(solutionPath, node.Path));
+      var project = await Task.Run(() => Workspaces.SaveStartupProject(solutionPath, node.Path));
       SolutionExplorer.MarkStartupProject(node);
       SetStartupProject(project, manifestOpen: true);
       Status = $"Startup project set to {node.Name}";

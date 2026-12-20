@@ -34,7 +34,7 @@ public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
   protected NsisLanguage(bool assembler)
   {
     _assembler = assembler;
-    FileExtensions = assembler ? [SourceFileExtensions.NsisAssembler] : [SourceFileExtensions.NsisScript, SourceFileExtensions.NsisHeader];
+    FileExtensions = assembler ? [NsisProjectBinding.Assembler] : [NsisProjectBinding.Script, NsisProjectBinding.Header];
   }
 
   public string FileExtension => FileExtensions[0];

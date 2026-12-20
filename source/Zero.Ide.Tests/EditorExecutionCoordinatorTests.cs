@@ -10,6 +10,8 @@ using Moq;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 
+using Zero.Ide.Addins.ZeroCompiler;
+
 namespace Zero.Ide.Tests;
 
 [TestClass]
@@ -42,7 +44,7 @@ public class EditorExecutionCoordinatorTests
     if (mode != BuildExecutionMode.Run) Assert.DoesNotContain("RunFailedState", dot);
   }
 
-  private static string SourcePath => Path.Combine(Path.GetTempPath(), "program" + SourceFileExtensions.Assembly);
+  private static string SourcePath => Path.Combine(Path.GetTempPath(), "program" + ZeroProjectBinding.Assembly);
 
   [TestMethod]
   public async Task CancelingSaveNeverValidatesBuildsOrLaunchesAsync()
@@ -122,7 +124,7 @@ public class EditorExecutionCoordinatorTests
       request = request with { CompilerPath = "" };
 
     if (failure == "invalid-source")
-      request = request with { SaveSourceAsync = () => Task.FromResult<string?>(Path.ChangeExtension(SourcePath, SourceFileExtensions.Source)) };
+      request = request with { SaveSourceAsync = () => Task.FromResult<string?>(Path.ChangeExtension(SourcePath, ZeroProjectBinding.Source)) };
 
     if (failure == "save-error")
       request = request with { SaveSourceAsync = () => throw new IOException("Disk full") };

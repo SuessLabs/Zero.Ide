@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using Lite.Addins;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Services;
 using Zero.Ide.Templates;
 
 namespace Zero.Ide.Addins;
@@ -21,7 +22,7 @@ public sealed class AddinHost : IDisposable
 
   private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
 
-  private const string DefaultCompilerId = "Zero.Ide.Compiler.Zero";
+  private const string ProjectBindingsPath = "/Zero/Ide/ProjectBindings";
 
   private const string EditorBundlesPath = "/Zero/Ide/Editor/Bundles";
 
@@ -46,12 +47,29 @@ public sealed class AddinHost : IDisposable
   private readonly AddinEngine _engine = new();
 
   private bool _disposed;
+  private readonly Lazy<ProjectWorkspaceLoader> _workspaces;
   private Dictionary<string, IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
   private Dictionary<string, IEditorSyntaxBundle>? _editorSyntaxBundles;
   private Dictionary<string, FileTemplate[]>? _fileTemplates;
   private bool _registryScanned;
 
   private string? _startupPath;
+
+  /// <summary>Initializes a registry whose project mappings are built once on first use.</summary>
+  public AddinHost()
+  {
+    _workspaces = new Lazy<ProjectWorkspaceLoader>(() =>
+    {
+      EnsureDefaultRegistry();
+      return new ProjectWorkspaceLoader(new ProjectBindings(ReadContributions<IProjectBinding>(ProjectBindingsPath)));
+    });
+  }
+
+  /// <summary>Default registry shared by the desktop shell and standalone editor components.</summary>
+  internal static AddinHost Default { get; } = new();
+
+  /// <summary>Gets the cached project and compiler mappings for this registry.</summary>
+  internal ProjectWorkspaceLoader Workspaces => _workspaces.Value;
 
   /// <summary>Creates welcome content from the first available provider in extension order.</summary>
   public IdeWelcomePage? CreateWelcomePage()
@@ -137,15 +155,11 @@ public sealed class AddinHost : IDisposable
         return _compilers[id] = (ICompilerProvider)node.CreateInstance();
     }
 
-    if (id != DefaultCompilerId)
-      throw new InvalidOperationException($"Enable the compiler add-in for {id} before building.");
-
-    throw new InvalidOperationException("The bundled Zero compiler add-in is unavailable. Repair or reinstall Zero IDE.");
+    throw new InvalidOperationException($"Enable the compiler add-in for {id} before building.");
   }
 
-  /// <summary>Activates the bundled Zero compiler provider by its registered extension identifier.</summary>
-  /// <returns>The default provider instance shared by build and clean operations.</returns>
-  public ICompilerProvider GetDefaultCompiler() => GetCompiler(DefaultCompilerId);
+  /// <summary>Activates the compiler selected by the default project binding.</summary>
+  public ICompilerProvider GetDefaultCompiler() => GetCompiler(Workspaces.Bindings.DefaultBinding.CompilerId);
 
   /// <summary>Finds the IntelliSense provider registered for a file extension, including its leading dot.</summary>
   public IEditorIntelliSenseProvider? GetEditorIntelliSenseProvider(string extension)
@@ -194,7 +208,7 @@ public sealed class AddinHost : IDisposable
 
     var files = ReadFileTemplates();
     var projects = new List<ProjectTemplate>();
-    ReadTemplates(ProjectTemplatesPath, node => projects.Add(ProjectTemplate.Read(node, files)));
+    ReadTemplates(ProjectTemplatesPath, node => projects.Add(ProjectTemplate.Read(node, files, Workspaces)));
     return projects;
   }
 

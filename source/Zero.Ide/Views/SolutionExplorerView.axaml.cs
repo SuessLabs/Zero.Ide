@@ -13,7 +13,9 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Zero.Ide.Addins;
 using Zero.Ide.Models;
+using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Views;
@@ -35,14 +37,29 @@ public partial class SolutionExplorerView : UserControl
   /// <summary>Maps Zero file extensions to the installer icons and supplies folder and document fallbacks.</summary>
   private static FuncValueConverter<string?, IImage> CreateFileIconConverter()
   {
+    var bindings = Design.IsDesignMode ? new ProjectBindings([]) : AddinHost.Default.Workspaces.Bindings;
     var icons = new Dictionary<string, IImage>(StringComparer.OrdinalIgnoreCase)
     {
-      [SourceFileExtensions.Zero] = LoadIcon("zero-solution"),
-      [SourceFileExtensions.NsisProject] = LoadIcon("zero-project"),
-      [SourceFileExtensions.Project] = LoadIcon("zero-project"),
-      [SourceFileExtensions.Assembly] = LoadIcon("zero-assembly"),
-      [SourceFileExtensions.Source] = LoadIcon("zero-source"),
+      [ProjectWorkspaceLoader.SolutionExtension] = LoadIcon("zero-solution"),
     };
+    var projectIcon = LoadIcon("zero-project");
+    foreach (var extension in bindings.ProjectExtensions)
+      icons.Add(extension, projectIcon);
+
+    foreach (var extension in bindings.SourceExtensions)
+    {
+      if (bindings.FileType(extension)?.Icon is not { } resource)
+        continue;
+
+      try
+      {
+        icons.Add(extension, LoadIcon(resource));
+      }
+      catch (Exception ex)
+      {
+        System.Diagnostics.Trace.TraceWarning($"Cannot load file icon for {extension}: {ex.Message}");
+      }
+    }
 
     var folder = new DrawingImage(new GeometryDrawing
     {

@@ -14,6 +14,7 @@ namespace Zero.Ide.ViewModels;
 public sealed class SolutionExplorerViewModel : Tool
 {
   private readonly Func<string, Task> _openFile;
+  private readonly Func<string, bool> _isProject;
   private string? _manifestPath;
   private WorkspaceNode? _renamingNode;
   private WorkspaceNode? _selectedNode;
@@ -27,11 +28,13 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <param name="openProjectOrFile">The optional command that opens a project, solution, or source file from the picker.</param>
   /// <param name="setStartupProject">The optional callback that persists the selected startup project.</param>
   /// <param name="newFile">The shared File menu command for adding a file to the selected project.</param>
+  /// <param name="isProject">Checks a loose file against the registered project formats.</param>
   public SolutionExplorerViewModel(
     DelegateCommand openFolder, Func<string, Task> openFile,
     Func<WorkspaceNode, string, Task>? renameFile = null,
     Func<string, Task>? revealFile = null,
-    DelegateCommand? openProjectOrFile = null, Func<WorkspaceNode, Task>? setStartupProject = null, DelegateCommand? newFile = null)
+    DelegateCommand? openProjectOrFile = null, Func<WorkspaceNode, Task>? setStartupProject = null, DelegateCommand? newFile = null,
+    Func<string, bool>? isProject = null)
   {
     Id = "SolutionExplorer";
     Title = "Solution Explorer";
@@ -41,6 +44,7 @@ public sealed class SolutionExplorerViewModel : Tool
     CanPin = true;
 
     _openFile = openFile;
+    _isProject = isProject ?? (path => Addins.AddinHost.Default.Workspaces.IsProject(path));
 
     CmdNewFile = newFile;
     CmdOpenFolder = openFolder;
@@ -117,7 +121,7 @@ public sealed class SolutionExplorerViewModel : Tool
     IsSolutionSelected ||
     SelectedNode is { IsProject: true } ||
     (SelectedNode is { IsDirectory: false, IsPlaceholder: false } file &&
-      Services.ProjectWorkspaceLoader.IsProject(file.Path));
+      _isProject(file.Path));
 
   /// <summary>Gets whether the solution root is selected.</summary>
   public bool IsSolutionSelected => SelectedNode is { IsSolution: true };

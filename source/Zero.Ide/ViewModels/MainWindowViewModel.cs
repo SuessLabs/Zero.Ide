@@ -13,8 +13,10 @@ using Dock.Model.Controls;
 using Dock.Model.Core;
 using Prism.Commands;
 using Zero.Dbg;
+using Zero.Ide.Addins;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
+using Zero.Ide.Extensibility;
 using Zero.Ide.Input;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
@@ -144,7 +146,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       RevealWorkspaceFileAsync,
       CmdOpen,
       SetWorkspaceStartupProjectAsync,
-      CmdNew);
+      CmdNew,
+      Workspaces.IsProject);
 
     CmdSaveFolderAsSolution = CreateCommand(SaveFolderAsSolutionAsync, () => SolutionExplorer.CanSaveFolderAsSolution)
       .ObservesProperty(() => SolutionExplorer.CanSaveFolderAsSolution);
@@ -307,9 +310,12 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   internal ISettingsService? SettingsService => _settings;
 
-  private bool IsNsisTarget => SourceFileExtensions.IsNsisScript(_startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath());
+  internal ProjectWorkspaceLoader Workspaces => _executionCoordinator?.Workspaces ?? AddinHost.Default.Workspaces;
 
-  private bool RunProjectOnF5 => (_manifestOpen || IsNsisTarget) && !IsDebugging;
+  private IProjectBinding? TargetBinding =>
+    Workspaces.Bindings.Compiler(_startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath() ?? ActiveDocument?.Editor.FileName);
+
+  private bool RunProjectOnF5 => (_manifestOpen || TargetBinding is { SupportsDebugging: false }) && !IsDebugging;
 
   private DelegateCommand StartCommand => RunProjectOnF5 ? CmdBuildAndRun : CmdDebugContinue;
 
@@ -403,7 +409,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     try
     {
-      if (ProjectWorkspaceLoader.IsManifest(path))
+      if (Workspaces.IsManifest(path))
       {
         await OpenManifestAsync(path);
         return;
@@ -516,10 +522,13 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       var configuration = debugAfterBuild ? BuildConstants.DebugConfiguration : BuildConfiguration;
       var mode = debugAfterBuild ? BuildExecutionMode.Debug : runAfterBuild ? BuildExecutionMode.Run : BuildExecutionMode.Build;
 
+      string CompilerPath(string? key) => key is null
+        ? (project is null ? editor!.Settings : _settings?.Ide ?? Editor.Settings).CompilerPath
+        : _settings?.ReadAddinOptions(key).GetValueOrDefault("Path") ?? string.Empty;
+
+      var optionsKey = TargetBinding?.OptionsKey;
       var request = new EditorExecutionRequest(
-        IsNsisTarget
-          ? _settings?.ReadAddinOptions("NSIS").GetValueOrDefault("Path") ?? string.Empty
-          : (project is null ? editor!.Settings : _settings?.Ide ?? Editor.Settings).CompilerPath,
+        CompilerPath(optionsKey),
         configuration,
         cleanFirst,
         mode,
@@ -532,9 +541,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
             return null;
 
           return document.File?.TryGetLocalPath()
-            ?? throw new InvalidOperationException($"Building requires a local {SourceFileExtensions.Assembly} file.");
+            ?? throw new InvalidOperationException("Building requires a saved local file.");
         }, StartDebuggerAsync: LaunchDebuggerAsync, ProjectOptions: project?.Options)
-      { IsNsis = IsNsisTarget };
+      { OptionsKey = optionsKey, ResolveCompilerPath = CompilerPath };
 
       var outcome = await _executionCoordinator!.ExecuteAsync(request, update =>
       {
@@ -685,7 +694,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     try
     {
       var sourcePath = _startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath()
-        ?? throw new InvalidOperationException($"Open or save a local {SourceFileExtensions.Assembly} file before cleaning.");
+        ?? throw new InvalidOperationException("Open or save a local source file before cleaning.");
 
       _compilerService!.Clean(sourcePath, BuildConfiguration);
 
@@ -792,7 +801,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     var files = await _dialogs.OpenFilesAsync();
     foreach (var file in files)
     {
-      if (ProjectWorkspaceLoader.IsManifest(file.Name))
+      if (Workspaces.IsManifest(file.Name))
         await OpenManifestAsync(file.TryGetLocalPath() ?? throw new InvalidOperationException("Open a local solution or project file."));
       else
         await OpenDocumentAsync(file);

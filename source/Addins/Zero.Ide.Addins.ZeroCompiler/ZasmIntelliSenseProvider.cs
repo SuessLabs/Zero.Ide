@@ -23,11 +23,11 @@ public sealed class ZasmIntelliSenseProvider : IEditorIntelliSenseProvider
     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
   /// <inheritdoc />
-  public string FileExtension => SourceFileExtensions.Assembly;
+  public string FileExtension => ZeroProjectBinding.Assembly;
 
   /// <inheritdoc />
   public IReadOnlyList<string> FileExtensions { get; } = Array.AsReadOnly(
-    new[] { SourceFileExtensions.Assembly, SourceFileExtensions.Header });
+    new[] { ZeroProjectBinding.Assembly, ZeroProjectBinding.Header });
 
   /// <inheritdoc />
   public EditorCompletionList? GetCompletions(EditorIntelliSenseQuery query)

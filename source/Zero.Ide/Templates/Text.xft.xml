@@ -1,8 +1,8 @@
 <Template>
   <TemplateConfiguration>
-    <_Name>Text file</_Name>
+    <Name>Text file</Name>
     <Category>General</Category>
-    <_Description>Creates a blank .txt file.</_Description>
+    <Description>Creates a blank .txt file.</Description>
   </TemplateConfiguration>
   <TemplateFiles>
     <File name="${Name}.txt" />

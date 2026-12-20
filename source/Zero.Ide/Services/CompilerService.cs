@@ -4,12 +4,11 @@
 using System.Threading.Tasks;
 using Zero.Ide.Addins;
 using Zero.Ide.Extensibility;
-using Zero.Ide.Models;
 
 namespace Zero.Ide.Services;
 
-/// <summary>Delegates the IDE's build and clean requests to the bundled default compiler provider.</summary>
-/// <param name="addins">The shared registry used to activate the default compiler add-in.</param>
+/// <summary>Routes build and clean requests to the provider registered for the saved input.</summary>
+/// <param name="addins">The shared registry used to activate compiler add-ins.</param>
 public sealed class CompilerService(AddinHost addins) : ICompilerService
 {
   /// <inheritdoc />
@@ -26,10 +25,12 @@ public sealed class CompilerService(AddinHost addins) : ICompilerService
     return new CompilerResult(result.ExitCode, result.Output, result.OutputPath);
   }
 
+  internal ProjectWorkspaceLoader Workspaces => addins.Workspaces;
+
   /// <inheritdoc />
   public void Clean(string sourcePath, string configuration) =>
     Provider(sourcePath).Clean(sourcePath, configuration);
 
   private ICompilerProvider Provider(string sourcePath) =>
-      SourceFileExtensions.IsNsisScript(sourcePath) ? addins.GetCompiler("Zero.Ide.Compiler.Nsis") : addins.GetDefaultCompiler();
+    addins.GetCompiler(Workspaces.Bindings.RequireCompiler(sourcePath).CompilerId);
 }

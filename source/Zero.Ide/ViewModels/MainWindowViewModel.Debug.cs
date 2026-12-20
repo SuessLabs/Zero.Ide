@@ -149,7 +149,7 @@ public partial class MainWindowViewModel
 
     CmdDebugContinue = DebugCommand(DebugContinueAsync,
       () => _debugSession is not null &&
-            HasBuildTarget && !IsNsisTarget &&
+            HasBuildTarget && TargetBinding is not { SupportsDebugging: false } &&
             !IsDebugRunning &&
             _debugSnapshot.State != DebugState.Starting)
       .ObservesProperty(() => HasBuildTarget);
@@ -163,7 +163,7 @@ public partial class MainWindowViewModel
           await DebugContinueAsync();
       },
       () => _debugSession is not null &&
-            HasBuildTarget && !IsNsisTarget &&
+            HasBuildTarget && TargetBinding is not { SupportsDebugging: false } &&
             _debugSnapshot.State != DebugState.Starting)
       .ObservesProperty(() => HasBuildTarget);
 

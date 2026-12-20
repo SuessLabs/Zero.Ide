@@ -11,25 +11,43 @@ using Zero.Ide.Models;
 
 namespace Zero.Ide.Services;
 
-/// <summary>Loads a Zero solution or standalone project for Solution Explorer.</summary>
-internal static partial class ProjectWorkspaceLoader
+/// <summary>Loads a Zero solution or registered standalone project for Solution Explorer.</summary>
+/// <param name="bindings">Project formats discovered in the current add-in registry.</param>
+internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
 {
+  /// <summary>The native solution format owned by the IDE.</summary>
+  internal const string SolutionExtension = ".zero";
+  internal ProjectBindings Bindings { get; } = bindings;
   private const string StartupProjectAttribute = "StartupProject";
   private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
   /// <summary>Identifies a supported solution or project file.</summary>
   /// <param name="path">The file path or name.</param>
   /// <returns>Whether the file is a Zero workspace manifest.</returns>
-  internal static bool IsManifest(string path) =>
-    HasExtension(path, SourceFileExtensions.Zero) || IsProject(path);
+  internal bool IsManifest(string path) =>
+    HasExtension(path, SolutionExtension) || IsProject(path);
 
-  internal static bool IsProject(string path) =>
-    HasExtension(path, SourceFileExtensions.Project) || HasExtension(path, SourceFileExtensions.NsisProject);
+  /// <summary>Gets file picker patterns for the native solution and enabled project formats.</summary>
+  internal IReadOnlyList<string> ManifestPatterns
+  {
+    get
+    {
+      List<string> patterns = ["*" + SolutionExtension];
+      foreach (var extension in Bindings.ProjectExtensions)
+        patterns.Add("*" + extension);
+      return patterns;
+    }
+  }
+
+  /// <summary>Checks whether the provided path matches an enabled project format.</summary>
+  /// <param name="path">Project filename or absolute path.</param>
+  internal bool IsProject(string path) =>
+    Bindings.Project(Path.GetExtension(path)) != null;
 
   /// <summary>Reads a manifest and resolves its startup project.</summary>
   /// <param name="path">The solution or project file to open.</param>
   /// <returns>The tree and optional startup project.</returns>
-  internal static ProjectWorkspace Load(string path)
+  internal ProjectWorkspace Load(string path)
   {
     path = Path.GetFullPath(path);
     if (IsProject(path))
@@ -54,7 +72,7 @@ internal static partial class ProjectWorkspaceLoader
   /// <param name="path">The solution path used to resolve relative references.</param>
   /// <param name="root">The validated solution element.</param>
   /// <returns>The tree and startup project.</returns>
-  private static ProjectWorkspace LoadSolution(string path, XElement root)
+  private ProjectWorkspace LoadSolution(string path, XElement root)
   {
     var directory = Path.GetDirectoryName(path)!;
     ZeroProject? startup = null;
@@ -133,63 +151,33 @@ internal static partial class ProjectWorkspaceLoader
   /// <summary>Reads an entry source and resolves project-relative include directories.</summary>
   /// <param name="path">The project file path.</param>
   /// <returns>The resolved project build settings.</returns>
-  private static ZeroProject ReadProject(string path)
+  private ZeroProject ReadProject(string path)
   {
     return ReadProject(path, ReadRoot(path, "Project"));
   }
 
-  /// <summary>Resolves the build inputs in a validated project element.</summary>
+  /// <summary>Delegates entry parsing to the project binding and resolves paths relative to the manifest.</summary>
   /// <param name="path">The project file path.</param>
   /// <param name="root">The validated project element.</param>
   /// <returns>The resolved project build settings.</returns>
-  private static ZeroProject ReadProject(string path, XElement root)
+  private ZeroProject ReadProject(string path, XElement root)
   {
-    if (HasExtension(path, SourceFileExtensions.NsisProject))
-    {
-      var startup = new List<XElement>(root.Elements("Startup"));
-      if (startup.Count != 1)
-        throw new InvalidDataException("An NSIS project requires exactly one Startup element.");
-
-      var name = ((string?)startup[0].Attribute("Path") ?? startup[0].Value).Trim();
-      if (!SourceFileExtensions.IsNsisScript(name))
-        throw new InvalidDataException("Startup must point to an .nsi script.");
-
-      var folder = Path.GetDirectoryName(path)!;
-      var script = ResolvePath(folder, name);
-      var files = new HashSet<string>(PathComparer);
-
-      foreach (var file in root.Elements("File"))
-        files.Add(ResolvePath(folder, Required(file, "Path")));
-
-      files.Remove(script);
-      return new ZeroProject(path, script, new ProjectBuildOptions([], null)) { Files = [.. files] };
-    }
-
-    using var entries = root.Elements("Entry").GetEnumerator();
-    if (!entries.MoveNext())
-      throw new InvalidDataException($"{Path.GetFileName(path)} must declare one Entry element.");
-
-    var entry = entries.Current;
-    if (entries.MoveNext())
-      throw new InvalidDataException($"{Path.GetFileName(path)} must declare only one Entry element.");
-
+    var binding = Bindings.Project(Path.GetExtension(path))
+      ?? throw new InvalidDataException($"No project binding is registered for '{Path.GetExtension(path)}'.");
+    var entry = binding.ReadEntry(root);
     var directory = Path.GetDirectoryName(path)!;
-    var source = ResolvePath(directory, Required(entry, "Path"));
-    if (!HasExtension(source, SourceFileExtensions.Assembly) && !HasExtension(source, SourceFileExtensions.Source))
-      throw new InvalidDataException("Entry Path must refer to a .zasm or .zsrc file.");
-
+    var source = ResolvePath(directory, entry.Path);
     List<string> includes = [];
-    foreach (var include in root.Elements("IncludeDirectory"))
-      includes.Add(ResolvePath(directory, Required(include, "Path")));
+    foreach (var include in entry.IncludeDirectories ?? [])
+      includes.Add(ResolvePath(directory, include));
 
-    var point = ((string?)entry.Attribute("Point"))?.Trim();
     var sources = new HashSet<string>(PathComparer);
 
     foreach (var file in root.Elements("File"))
       sources.Add(ResolvePath(directory, Required(file, "Path")));
 
     sources.Remove(source);
-    return new ZeroProject(path, source, new ProjectBuildOptions(includes, string.IsNullOrEmpty(point) ? null : point))
+    return new ZeroProject(path, source, new ProjectBuildOptions(includes, entry.Point))
     {
       Files = [.. sources],
     };

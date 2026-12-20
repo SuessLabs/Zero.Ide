@@ -1,8 +1,8 @@
 <Template>
   <TemplateConfiguration>
-    <_Name>Zero source</_Name>
+    <Name>Zero source</Name>
     <Category>Zero</Category>
-    <_Description>Creates a blank .zsrc file.</_Description>
+    <Description>Creates a blank .zsrc file.</Description>
   </TemplateConfiguration>
   <TemplateFiles>
     <File name="${Name}.zsrc" />

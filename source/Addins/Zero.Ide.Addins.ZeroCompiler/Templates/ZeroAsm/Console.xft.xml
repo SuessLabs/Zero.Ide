@@ -1,8 +1,8 @@
 <Template>
   <TemplateConfiguration>
-    <_Name>Console source</_Name>
+    <Name>Console source</Name>
     <LanguageName>ZASM</LanguageName>
-    <_Description>Prints Hello Zero! using the Windows console header.</_Description>
+    <Description>Prints Hello Zero! using the Windows console header.</Description>
   </TemplateConfiguration>
   <TemplateFiles>
     <File name="${ProjectName}.zasm">

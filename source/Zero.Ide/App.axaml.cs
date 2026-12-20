@@ -60,7 +60,7 @@ public partial class App : PrismApplication
   {
     // Services
     containerRegistry.RegisterSingleton<UserProfileService>();
-    containerRegistry.RegisterSingleton<AddinHost>();
+    containerRegistry.RegisterInstance(AddinHost.Default);
     containerRegistry.RegisterSingleton<IIdeEventService, IdeEventService>();
     containerRegistry.RegisterSingleton<IEditorDialogService, EditorDialogService>();
     containerRegistry.RegisterSingleton<ICompilerService, CompilerService>();

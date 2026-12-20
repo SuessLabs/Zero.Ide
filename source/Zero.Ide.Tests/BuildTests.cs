@@ -35,16 +35,16 @@ public class BuildTests
     {
       var project = Path.Combine(fixture.FullName, "Example.nsisproj");
       File.WriteAllText(project, """<Project><Startup Path="Example.nsi" /></Project>""");
-      var workspace = ProjectWorkspaceLoader.Load(project);
+      var workspace = AddinHost.Default.Workspaces.Load(project);
       Assert.AreEqual(Path.ChangeExtension(project, ".nsi"), workspace.StartupProject!.EntryPath);
       var solution = Path.Combine(fixture.FullName, "Example.zero");
       File.WriteAllText(solution, """<Solution><Project Path="Example.nsisproj"/></Solution>""");
-      Assert.AreEqual(workspace.StartupProject.EntryPath, ProjectWorkspaceLoader.Load(solution).StartupProject!.EntryPath);
+      Assert.AreEqual(workspace.StartupProject.EntryPath, AddinHost.Default.Workspaces.Load(solution).StartupProject!.EntryPath);
 
       foreach (var xml in new[] { "", "<Startup>a.nsh</Startup>", "<Startup>a.nsi</Startup><Startup>b.nsi</Startup>" })
       {
         File.WriteAllText(project, $"<Project>{xml}</Project>");
-        Assert.ThrowsExactly<InvalidDataException>(() => ProjectWorkspaceLoader.Load(project));
+        Assert.ThrowsExactly<InvalidDataException>(() => AddinHost.Default.Workspaces.Load(project));
       }
     }
     finally
@@ -534,7 +534,7 @@ public class BuildTests
   }
 
   [TestMethod]
-  public async Task NonZasmFileIsRejectedBeforeCompilerInvocationAsync()
+  public async Task UnregisteredSourceIsRejectedBeforeCompilerInvocationAsync()
   {
     var file = CreateFile("sample.txt");
     var compiler = new Mock<ICompilerService>();
@@ -543,7 +543,7 @@ public class BuildTests
     await ExecuteAsync(shell, shell.CmdBuild);
 
     Assert.AreEqual("Build failure", shell.BuildStatus);
-    Assert.Contains("Only .zasm", shell.BuildOutput);
+    Assert.Contains("No compiler is registered for '.txt'", shell.BuildOutput);
     compiler.Verify(c => c.BuildAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
   }
 
