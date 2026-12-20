@@ -8,6 +8,7 @@ param(
   [string]$IdeVersion,
   [string]$DebuggerVersion,
   [string]$MakeNsis,
+  [ValidateSet('Filled', 'Outlined')][string]$FileIconTheme = 'Outlined',
   [string]$Nfpm,
   [string]$Destination,
   [string]$CliPublishDirectory,
@@ -164,7 +165,8 @@ if ($windows)
   $common = @('/V3', "/DCLI_VERSION=$CompilerVersion", "/DIDE_VERSION=$IdeVersion", "/DSTAGE=$work")
 
   Invoke-Checked $MakeNsis ($common + @("/DOUTPUT=$cliSetup", "$PSScriptRoot/windows/cli.nsi"))
-  Invoke-Checked $MakeNsis ($common + @("/DCLI_SETUP=$cliSetup", "/DOUTPUT=$ideSetup", "$PSScriptRoot/windows/ide.nsi"))
+  Invoke-Checked $MakeNsis ($common + @("/DCLI_SETUP=$cliSetup", "/DIDE_FILE_ICON_THEME=$FileIconTheme",
+    "/DOUTPUT=$ideSetup", "$PSScriptRoot/windows/ide.nsi"))
 
 }
 elseif ($IsLinux)
