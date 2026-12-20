@@ -38,6 +38,7 @@ public partial class SolutionExplorerView : UserControl
     var icons = new Dictionary<string, IImage>(StringComparer.OrdinalIgnoreCase)
     {
       [SourceFileExtensions.Zero] = LoadIcon("zero-solution"),
+      [SourceFileExtensions.NsisProject] = LoadIcon("zero-project"),
       [SourceFileExtensions.Project] = LoadIcon("zero-project"),
       [SourceFileExtensions.Assembly] = LoadIcon("zero-assembly"),
       [SourceFileExtensions.Source] = LoadIcon("zero-source"),

@@ -65,8 +65,11 @@ public partial class MainWindow : Window
 
       if (path is not null &&
           (ProjectWorkspaceLoader.IsManifest(path) ||
-           Path.GetExtension(path).ToLowerInvariant() is SourceFileExtensions.Assembly or SourceFileExtensions.Source))
+           Path.GetExtension(path).ToLowerInvariant() is SourceFileExtensions.Assembly or SourceFileExtensions.Source
+             or SourceFileExtensions.NsisScript or SourceFileExtensions.NsisHeader or SourceFileExtensions.NsisAssembler))
+      {
         await viewModel.OpenWorkspaceFileAsync(path);
+      }
 
       if (IsVisible)
         await viewModel.CheckForUpdatesOnStartupAsync();

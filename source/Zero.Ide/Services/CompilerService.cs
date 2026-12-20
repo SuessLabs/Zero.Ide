@@ -4,6 +4,7 @@
 using System.Threading.Tasks;
 using Zero.Ide.Addins;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Models;
 
 namespace Zero.Ide.Services;
 
@@ -14,18 +15,21 @@ public sealed class CompilerService(AddinHost addins) : ICompilerService
   /// <inheritdoc />
   public async Task<CompilerResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst)
   {
-    var result = await addins.GetDefaultCompiler().BuildAsync(compilerPath, sourcePath, configuration, cleanFirst);
+    var result = await Provider(sourcePath).BuildAsync(compilerPath, sourcePath, configuration, cleanFirst);
     return new CompilerResult(result.ExitCode, result.Output, result.OutputPath);
   }
 
   /// <inheritdoc />
   public async Task<CompilerResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions options)
   {
-    var result = await addins.GetDefaultCompiler().BuildAsync(compilerPath, sourcePath, configuration, cleanFirst, options);
+    var result = await Provider(sourcePath).BuildAsync(compilerPath, sourcePath, configuration, cleanFirst, options);
     return new CompilerResult(result.ExitCode, result.Output, result.OutputPath);
   }
 
   /// <inheritdoc />
   public void Clean(string sourcePath, string configuration) =>
-    addins.GetDefaultCompiler().Clean(sourcePath, configuration);
+    Provider(sourcePath).Clean(sourcePath, configuration);
+
+  private ICompilerProvider Provider(string sourcePath) =>
+      SourceFileExtensions.IsNsisScript(sourcePath) ? addins.GetCompiler("Zero.Ide.Compiler.Nsis") : addins.GetDefaultCompiler();
 }

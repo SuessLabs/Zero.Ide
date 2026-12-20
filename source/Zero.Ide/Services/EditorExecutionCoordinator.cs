@@ -51,7 +51,10 @@ public sealed record EditorExecutionRequest(
   BuildExecutionMode Mode,
   Func<Task<string?>> SaveSourceAsync,
   Func<string, string, Task>? StartDebuggerAsync = null,
-  ProjectBuildOptions? ProjectOptions = null);
+  ProjectBuildOptions? ProjectOptions = null)
+{
+  public bool IsNsis { get; init; }
+}
 
 /// <summary>Reports workflow progress or its terminal outcome together with available compilation diagnostics.</summary>
 /// <param name="Stage">The current workflow stage or terminal outcome.</param>
@@ -239,6 +242,9 @@ public sealed class EditorExecutionCoordinator(
       switch (stage)
       {
         case BuildExecutionStage.ValidateCompiler:
+          if (request.IsNsis && string.IsNullOrWhiteSpace(request.CompilerPath))
+            throw new InvalidOperationException("Select the NSIS Path in Tools > Options > NSIS before building.");
+
           if (string.IsNullOrWhiteSpace(request.CompilerPath))
             throw new InvalidOperationException("Select the Zero CLI executable in Tools > Options > Compiler before building.");
 
@@ -257,6 +263,14 @@ public sealed class EditorExecutionCoordinator(
         case BuildExecutionStage.ValidateSource:
           if (!Path.IsPathFullyQualified(_sourcePath!))
             throw new InvalidOperationException($"Building requires a local {SourceFileExtensions.Assembly} file.");
+
+          if (request.IsNsis)
+          {
+            if (!SourceFileExtensions.IsNsisScript(_sourcePath) || request.Mode == BuildExecutionMode.Debug)
+              throw new InvalidOperationException("Choose an .nsi script and use Build or Run.");
+
+            break;
+          }
 
           if (!string.Equals(Path.GetExtension(_sourcePath), SourceFileExtensions.Assembly, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Only {SourceFileExtensions.Assembly} source files can be built.");
@@ -290,6 +304,9 @@ public sealed class EditorExecutionCoordinator(
         case BuildExecutionStage.Launch:
           if (request.Mode == BuildExecutionMode.Debug)
             await (request.StartDebuggerAsync ?? throw new InvalidOperationException("The debugger is unavailable."))(_compilation!.OutputPath, _sourcePath!);
+          else if (request.IsNsis)
+            (runner ?? throw new InvalidOperationException("The installer runner is unavailable.")).RunInstaller(
+              _compilation!.OutputPath, Path.GetDirectoryName(_compilation.OutputPath)!);
           else
             (runner ?? throw new InvalidOperationException("The program runner is unavailable.")).Run(_compilation!.OutputPath, Path.GetDirectoryName(_sourcePath)!);
           break;

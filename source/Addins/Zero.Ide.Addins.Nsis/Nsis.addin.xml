@@ -1,0 +1,23 @@
+<Addin id="Zero.Ide.Addins.Nsis" version="1.0" name="NSIS Add-In" category="Build Tools"
+       description="Nullsoft Scriptable Install System compiler, syntax highlighting and IntelliSense.">
+  <Runtime>
+    <Import assembly="Zero.Ide.Addins.Nsis.dll" />
+  </Runtime>
+  <Dependencies>
+    <Addin id="Zero.Ide" version="1.0" />
+  </Dependencies>
+  <Extension path="/Zero/Ide/CompilerProviders">
+    <CompilerProvider id="Zero.Ide.Compiler.Nsis" class="Zero.Ide.Addins.Nsis.NsisCompiler" />
+  </Extension>
+  <Extension path="/Zero/Ide/OptionsPages">
+    <OptionsPage id="Zero.Ide.Options.Nsis" class="Zero.Ide.Addins.Nsis.NsisOptions" />
+  </Extension>
+  <Extension path="/Zero/Ide/TextEditorExtensions">
+    <Class id="Zero.Ide.IntelliSense.Nsis" class="Zero.Ide.Addins.Nsis.NsisLanguage" />
+    <Class id="Zero.Ide.IntelliSense.Nsl" class="Zero.Ide.Addins.Nsis.NslLanguage" />
+  </Extension>
+  <Extension path="/Zero/Ide/Editor/Bundles">
+    <Bundle id="Zero.Ide.Highlighting.Nsis" class="Zero.Ide.Addins.Nsis.NsisLanguage" />
+    <Bundle id="Zero.Ide.Highlighting.Nsl" class="Zero.Ide.Addins.Nsis.NslLanguage" />
+  </Extension>
+</Addin>

@@ -132,6 +132,7 @@ Section "Zero IDE and Zero CLI (required)" Core
   SetOutPath "$INSTDIR\ide\FileIcons"
   !insertmacro RegisterIdeFileType ".zero" "SuessLabs.Zero.Solution" "Solution file" "zero-solution.ico"
   !insertmacro RegisterIdeFileType ".zproj" "SuessLabs.Zero.Project" "Project file" "zero-project.ico"
+  !insertmacro RegisterIdeFileType ".nsisproj" "SuessLabs.Zero.NsisProject" "NSIS project" "zero-project.ico"
   !insertmacro RegisterIdeFileType ".zasm" "SuessLabs.Zero.Assembly" "Zero Assembly Language" "zero-assembly.ico"
   !insertmacro RegisterIdeFileType ".zsrc" "SuessLabs.Zero.Source" "Zero Programming Language" "zero-source.ico"
 
@@ -144,6 +145,7 @@ Section "Uninstall"
   ; Remove registered files
   !insertmacro UnregisterIdeFileType ".zero" "SuessLabs.Zero.Solution" "zero-solution.ico"
   !insertmacro UnregisterIdeFileType ".zproj" "SuessLabs.Zero.Project" "zero-project.ico"
+  !insertmacro UnregisterIdeFileType ".nsisproj" "SuessLabs.Zero.NsisProject" "zero-project.ico"
   !insertmacro UnregisterIdeFileType ".zasm" "SuessLabs.Zero.Assembly" "zero-assembly.ico"
   !insertmacro UnregisterIdeFileType ".zsrc" "SuessLabs.Zero.Source" "zero-source.ico"
   RMDir "$INSTDIR\ide\FileIcons"

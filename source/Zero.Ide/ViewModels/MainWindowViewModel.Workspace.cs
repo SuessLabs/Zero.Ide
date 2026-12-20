@@ -167,7 +167,7 @@ public partial class MainWindowViewModel
 
     var path = file.TryGetLocalPath();
     if (path is null || !ProjectWorkspaceLoader.IsManifest(path))
-      throw new InvalidOperationException("Choose a local .zero solution or .zproj project.");
+      throw new InvalidOperationException("Choose a local .zero solution or a .zproj or .nsisproj project.");
 
     await OpenManifestAsync(path);
   }
@@ -318,6 +318,9 @@ public partial class MainWindowViewModel
         continue;
 
       var inProject = SameSource(project.EntryPath, path) || IsWithinDirectory(projectDirectory, path);
+      foreach (var file in project.Files)
+        inProject |= SameSource(file, path);
+
       foreach (var include in project.Options.IncludeDirectories)
       {
         if (inProject)
