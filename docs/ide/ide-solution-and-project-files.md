@@ -33,9 +33,9 @@ The solution files are for collections of projects and files, similar to the [Mi
 </Solution>
 ```
 
-Open a `.zero` or `.zproj` file with **File > Open** or **Open Solution or Project** in Solution Explorer. Solution paths are relative to the `.zero` file. Other project types can appear in the tree.
+Open a `.zero`, `.zproj`, or `.nsisproj` file with **File > Open** or **Open Solution or Project** in Solution Explorer. Solution paths are relative to the `.zero` file. Other project types can appear in the tree.
 
-Right-click a `.zproj` in an open solution and choose **Set as Startup Project**. The project appears in bold and the IDE saves its relative path in the solution's `StartupProject` attribute. Without that attribute, the first `.zproj` in declaration order is the startup project, including projects inside solution folders.
+Right-click a `.zproj` or `.nsisproj` in an open solution and choose **Set as Startup Project**. The project appears in bold and the IDE saves its relative path in the solution's `StartupProject` attribute. Without that attribute, the first supported project in declaration order is the startup project, including projects inside solution folders.
 
 ```xml
 <Solution StartupProject="test/MyProj.Tests/MyProj.Tests.zproj">
@@ -45,6 +45,22 @@ Right-click a `.zproj` in an open solution and choose **Set as Startup Project**
 ```
 
 Open a folder and choose **File > Save as Solution...** to collect its Zero projects and loose Zero source and header files into a new solution. Select the solution in Solution Explorer to save it, save a copy, or close it from the File menu. Saving a copy to another directory keeps its references pointed at the same files. Selecting a Zero project makes its **Save** command available.
+
+## NSIS project (.nsisproj)
+
+Under **Tools > Options > NSIS**, use **...** to select the folder containing `makensis.exe`. **Download** opens the [NSIS download page](https://nsis.sourceforge.io/Download).
+
+```xml
+<Project>
+  <Startup>setup.nsi</Startup>
+  <File Path="tools.nsi" />
+  <File Path="common.nsh" />
+</Project>
+```
+
+Use exactly one `Startup` element with a project-relative script path. The equivalent attribute form is `<Startup Path="setup.nsi" />`. Additional `File` elements list files in Solution Explorer. The NSIS Add-In provides highlighting and IntelliSense for `.nsi`, `.nsh`, and `.nsl` files.
+
+On Windows, **F5** compiles the startup script and launches the installer specified by its `OutFile` directive after a successful build. With no project open, **F5** uses the active saved `.nsi` file. Use **Build** to compile without launching.
 
 ## Zero Project (.ZPROJ)
 

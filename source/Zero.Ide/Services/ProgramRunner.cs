@@ -25,16 +25,16 @@ public sealed class ProgramRunner(IIdeEventService? events = null) : IProgramRun
     if (!target.CanRunOnCurrentHost)
       throw new InvalidOperationException($"The build succeeded, but {target} cannot run on this host. Run it on a compatible operating system and architecture.");
 
-    // Start the executable directly; don't use file associations.
-    var process = Process.Start(new ProcessStartInfo(executablePath)
-    {
-      UseShellExecute = false,
-      CreateNoWindow = false,
-      WorkingDirectory = workingDirectory,
-    }) ?? throw new InvalidOperationException("The compiled program could not be started.");
-    var runId = Guid.NewGuid();
-    events?.Publish(new ProgramStateChangedEvent(runId, executablePath, ProgramExecutionState.Running));
-    _ = ObserveExitAsync(process, runId, executablePath);
+    Start(executablePath, workingDirectory, false);
+  }
+
+  // Windows Shell handles the installer manifest's elevation request.
+  public void RunInstaller(string executablePath, string workingDirectory)
+  {
+    if (!OperatingSystem.IsWindows())
+      throw new PlatformNotSupportedException("Run the compiled installer on Windows.");
+
+    Start(executablePath, workingDirectory, true);
   }
 
   /// <summary>Publishes completion after the child exits and releases its process handle without stopping the child during IDE shutdown.</summary>
@@ -57,5 +57,19 @@ public sealed class ProgramRunner(IIdeEventService? events = null) : IProgramRun
     {
       process.Dispose();
     }
+  }
+
+  private void Start(string executablePath, string workingDirectory, bool useShell)
+  {
+    var process = Process.Start(new ProcessStartInfo(executablePath)
+    {
+      UseShellExecute = useShell,
+      CreateNoWindow = false,
+      WorkingDirectory = workingDirectory,
+    }) ?? throw new InvalidOperationException("The compiled program could not be started.");
+
+    var runId = Guid.NewGuid();
+    events?.Publish(new ProgramStateChangedEvent(runId, executablePath, ProgramExecutionState.Running));
+    _ = ObserveExitAsync(process, runId, executablePath);
   }
 }

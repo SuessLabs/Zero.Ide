@@ -21,7 +21,10 @@ internal static partial class ProjectWorkspaceLoader
   /// <param name="path">The file path or name.</param>
   /// <returns>Whether the file is a Zero workspace manifest.</returns>
   internal static bool IsManifest(string path) =>
-    HasExtension(path, SourceFileExtensions.Zero) || HasExtension(path, SourceFileExtensions.Project);
+    HasExtension(path, SourceFileExtensions.Zero) || IsProject(path);
+
+  internal static bool IsProject(string path) =>
+    HasExtension(path, SourceFileExtensions.Project) || HasExtension(path, SourceFileExtensions.NsisProject);
 
   /// <summary>Reads a manifest and resolves its startup project.</summary>
   /// <param name="path">The solution or project file to open.</param>
@@ -29,7 +32,7 @@ internal static partial class ProjectWorkspaceLoader
   internal static ProjectWorkspace Load(string path)
   {
     path = Path.GetFullPath(path);
-    if (HasExtension(path, SourceFileExtensions.Project))
+    if (IsProject(path))
     {
       var project = ReadProject(path);
       var node = ProjectNode(project);
@@ -62,7 +65,7 @@ internal static partial class ProjectWorkspaceLoader
     var children = ReadItems(root);
 
     if (explicitStartup is not null && startup is null)
-      throw new InvalidDataException("StartupProject must refer to a .zproj listed in the solution.");
+      throw new InvalidDataException("StartupProject must refer to a supported project listed in the solution.");
 
     startupNode?.IsStartupProject = true;
     var solution = WorkspaceNode.CreateGroup(path, Path.GetFileName(path), children);
@@ -87,7 +90,7 @@ internal static partial class ProjectWorkspaceLoader
         else if (item.Name == "File" || item.Name == "Project")
         {
           var itemPath = ResolvePath(directory, Required(item, "Path"));
-          if (item.Name == "Project" && HasExtension(itemPath, SourceFileExtensions.Project))
+          if (item.Name == "Project" && IsProject(itemPath))
           {
             var project = ReadProject(itemPath);
             var node = ProjectNode(project);
@@ -116,6 +119,9 @@ internal static partial class ProjectWorkspaceLoader
   private static WorkspaceNode ProjectNode(ZeroProject project)
   {
     List<WorkspaceNode> children = [new(project.EntryPath, false)];
+    foreach (var file in project.Files)
+      children.Add(new WorkspaceNode(file, false));
+
     foreach (var path in project.Options.IncludeDirectories)
       children.Add(new WorkspaceNode(path, true));
 
@@ -138,6 +144,27 @@ internal static partial class ProjectWorkspaceLoader
   /// <returns>The resolved project build settings.</returns>
   private static ZeroProject ReadProject(string path, XElement root)
   {
+    if (HasExtension(path, SourceFileExtensions.NsisProject))
+    {
+      var startup = new List<XElement>(root.Elements("Startup"));
+      if (startup.Count != 1)
+        throw new InvalidDataException("An NSIS project requires exactly one Startup element.");
+
+      var name = ((string?)startup[0].Attribute("Path") ?? startup[0].Value).Trim();
+      if (!SourceFileExtensions.IsNsisScript(name))
+        throw new InvalidDataException("Startup must point to an .nsi script.");
+
+      var folder = Path.GetDirectoryName(path)!;
+      var script = ResolvePath(folder, name);
+      var files = new HashSet<string>(PathComparer);
+
+      foreach (var file in root.Elements("File"))
+        files.Add(ResolvePath(folder, Required(file, "Path")));
+
+      files.Remove(script);
+      return new ZeroProject(path, script, new ProjectBuildOptions([], null)) { Files = [.. files] };
+    }
+
     using var entries = root.Elements("Entry").GetEnumerator();
     if (!entries.MoveNext())
       throw new InvalidDataException($"{Path.GetFileName(path)} must declare one Entry element.");
@@ -209,4 +236,7 @@ internal sealed record ProjectWorkspace(WorkspaceNode Root, ZeroProject? Startup
 /// <param name="Path">The absolute project file path.</param>
 /// <param name="EntryPath">The absolute path of the source to compile.</param>
 /// <param name="Options">The include directories and entry label.</param>
-internal sealed record ZeroProject(string Path, string EntryPath, ProjectBuildOptions Options);
+internal sealed record ZeroProject(string Path, string EntryPath, ProjectBuildOptions Options)
+{
+  public IReadOnlyList<string> Files { get; init; } = [];
+}

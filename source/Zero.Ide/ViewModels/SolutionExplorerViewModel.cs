@@ -105,9 +105,11 @@ public sealed class SolutionExplorerViewModel : Tool
   public AsyncDelegateCommand<WorkspaceNode> CmdSetStartupProject { get; }
 
   /// <summary>Gets whether a solution or Zero project is selected.</summary>
-  public bool IsManifestSelected => IsSolutionSelected || SelectedNode is { IsProject: true } ||
+  public bool IsManifestSelected =>
+    IsSolutionSelected ||
+    SelectedNode is { IsProject: true } ||
     (SelectedNode is { IsDirectory: false, IsPlaceholder: false } file &&
-      string.Equals(Path.GetExtension(file.Path), SourceFileExtensions.Project, StringComparison.OrdinalIgnoreCase));
+      Services.ProjectWorkspaceLoader.IsProject(file.Path));
 
   /// <summary>Gets whether the solution root is selected.</summary>
   public bool IsSolutionSelected => SelectedNode is { IsSolution: true };

@@ -313,7 +313,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   internal ISettingsService? SettingsService => _settings;
 
-  private bool RunProjectOnF5 => _manifestOpen && !IsDebugging;
+  private bool IsNsisTarget => SourceFileExtensions.IsNsisScript(_startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath());
+
+  private bool RunProjectOnF5 => (_manifestOpen || IsNsisTarget) && !IsDebugging;
 
   private DelegateCommand StartCommand => RunProjectOnF5 ? CmdBuildAndRun : CmdDebugContinue;
 
@@ -521,7 +523,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       var mode = debugAfterBuild ? BuildExecutionMode.Debug : runAfterBuild ? BuildExecutionMode.Run : BuildExecutionMode.Build;
 
       var request = new EditorExecutionRequest(
-        (project is null ? editor!.Settings : _settings?.Ide ?? Editor.Settings).CompilerPath,
+        IsNsisTarget
+          ? _settings?.ReadAddinOptions("NSIS").GetValueOrDefault("Path") ?? string.Empty
+          : (project is null ? editor!.Settings : _settings?.Ide ?? Editor.Settings).CompilerPath,
         configuration,
         cleanFirst,
         mode,
@@ -535,7 +539,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
           return document.File?.TryGetLocalPath()
             ?? throw new InvalidOperationException($"Building requires a local {SourceFileExtensions.Assembly} file.");
-        }, StartDebuggerAsync: LaunchDebuggerAsync, ProjectOptions: project?.Options);
+        }, StartDebuggerAsync: LaunchDebuggerAsync, ProjectOptions: project?.Options)
+      { IsNsis = IsNsisTarget };
 
       var outcome = await _executionCoordinator!.ExecuteAsync(request, update =>
       {
@@ -760,6 +765,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   private void NotifyActiveDocumentChanged()
   {
+    RaiseStartGesturesChanged();
     RaisePropertyChanged(nameof(ActiveDocument));
     RaisePropertyChanged(nameof(Editor));
     RaisePropertyChanged(nameof(HasActiveDocument));

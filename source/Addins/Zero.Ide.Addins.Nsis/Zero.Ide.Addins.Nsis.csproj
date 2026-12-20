@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="Commands.txt" />
+    <InternalsVisibleTo Include="Zero.Ide.Tests" />
+    <ProjectReference Include="../../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
+  </ItemGroup>
+</Project>

@@ -26,7 +26,7 @@ public sealed class AddinHost : IDisposable
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
   private readonly AddinEngine _engine = new();
 
-  private ICompilerProvider? _defaultCompiler;
+  private readonly Dictionary<string, ICompilerProvider> _compilers = [];
   private bool _disposed;
   private Dictionary<string, IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
   private Dictionary<string, IEditorSyntaxBundle>? _editorSyntaxBundles;
@@ -106,18 +106,23 @@ public sealed class AddinHost : IDisposable
 
   /// <summary>Activates the bundled Zero compiler provider by its registered extension identifier.</summary>
   /// <returns>The default provider instance shared by build and clean operations.</returns>
-  public ICompilerProvider GetDefaultCompiler()
+  public ICompilerProvider GetDefaultCompiler() => GetCompiler(DefaultCompilerId);
+
+  public ICompilerProvider GetCompiler(string id)
   {
     EnsureDefaultRegistry();
 
-    if (_defaultCompiler is not null)
-      return _defaultCompiler;
+    if (_compilers.TryGetValue(id, out var compiler))
+      return compiler;
 
     foreach (TypeExtensionNode node in _engine.GetExtensionNodes(CompilerProvidersPath, typeof(TypeExtensionNode)))
     {
-      if (node.Id == DefaultCompilerId)
-        return _defaultCompiler = (ICompilerProvider)node.CreateInstance();
+      if (node.Id == id)
+        return _compilers[id] = (ICompilerProvider)node.CreateInstance();
     }
+
+    if (id != DefaultCompilerId)
+      throw new InvalidOperationException($"Enable the compiler add-in for {id} before building.");
 
     throw new InvalidOperationException("The bundled Zero compiler add-in is unavailable. Repair or reinstall Zero IDE.");
   }

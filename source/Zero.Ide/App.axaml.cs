@@ -46,6 +46,7 @@ public partial class App : PrismApplication
   {
     var addins = Container.Resolve<AddinHost>();
     DataTemplates.Add(new DockViewLocator(addins));
+
     var window = Container.Resolve<MainWindow>();
     window.Addins = addins;
 

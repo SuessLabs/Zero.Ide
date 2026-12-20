@@ -9,21 +9,27 @@
     <DataTemplate DataType="options:GeneralOptionsViewModel">
       <pages:GeneralOptionsView />
     </DataTemplate>
+
     <DataTemplate DataType="options:CompilerOptionsViewModel">
       <pages:CompilerOptionsView />
     </DataTemplate>
+
     <DataTemplate DataType="options:EditorOptionsViewModel">
       <pages:EditorOptionsView />
     </DataTemplate>
+
     <DataTemplate DataType="options:AppearanceOptionsViewModel">
       <pages:AppearanceOptionsView />
     </DataTemplate>
+
     <DataTemplate DataType="options:CodeCleanupOptionsViewModel">
       <pages:CodeCleanupOptionsView />
     </DataTemplate>
+
     <DataTemplate DataType="options:IndentationOptionsViewModel">
       <pages:IndentationOptionsView />
     </DataTemplate>
+
     <DataTemplate DataType="options:AddinOptionsViewModel">
       <ItemsControl ItemsSource="{Binding Fields}">
         <ItemsControl.ItemTemplate>
@@ -36,7 +42,17 @@
                         IsVisible="{Binding Definition.IsCheckBox}" />
               <StackPanel IsVisible="{Binding !Definition.IsCheckBox}" Spacing="5">
                 <TextBlock Text="{Binding Definition.Label}" FontWeight="SemiBold" />
-                <TextBox Text="{Binding Value, Mode=TwoWay}" AutomationProperties.Name="{Binding Definition.Label}" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBox Text="{Binding Value, Mode=TwoWay}" AutomationProperties.Name="{Binding Definition.Label}" />
+                  <Button Content="..."
+                          Grid.Column="1"
+                          Margin="6,0,0,0"
+                          Click="BrowseFolderAsync"
+                          IsVisible="{Binding Definition.BrowseFolder}" />
+                </Grid>
+                <Button Content="Download"
+                        Click="DownloadAsync"
+                        IsVisible="{Binding !!Definition.DownloadUri}" />
               </StackPanel>
               <TextBlock Text="{Binding Definition.Hint}"
                          Opacity="0.7"

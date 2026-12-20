@@ -17,6 +17,11 @@ public static class SourceFileExtensions
   /// <summary>The wildcard pattern for Zero header files (*.zh).</summary>
   public const string HeaderPattern = "*" + Header;
 
+  public const string NsisAssembler = ".nsl";
+  public const string NsisHeader = ".nsh";
+  public const string NsisProject = ".nsisproj";
+  public const string NsisScript = ".nsi";
+
   /// <summary>The Zero project file extension (.zproj).</summary>
   public const string Project = ".zproj";
 
@@ -34,4 +39,7 @@ public static class SourceFileExtensions
 
   /// <summary>The wildcard pattern for Zero solutions (*.zero).</summary>
   public const string ZeroPattern = "*" + Zero;
+
+  public static bool IsNsisScript(string? path) =>
+                string.Equals(System.IO.Path.GetExtension(path), NsisScript, System.StringComparison.OrdinalIgnoreCase);
 }

@@ -2,10 +2,14 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using Avalonia.Platform.Storage;
+using AvaloniaEdit.Document;
+using AvaloniaEdit.Highlighting;
 using Moq;
 using Prism.Commands;
 using Prism.Container.DryIoc;
@@ -13,6 +17,7 @@ using Prism.Ioc;
 using Zero.Dbg;
 using Zero.Ide.Addins;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Highlighting;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
@@ -22,6 +27,102 @@ namespace Zero.Ide.Tests;
 [TestClass]
 public class BuildTests
 {
+  [TestMethod]
+  public void NsisProjectRequiresOneStartupScript()
+  {
+    var fixture = Directory.CreateTempSubdirectory();
+    try
+    {
+      var project = Path.Combine(fixture.FullName, "Example.nsisproj");
+      var workspace = ProjectWorkspaceLoader.CreateProject(project);
+      Assert.AreEqual(Path.ChangeExtension(project, ".nsi"), workspace.StartupProject!.EntryPath);
+      var solution = Path.Combine(fixture.FullName, "Example.zero");
+      File.WriteAllText(solution, """<Solution><Project Path="Example.nsisproj"/></Solution>""");
+      Assert.AreEqual(workspace.StartupProject.EntryPath, ProjectWorkspaceLoader.Load(solution).StartupProject!.EntryPath);
+
+      foreach (var xml in new[] { "", "<Startup>a.nsh</Startup>", "<Startup>a.nsi</Startup><Startup>b.nsi</Startup>" })
+      {
+        File.WriteAllText(project, $"<Project>{xml}</Project>");
+        Assert.ThrowsExactly<InvalidDataException>(() => ProjectWorkspaceLoader.Load(project));
+      }
+    }
+    finally
+    {
+      fixture.Delete(true);
+    }
+  }
+
+  [TestMethod]
+  [DoNotParallelize]
+  public async Task NsisStartupRunsOnlyTheCompiledInstallerAsync() => await HeadlessTest.RunAsync(async () =>
+  {
+    var fixture = Directory.CreateTempSubdirectory("Zero NSIS ");
+    try
+    {
+      using var host = new AddinHost();
+      host.Discover(fixture.FullName, AppContext.BaseDirectory, Path.Combine(fixture.FullName, "Packages"));
+      foreach (var extension in new[] { ".nsi", ".nsh", ".nsl" })
+      {
+        var bundle = host.GetEditorSyntaxBundle(extension)!;
+        var example = extension == ".nsl" ? "#include\nfunction test() { // comment" : "!include\nOutFile \"a;b.exe\" ; comment";
+        foreach (var dark in new[] { true, false })
+        {
+          var definition = EditorHighlighting.GetDefinition(bundle, dark);
+          Assert.IsNotNull(definition);
+          using var highlighter = new DocumentHighlighter(new TextDocument(example), definition);
+          Assert.AreEqual("Directive", highlighter.HighlightLine(1).Sections.First().Color.Name);
+          Assert.AreEqual("Instruction", highlighter.HighlightLine(2).Sections.First().Color.Name);
+          Assert.AreEqual("Comment", highlighter.HighlightLine(2).Sections.Last().Color.Name);
+        }
+
+        var provider = host.GetEditorIntelliSenseProvider(extension)!;
+        var directive = extension == ".nsl" ? "#include" : "!include";
+        Assert.IsTrue(provider.GetCompletions(new(directive[..4], 4, [], false))!.Items.Any(i => i.Text == directive));
+        Assert.IsTrue(provider.GetCompletions(new("File $IN", 8, [], false))!.Items.Any(i => i.Text == "$INSTDIR"));
+        var comment = extension == ".nsl" ? "//File" : "; File";
+        Assert.IsNull(provider.GetCompletions(new(comment, 6, [new(0, 6)], false)));
+      }
+
+      var field = host.GetOptionsPages().Single(p => p.Key == "NSIS").Fields.Single();
+      Assert.IsTrue(field.BrowseFolder);
+      Assert.AreEqual("https://nsis.sourceforge.io/Download", field.DownloadUri!.AbsoluteUri);
+
+      var project = Path.Combine(fixture.FullName, "Example.nsisproj");
+      var entry = Path.Combine(fixture.FullName, "main script.nsi");
+      var output = Path.Combine(fixture.FullName, "Custom Setup.exe");
+      File.WriteAllText(project, """<Project><File Path="other.nsi"/><Startup>main script.nsi</Startup></Project>""");
+      File.WriteAllText(Path.Combine(fixture.FullName, "other.nsi"), "!error Wrong script");
+      File.WriteAllText(entry, "OutFile \"Custom Setup.exe\"\nRequestExecutionLevel user\nSection\nSectionEnd\n");
+      var settings = Mock.Of<ISettingsService>(s => s.Ide == IdeSettings.Default);
+      var path = Path.GetFullPath("../../../../tools/nsis/3.11/nsis-3.11", AppContext.BaseDirectory);
+      Mock.Get(settings).Setup(s => s.ReadAddinOptions("NSIS")).Returns(new Dictionary<string, string> { ["Path"] = path });
+      var runner = new Mock<IProgramRunner>(MockBehavior.Strict);
+      runner.Setup(r => r.RunInstaller(output, fixture.FullName));
+      var compiler = new Mock<ICompilerService>(MockBehavior.Strict);
+      compiler.Setup(c => c.BuildAsync(path, entry, "Debug", false, It.IsAny<ProjectBuildOptions>()))
+        .ReturnsAsync(new CompilerResult(0, "Compiled", output));
+      var real = OperatingSystem.IsWindows() && File.Exists(Path.Combine(path, "makensis.exe"));
+      using var shell = new MainWindowViewModel(CreateEditor(), CreateDialogs(null).Object, settings,
+        compilerService: real ? new CompilerService(host) : compiler.Object, programRunner: runner.Object);
+      await shell.OpenWorkspaceFileAsync(project);
+      Assert.IsTrue(shell.CmdStart.CanExecute(), shell.Status);
+      await ExecuteAsync(shell, shell.CmdStart);
+      Assert.IsTrue(shell.BuildOutput.Contains("Custom Setup.exe"), shell.BuildOutput);
+      runner.Verify(r => r.RunInstaller(output, fixture.FullName), Times.Once);
+      if (real)
+      {
+        Assert.IsTrue(File.Exists(output));
+        File.WriteAllText(entry, "!error Build failed");
+        await ExecuteAsync(shell, shell.CmdStart);
+        runner.Verify(r => r.RunInstaller(It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+      }
+    }
+    finally
+    {
+      fixture.Delete(true);
+    }
+  });
+
   /// <summary>Verifies folder export, startup persistence, solution copies, closing, and the reopened solution's F5 target.</summary>
   [TestMethod]
   public async Task SolutionCommandsSaveAndRestoreTheStartupProjectAsync() => await HeadlessTest.RunAsync(async () =>

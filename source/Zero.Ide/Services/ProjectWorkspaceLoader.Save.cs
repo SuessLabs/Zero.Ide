@@ -14,14 +14,15 @@ internal static partial class ProjectWorkspaceLoader
   /// <summary>Creates a project and a starter assembly source without overwriting existing files.</summary>
   internal static ProjectWorkspace CreateProject(string path)
   {
-    if (!HasExtension(path, SourceFileExtensions.Project))
-      throw new InvalidDataException($"Choose a local {SourceFileExtensions.Project} project file.");
+    var nsis = HasExtension(path, SourceFileExtensions.NsisProject);
+    if (!IsProject(path))
+      throw new InvalidDataException($"Choose a local {SourceFileExtensions.Project} or {SourceFileExtensions.NsisProject} project file.");
 
     if (File.Exists(path))
       throw new IOException($"A project already exists at '{path}'.");
 
-    var sourcePath = Path.ChangeExtension(path, SourceFileExtensions.Assembly);
-    var root = new XElement("Project", new XElement("Entry", new XAttribute("Path", Path.GetFileName(sourcePath))));
+    var sourcePath = Path.ChangeExtension(path, nsis ? SourceFileExtensions.NsisScript : SourceFileExtensions.Assembly);
+    var root = new XElement("Project", new XElement(nsis ? "Startup" : "Entry", new XAttribute("Path", Path.GetFileName(sourcePath))));
     var createdSource = false;
     try
     {
@@ -29,8 +30,19 @@ internal static partial class ProjectWorkspaceLoader
       {
         createdSource = true;
         using var writer = new StreamWriter(stream);
-        writer.WriteLine("start:");
-        writer.WriteLine("  ret");
+        if (nsis)
+        {
+          writer.WriteLine("OutFile \"Setup.exe\"");
+          writer.WriteLine("RequestExecutionLevel user");
+          writer.WriteLine("Section");
+          writer.WriteLine("  DetailPrint \"Welcome\"");
+          writer.WriteLine("SectionEnd");
+        }
+        else
+        {
+          writer.WriteLine("start:");
+          writer.WriteLine("  ret");
+        }
       }
 
       WriteManifest(path, root, overwrite: false);
@@ -74,7 +86,7 @@ internal static partial class ProjectWorkspaceLoader
       var files = new DirectoryInfo(directory).GetFiles();
       foreach (var file in files)
       {
-        if (HasExtension(file.Name, SourceFileExtensions.Project))
+        if (IsProject(file.Name))
         {
           projects.Add(file.FullName);
           insideProject = true;

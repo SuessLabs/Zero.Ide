@@ -109,7 +109,7 @@ public class EditorDialogService : IEditorDialogService
     {
       Title = "Open solution, project, or source file",
       AllowMultiple = true,
-      FileTypeFilter = [new FilePickerFileType("Zero files")
+      FileTypeFilter = [new FilePickerFileType("Zero and NSIS files")
       {
         Patterns =
         [
@@ -118,6 +118,7 @@ public class EditorDialogService : IEditorDialogService
           SourceFileExtensions.HeaderPattern,
           SourceFileExtensions.ZeroPattern,
           SourceFileExtensions.ProjectPattern,
+          "*.nsisproj", "*.nsi", "*.nsh", "*.nsl",
         ],
       }, FilePickerFileTypes.All],
     });
@@ -142,9 +143,9 @@ public class EditorDialogService : IEditorDialogService
     var files = await Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
     {
       Title = "Open solution or project",
-      FileTypeFilter = [new FilePickerFileType("Zero solutions and projects")
+      FileTypeFilter = [new FilePickerFileType("Solutions and projects")
       {
-        Patterns = [SourceFileExtensions.ZeroPattern, SourceFileExtensions.ProjectPattern],
+        Patterns = [SourceFileExtensions.ZeroPattern, SourceFileExtensions.ProjectPattern, "*.nsisproj"],
       }],
     });
 
@@ -181,6 +182,7 @@ public class EditorDialogService : IEditorDialogService
           Patterns = [SourceFileExtensions.AssemblyPattern]
         },
         new FilePickerFileType("Zero source") { Patterns = [SourceFileExtensions.SourcePattern] },
+        new FilePickerFileType("NSIS files") { Patterns = ["*.nsi", "*.nsh", "*.nsl"] },
         FilePickerFileTypes.All,
         ],
       });
@@ -188,11 +190,15 @@ public class EditorDialogService : IEditorDialogService
   public Task<IStorageFile?> SaveNewProjectAsync() =>
     Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
     {
-      Title = "New Zero project",
+      Title = "New project",
       SuggestedFileName = "Project" + SourceFileExtensions.Project,
       DefaultExtension = SourceFileExtensions.Project.TrimStart('.'),
       ShowOverwritePrompt = false,
-      FileTypeChoices = [new FilePickerFileType("Zero project") { Patterns = [SourceFileExtensions.ProjectPattern] }],
+      FileTypeChoices =
+      [
+        new FilePickerFileType("Zero project") { Patterns = [SourceFileExtensions.ProjectPattern] },
+        new FilePickerFileType("NSIS project") { Patterns = ["*.nsisproj"] },
+      ],
     });
 
   /// <inheritdoc />
