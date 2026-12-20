@@ -1,6 +1,6 @@
 <Addin id="Zero.Ide" version="1.0" isroot="true">
   <Runtime>
-    <Import assembly="Zero.Ide.Addins.dll" />
+    <Import assembly="Zero.Ide.dll" />
   </Runtime>
 
   <ExtensionPoint path="/Zero/Ide/Commands">
@@ -10,6 +10,18 @@
 
   <Extension path="/Zero/Ide/Commands">
     <Anchor id="Zero.Ide.Tools.Options" />
+  </Extension>
+
+  <ExtensionPoint path="/Zero/Ide/ProjectTemplates">
+    <ExtensionNode name="ProjectTemplate" type="Zero.Ide.Templates.TemplateNode" />
+  </ExtensionPoint>
+
+  <ExtensionPoint path="/Zero/Ide/FileTemplates">
+    <ExtensionNode name="FileTemplate" type="Zero.Ide.Templates.TemplateNode" />
+  </ExtensionPoint>
+
+  <Extension path="/Zero/Ide/FileTemplates">
+    <FileTemplate id="Zero.Ide.Text" file="Templates/Text.xft.xml" />
   </Extension>
 
   <ExtensionPoint path="/Zero/Ide/CompilerProviders">

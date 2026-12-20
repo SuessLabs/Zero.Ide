@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using Lite.Addins;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Templates;
 
 namespace Zero.Ide.Addins;
 
@@ -13,24 +14,43 @@ namespace Zero.Ide.Addins;
 public sealed class AddinHost : IDisposable
 {
   private const string AddinRegistryFolder = "Cache";
+
   private const string AddinsPackagesFolder = "Packages";
+
   private const string CommandsPath = "/Zero/Ide/Commands";
+
   private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
+
   private const string DefaultCompilerId = "Zero.Ide.Compiler.Zero";
+
   private const string EditorBundlesPath = "/Zero/Ide/Editor/Bundles";
+
+  private const string FileTemplatesPath = "/Zero/Ide/FileTemplates";
+
   private const string OptionsAnchorId = "Zero.Ide.Tools.Options";
+
   private const string OptionsPagesPath = "/Zero/Ide/OptionsPages";
+
+  private const string ProjectTemplatesPath = "/Zero/Ide/ProjectTemplates";
+
   private const string TextEditorExtensionsPath = "/Zero/Ide/TextEditorExtensions";
+
   private const string WelcomeNewsProvidersPath = "/Zero/Ide/WelcomePage/NewsProviders";
+
   private const string WelcomePageProvidersPath = "/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider";
+
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
-  private readonly AddinEngine _engine = new();
 
   private readonly Dictionary<string, ICompilerProvider> _compilers = [];
+
+  private readonly AddinEngine _engine = new();
+
   private bool _disposed;
   private Dictionary<string, IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
   private Dictionary<string, IEditorSyntaxBundle>? _editorSyntaxBundles;
+  private Dictionary<string, FileTemplate[]>? _fileTemplates;
   private bool _registryScanned;
+
   private string? _startupPath;
 
   /// <summary>Creates welcome content from the first available provider in extension order.</summary>
@@ -104,10 +124,6 @@ public sealed class AddinHost : IDisposable
     }
   }
 
-  /// <summary>Activates the bundled Zero compiler provider by its registered extension identifier.</summary>
-  /// <returns>The default provider instance shared by build and clean operations.</returns>
-  public ICompilerProvider GetDefaultCompiler() => GetCompiler(DefaultCompilerId);
-
   public ICompilerProvider GetCompiler(string id)
   {
     EnsureDefaultRegistry();
@@ -126,6 +142,10 @@ public sealed class AddinHost : IDisposable
 
     throw new InvalidOperationException("The bundled Zero compiler add-in is unavailable. Repair or reinstall Zero IDE.");
   }
+
+  /// <summary>Activates the bundled Zero compiler provider by its registered extension identifier.</summary>
+  /// <returns>The default provider instance shared by build and clean operations.</returns>
+  public ICompilerProvider GetDefaultCompiler() => GetCompiler(DefaultCompilerId);
 
   /// <summary>Finds the IntelliSense provider registered for a file extension, including its leading dot.</summary>
   public IEditorIntelliSenseProvider? GetEditorIntelliSenseProvider(string extension)
@@ -146,11 +166,36 @@ public sealed class AddinHost : IDisposable
     return _editorSyntaxBundles.GetValueOrDefault(extension);
   }
 
+  /// <summary>Lists named file outputs available for standalone or project creation.</summary>
+  public IReadOnlyList<FileTemplate> GetFileTemplates()
+  {
+    List<FileTemplate> templates = [];
+    foreach (var group in ReadFileTemplates().Values)
+      foreach (var file in group)
+        if (!string.IsNullOrWhiteSpace(file.Name))
+          templates.Add(file);
+
+    templates.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Title, b.Title));
+    return templates;
+  }
+
   /// <summary>Loads Options pages contributed by installed add-ins.</summary>
   public IReadOnlyList<IOptionsPageProvider> GetOptionsPages()
   {
     EnsureDefaultRegistry();
     return ReadContributions<IOptionsPageProvider>(OptionsPagesPath);
+  }
+
+  /// <summary>Resolves registered templates on demand, isolating malformed add-ins from other choices.</summary>
+  /// <returns>A snapshot of project templates contributed by installed add-ins.</returns>
+  public IReadOnlyList<ProjectTemplate> GetProjectTemplates()
+  {
+    EnsureDefaultRegistry();
+
+    var files = ReadFileTemplates();
+    var projects = new List<ProjectTemplate>();
+    ReadTemplates(ProjectTemplatesPath, node => projects.Add(ProjectTemplate.Read(node, files)));
+    return projects;
   }
 
   /// <summary>Loads the first available provider for the Welcome Page news column.</summary>
@@ -266,7 +311,7 @@ public sealed class AddinHost : IDisposable
   }
 
   private Dictionary<string, T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)
-            where T : class
+              where T : class
   {
     var extensions = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
     foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
@@ -284,6 +329,43 @@ public sealed class AddinHost : IDisposable
     }
 
     return extensions;
+  }
+
+  /// <summary>Shares the file definitions used by both dialogs for the lifetime of the registry.</summary>
+  private Dictionary<string, FileTemplate[]> ReadFileTemplates()
+  {
+    EnsureDefaultRegistry();
+    if (_fileTemplates is null)
+    {
+      var files = new Dictionary<string, FileTemplate[]>(StringComparer.Ordinal);
+      ReadTemplates(FileTemplatesPath, node => files.Add(node.Id, FileTemplate.Read(node)));
+      _fileTemplates = files;
+    }
+
+    return _fileTemplates;
+  }
+
+  /// <summary>Isolates malformed contributions so other templates stay available.</summary>
+  /// <param name="path">Extension point to enumerate.</param>
+  /// <param name="load">Reader for one add-in declaration.</param>
+  private void ReadTemplates(string path, Action<TemplateNode> load)
+  {
+    foreach (TemplateNode node in _engine.GetExtensionNodes(path, typeof(TemplateNode)))
+    {
+      try
+      {
+        load(node);
+      }
+      catch (Exception ex)
+      {
+        System.Diagnostics.Trace.TraceError($"Cannot load template '{node.Id}' from {path}: {ex}");
+      }
+    }
+  }
+
+  public class Folder
+  {
+    public const string Blarg = "Cache";
   }
 }
 

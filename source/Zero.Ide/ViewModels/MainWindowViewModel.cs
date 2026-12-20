@@ -67,14 +67,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     // -----------------------------
 
     // File Menu Commands
-    CmdNew = CreateCommand(() =>
-    {
-      var model = new EditorViewModel(_settings);
-      model.Load(string.Empty, $"Untitled{++_untitledCount}{SourceFileExtensions.Assembly}");
-      AddDocument(new EditorDocument(model));
-      Status = "New document";
-      return Task.CompletedTask;
-    });
+    CmdNew = CreateCommand(NewFileAsync);
 
     CmdOpen = CreateCommand(OpenAsync);
     CmdSave = CreateCommand(async () => { if (ActiveDocument is { } document) await SaveAsync(document, false); }, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
@@ -150,7 +143,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       RenameWorkspaceFileAsync,
       RevealWorkspaceFileAsync,
       CmdOpen,
-      SetWorkspaceStartupProjectAsync);
+      SetWorkspaceStartupProjectAsync,
+      CmdNew);
 
     CmdSaveFolderAsSolution = CreateCommand(SaveFolderAsSolutionAsync, () => SolutionExplorer.CanSaveFolderAsSolution)
       .ObservesProperty(() => SolutionExplorer.CanSaveFolderAsSolution);

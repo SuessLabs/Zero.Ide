@@ -1,0 +1,26 @@
+<Template>
+  <TemplateConfiguration>
+    <_Name>Console source</_Name>
+    <LanguageName>ZASM</LanguageName>
+    <_Description>Prints Hello Zero! using the Windows console header.</_Description>
+  </TemplateConfiguration>
+  <TemplateFiles>
+    <File name="${ProjectName}.zasm">
+      <![CDATA[
+; Welcome to Zero Assembly!
+
+using "windows/console.zh"
+
+  jmp start
+message db 'Hello Zero!', 0
+
+start:
+  push message
+  call [puts]
+  add esp, 4
+  push 0
+  call [exit]
+]]>
+    </File>
+  </TemplateFiles>
+</Template>

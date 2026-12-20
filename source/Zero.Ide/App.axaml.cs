@@ -90,6 +90,10 @@ public partial class App : PrismApplication
     containerRegistry.RegisterSingleton<MainWindowViewModel>();
 
     // Dialogs
+    containerRegistry.RegisterDialog<NewFileDialogView, NewFileDialogViewModel>();
+    containerRegistry.RegisterDialogWindow<NewFileDialogWindow>(nameof(NewFileDialogWindow));
+    containerRegistry.RegisterDialog<NewProjectDialogView, NewProjectDialogViewModel>();
+    containerRegistry.RegisterDialogWindow<NewProjectDialogWindow>(nameof(NewProjectDialogWindow));
     containerRegistry.RegisterDialog<EditorDialogView, EditorDialogViewModel>();
     containerRegistry.RegisterDialogWindow<EditorDialogWindow>(nameof(EditorDialogWindow));
     containerRegistry.RegisterDialog<AboutDialogView, AboutDialogViewModel>();

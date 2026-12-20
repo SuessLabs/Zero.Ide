@@ -11,6 +11,18 @@
     <Addin id="Zero.Ide" version="1.0" />
   </Dependencies>
 
+  <Extension path="/Zero/Ide/ProjectTemplates">
+    <ProjectTemplate id="Zero.Ide.ZeroCompiler.Console" file="Templates/ZeroAsm/Console.xpt.xml" />
+    <ProjectTemplate id="Zero.Ide.ZeroCompiler.Empty" file="Templates/ZeroAsm/Empty.xpt.xml" />
+  </Extension>
+
+  <Extension path="/Zero/Ide/FileTemplates">
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Console.File" file="Templates/ZeroAsm/Console.xft.xml" />
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Empty.File" file="Templates/ZeroAsm/Empty.xft.xml" />
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Header" file="Templates/ZeroAsm/Header.xft.xml" />
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Source" file="Templates/ZeroAsm/Source.xft.xml" />
+  </Extension>
+
   <Extension path="/Zero/Ide/CompilerProviders">
     <CompilerProvider id="Zero.Ide.Compiler.Zero" class="Zero.Ide.Addins.ZeroCompiler.ZeroCompilerProvider" />
   </Extension>

@@ -6,55 +6,54 @@ using System.Collections.Generic;
 using System.IO;
 using System.Xml.Linq;
 using Zero.Ide.Models;
+using Zero.Ide.Templates;
 
 namespace Zero.Ide.Services;
 
 internal static partial class ProjectWorkspaceLoader
 {
-  /// <summary>Creates a project and a starter assembly source without overwriting existing files.</summary>
-  internal static ProjectWorkspace CreateProject(string path)
+  /// <summary>Creates a sibling file and records it in the project without replacing existing files or the startup entry.</summary>
+  /// <param name="projectPath">Local project manifest selected in Solution Explorer.</param>
+  /// <param name="name">Filename including its extension, without directory components.</param>
+  /// <param name="content">Expanded template text.</param>
+  /// <returns>The absolute path of the newly added file.</returns>
+  internal static string AddProjectFile(string projectPath, string name, string content)
   {
-    var nsis = HasExtension(path, SourceFileExtensions.NsisProject);
-    if (!IsProject(path))
-      throw new InvalidDataException($"Choose a local {SourceFileExtensions.Project} or {SourceFileExtensions.NsisProject} project file.");
+    TemplatePath.Validate(name, singleName: true);
+    if (!IsProject(projectPath) || IsManifest(name))
+      throw new InvalidDataException("Choose a source or text file for this project.");
 
-    if (File.Exists(path))
-      throw new IOException($"A project already exists at '{path}'.");
+    var path = Path.Combine(Path.GetDirectoryName(projectPath)!, name);
+    var root = ReadRoot(projectPath, "Project");
+    var project = ReadProject(projectPath, root);
+    if (PathComparer.Equals(project.EntryPath, path) || new HashSet<string>(project.Files, PathComparer).Contains(path))
+      throw new IOException($"'{name}' is already part of the project.");
 
-    var sourcePath = Path.ChangeExtension(path, nsis ? SourceFileExtensions.NsisScript : SourceFileExtensions.Assembly);
-    var root = new XElement("Project", new XElement(nsis ? "Startup" : "Entry", new XAttribute("Path", Path.GetFileName(sourcePath))));
-    var createdSource = false;
+    var item = new XElement("File", new XAttribute("Path", name));
+    if (root.LastNode is XText trailing && string.IsNullOrWhiteSpace(trailing.Value))
+      trailing.AddBeforeSelf(new XText("\n  "), item);
+    else
+      root.Add(item);
+
+    var created = false;
     try
     {
-      using (var stream = new FileStream(sourcePath, FileMode.CreateNew, FileAccess.Write))
+      using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
       {
-        createdSource = true;
+        created = true;
         using var writer = new StreamWriter(stream);
-        if (nsis)
-        {
-          writer.WriteLine("OutFile \"Setup.exe\"");
-          writer.WriteLine("RequestExecutionLevel user");
-          writer.WriteLine("Section");
-          writer.WriteLine("  DetailPrint \"Welcome\"");
-          writer.WriteLine("SectionEnd");
-        }
-        else
-        {
-          writer.WriteLine("start:");
-          writer.WriteLine("  ret");
-        }
+        writer.Write(content);
       }
 
-      WriteManifest(path, root, overwrite: false);
+      WriteManifest(projectPath, root);
+      return path;
     }
     catch
     {
-      if (createdSource)
-        File.Delete(sourcePath);
+      if (created)
+        File.Delete(path);
       throw;
     }
-
-    return Load(path);
   }
 
   /// <summary>Creates a solution from Zero projects and loose Zero sources in a folder workspace.</summary>

@@ -26,11 +26,12 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <param name="revealFile">The optional callback that reveals a file in the operating system's file manager.</param>
   /// <param name="openProjectOrFile">The optional command that opens a project, solution, or source file from the picker.</param>
   /// <param name="setStartupProject">The optional callback that persists the selected startup project.</param>
+  /// <param name="newFile">The shared File menu command for adding a file to the selected project.</param>
   public SolutionExplorerViewModel(
     DelegateCommand openFolder, Func<string, Task> openFile,
     Func<WorkspaceNode, string, Task>? renameFile = null,
     Func<string, Task>? revealFile = null,
-    DelegateCommand? openProjectOrFile = null, Func<WorkspaceNode, Task>? setStartupProject = null)
+    DelegateCommand? openProjectOrFile = null, Func<WorkspaceNode, Task>? setStartupProject = null, DelegateCommand? newFile = null)
   {
     Id = "SolutionExplorer";
     Title = "Solution Explorer";
@@ -41,6 +42,7 @@ public sealed class SolutionExplorerViewModel : Tool
 
     _openFile = openFile;
 
+    CmdNewFile = newFile;
     CmdOpenFolder = openFolder;
     CmdOpenProjectOrFile = openProjectOrFile;
     CmdRefresh = new AsyncDelegateCommand(async () =>
@@ -84,6 +86,12 @@ public sealed class SolutionExplorerViewModel : Tool
 
   /// <summary>Gets the command that commits the inline filename through the shell's validated rename operation.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdCommitRename { get; }
+
+  /// <summary>Gets the shell command for adding a file to the selected project.</summary>
+  public DelegateCommand? CmdNewFile { get; }
+
+  /// <summary>Gets whether the selection can receive a new file.</summary>
+  public bool CanAddFile => CmdNewFile != null && SelectedNode is { IsProject: true };
 
   public DelegateCommand CmdOpenFolder { get; }
 
@@ -134,6 +142,7 @@ public sealed class SolutionExplorerViewModel : Tool
       OnPropertyChanged(nameof(IsSolutionSelected));
       OnPropertyChanged(nameof(IsManifestSelected));
       OnPropertyChanged(nameof(CanSetStartupProject));
+      OnPropertyChanged(nameof(CanAddFile));
       OnPropertyChanged(nameof(SaveManifestHeader));
       OnPropertyChanged(nameof(SaveSolutionAsHeader));
     }

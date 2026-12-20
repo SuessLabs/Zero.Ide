@@ -30,7 +30,8 @@ public partial class MainWindowViewModel
   /// <summary>Gets the command that saves the selected solution under a different path.</summary>
   public DelegateCommand CmdSaveSolutionAs { get; }
 
-  internal DelegateCommand CmdNewProject { get; }
+  /// <summary>Opens the same project wizard from File and the Welcome Page.</summary>
+  public DelegateCommand CmdNewProject { get; }
 
   internal DelegateCommand CmdOpenProject { get; }
 
@@ -135,16 +136,47 @@ public partial class MainWindowViewModel
     return Task.CompletedTask;
   }
 
-  private async Task NewProjectAsync()
+  /// <summary>Opens a template draft or reflects a newly persisted file in the selected project and editor.</summary>
+  private async Task NewFileAsync()
   {
-    var file = await _dialogs.SaveNewProjectAsync();
-    if (file is null)
+    var target = SolutionExplorer.SelectedNode is { IsProject: true } node ? node : null;
+    var result = await _dialogs.ShowNewFileAsync(target?.Path, SolutionExplorer.SolutionPath, $"Untitled{_untitledCount + 1}");
+    if (result is null)
       return;
 
-    var path = Path.GetFullPath(file.TryGetLocalPath() ?? throw new InvalidOperationException("Choose a local project path."));
-    var workspace = await Task.Run(() => ProjectWorkspaceLoader.CreateProject(path));
+    _untitledCount++;
+    if (result.Path is { } path)
+    {
+      if (target != null)
+      {
+        target.Children.Add(new WorkspaceNode(path, false));
+        target.IsExpanded = true;
+        if (target.IsStartupProject && _startupProject is { } startup)
+          SetStartupProject(startup with { Files = [.. startup.Files, path] }, manifestOpen: true);
+      }
 
-    ShowManifest(path, workspace);
+      var file = await _dialogs.GetLocalFileAsync(path)
+        ?? throw new IOException($"Created '{path}' but could not open it.");
+      await OpenDocumentAsync(file);
+    }
+    else
+    {
+      var editor = new EditorViewModel(_settings);
+      editor.Load(string.Empty, result.Name);
+      editor.Text = result.Content;
+      AddDocument(new EditorDocument(editor));
+    }
+
+    Status = $"Created {result.Name}";
+  }
+
+  /// <summary>Opens the generated solution and sets its startup project as the build target.</summary>
+  private async Task NewProjectAsync()
+  {
+    if (await _dialogs.ShowNewProjectAsync() is not { } path)
+      return;
+
+    await OpenManifestAsync(path);
     Status = $"Created {Path.GetFileName(path)}";
   }
 

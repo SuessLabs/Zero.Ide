@@ -71,6 +71,14 @@
             </MenuItem.Icon>
           </MenuItem>
 
+          <MenuItem Command="{Binding CmdNewFile}"
+                    Header="Add New File..."
+                    IsVisible="{Binding CanAddFile}">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconNewFile}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
           <MenuItem Command="{Binding CmdSetStartupProject}"
                     CommandParameter="{Binding SelectedNode}"
                     Header="Set as Startup Project"

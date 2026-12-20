@@ -1,0 +1,18 @@
+<Template>
+  <TemplateConfiguration>
+    <_Name>Empty source</_Name>
+    <LanguageName>ZASM</LanguageName>
+    <_Description>Starts with an assembly entry point and a return instruction.</_Description>
+  </TemplateConfiguration>
+
+  <TemplateFiles>
+    <File name="${ProjectName}.zasm">
+      <![CDATA[
+; Welcome to Zero Assembly!
+
+start:
+ret
+]]>
+    </File>
+  </TemplateFiles>
+</Template>

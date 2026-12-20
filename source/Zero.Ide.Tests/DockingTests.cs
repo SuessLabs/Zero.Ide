@@ -430,6 +430,8 @@ public class DockingTests
   private static Mock<IEditorDialogService> CreateDialogs()
   {
     var dialogs = new Mock<IEditorDialogService>();
+    dialogs.Setup(d => d.ShowNewFileAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string>()))
+      .ReturnsAsync((string? project, string? solution, string name) => new NewFileResult(name + ".zasm", ""));
     dialogs.Setup(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>())).Returns(Task.CompletedTask);
     return dialogs;
   }

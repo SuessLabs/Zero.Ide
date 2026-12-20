@@ -10,6 +10,8 @@ Zero IDE makes use of the Lite.Addins library, a hard-fork of the vererable Mono
 
 | Extension path                | Nodes              | Description                                                                                                      |
 | ----------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `/Zero/Ide/ProjectTemplates` | `ProjectTemplate` | [New Project wizard definitions](ide-addins--project-templates.md) in `.xpt.xml` files. |
+| `/Zero/Ide/FileTemplates` | `FileTemplate` | [New File choices and reusable project sources](ide-addins--project-templates.md) in `.xft.xml` files. |
 | `/Zero/Ide/Commands`          | `Command`          | Commands, menu placement, shortcuts, and icons.                                                                  |
 | `/Zero/Ide/ToolWindows`       |                    | Docked panels such as Git or diagnostics.                                                                        |
 | `/Zero/Ide/Documents`         |                    | Editors and viewers for additional file types.                                                                   |

@@ -1,0 +1,10 @@
+<Template>
+  <TemplateConfiguration>
+    <_Name>Text file</_Name>
+    <Category>General</Category>
+    <_Description>Creates a blank .txt file.</_Description>
+  </TemplateConfiguration>
+  <TemplateFiles>
+    <File name="${Name}.txt" />
+  </TemplateFiles>
+</Template>

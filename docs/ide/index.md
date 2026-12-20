@@ -22,9 +22,21 @@ and packaging instructions.
 
 ## Create your first project
 
+1. Select **New Project...** on the Welcome Page or **File > New Project...**.
+2. Choose **Zero Assembly > Console Project** and click **Next**.
+3. Name the project `HelloZero`. Choose a parent folder and check the preview.
+4. Click **Next** to create and open `HelloZero.zero`. Expand the project in Solution Explorer and double-click `HelloZero.zasm`.
+5. Choose **Build > Build** (`Ctrl+B`) to compile or press **F5** to debug the startup project.
+
+To add a file, right-click the project in Solution Explorer and choose **Add New File...**. Pick a template, enter a filename and click **Create**. The project keeps its current startup entry.
+
+See [Project and file template add-ins](ide-addins--project-templates.md) to contribute a template.
+
+## Start with a single assembly file
+
 1. Create a writable folder named `HelloZero`, then select it with **File > Open Folder...**.
-2. Choose **File > New**, then **File > Save As...** and save the file as `hello.zasm`.
-3. Paste and save the program from [Hello, Zero Assembly](https://suesslabs.github.io/ZeroCompiler/zasm/zasm-01-05-hello-zero-assembly.html).
+2. Choose **File > New...** (`Ctrl+N`), select **ZASM > Console source**, enter `hello` and click **Create**.
+3. Choose **File > Save As...** and save `hello.zasm` in the folder. See [Hello, Zero Assembly](https://suesslabs.github.io/ZeroCompiler/zasm/zasm-01-05-hello-zero-assembly.html) for the language walkthrough.
 4. Choose **Build > Build** (`Ctrl+B`). Open **Build > Build Output...** to see the compiler's output and diagnostics.
 5. Choose **Build > Run Without Debugging** to launch the program. To keep
    console output visible after it exits, run the generated executable from

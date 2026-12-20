@@ -67,12 +67,13 @@
       <!-- File Menu -->
       <MenuItem Header="_File">
         <MenuItem Command="{Binding CmdNew}"
-                  Header="_New"
+                  Header="_New..."
                   InputGesture="Ctrl+N">
           <MenuItem.Icon>
             <Path Classes="menu-icon" Data="{StaticResource IconNewFile}" />
           </MenuItem.Icon>
         </MenuItem>
+        <MenuItem Command="{Binding CmdNewProject}" Header="New _Project..." />
         <MenuItem Command="{Binding CmdOpen}"
                   Header="_Open"
                   InputGesture="Ctrl+O">

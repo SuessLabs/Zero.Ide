@@ -48,16 +48,17 @@ The IDE version and its PR merge automation belong to this repository.
 ```text
 source/
   Zero.Ide/                       # Shell and application workflows
+    Addins/                       # Lite.Addins host integration
   Zero.Ide.Extensibility/         # Public interfaces, events, and DTOs
-  Zero.Ide.Addins/                # Lite.Addins host integration
   Addins/
     Zero.Ide.Addins.Sample/
     Zero.Ide.Addins.ZeroCompiler/
     Zero.Ide.Addins.Git/
 ```
 
-Keep Lite.Addins-specific registration and extension-node classes in
-`Zero.Ide.Addins`. This keeps the public SDK independent of the discovery engine.
+The `Zero.Ide/Addins` folder holds the shell's Lite.Addins registration,
+extension nodes, and root manifest. The public SDK is independent of the
+discovery engine.
 Public contracts and their associated event payloads and DTOs should reside in
 `Zero.Ide.Extensibility`, allowing add-ins to reference the SDK without depending
 on the IDE executable or its internal view models.
