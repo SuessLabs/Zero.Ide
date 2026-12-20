@@ -70,65 +70,6 @@ public class SettingsTests
   }
 
   [TestMethod]
-  [DoNotParallelize]
-  public async Task SwitchingRenderedPagesPreservesDraftsUntilApplyAsync()
-  {
-    await HeadlessTest.RunAsync(() =>
-    {
-      var service = new IniSettingsService(_filePath);
-      var options = new OptionsDialogViewModel(service, Mock.Of<IEditorDialogService>());
-      options.OnDialogOpened(new DialogParameters());
-      var view = new OptionsDialogView { DataContext = options };
-      var window = new Window { Content = view, Width = 820, Height = 570 };
-      window.Show();
-      try
-      {
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        var tree = view.GetVisualDescendants().OfType<TreeView>().Single();
-        var general = view.GetVisualDescendants().OfType<GeneralOptionsView>().Single();
-        general.GetVisualDescendants().OfType<CheckBox>().First().IsChecked = false;
-
-        tree.SelectedItem = options.Categories[2];
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        var overview = view.GetVisualDescendants().OfType<EditorOptionsView>().Single();
-        var cleanup = overview.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single();
-        cleanup.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
-
-        tree.SelectedItem = options.Categories[2].Children[2];
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        Assert.IsTrue(view.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single(page => page.IsEffectivelyVisible)
-          .GetVisualDescendants().OfType<CheckBox>().Single().IsChecked);
-        Assert.IsFalse(File.Exists(_filePath));
-
-        tree.SelectedItem = options.Categories[2];
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        Assert.AreSame(overview, view.GetVisualDescendants().OfType<EditorOptionsView>().Single(page => page.IsEffectivelyVisible));
-        Assert.AreSame(cleanup, overview.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single());
-
-        tree.SelectedItem = options.Categories[0].Children[0];
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        Assert.AreSame(general, view.GetVisualDescendants().OfType<GeneralOptionsView>().Single(page => page.IsEffectivelyVisible));
-
-        var apply = view.GetVisualDescendants().OfType<Button>().Single(button => button.Content is "Apply");
-        apply.Command!.Execute(null);
-        var saved = new IniSettingsService(_filePath).Ide;
-
-        Assert.IsFalse(saved.CheckForUpdatesOnStartup);
-        Assert.IsTrue(saved.TrimTrailingWhitespaceOnSave);
-      }
-      finally
-      {
-        window.Close();
-      }
-    });
-  }
-
-  [TestMethod]
   public void CancelDiscardsPendingEdits()
   {
     var service = new IniSettingsService(_filePath);
@@ -407,6 +348,65 @@ public class SettingsTests
     Assert.Contains("[Future]", contents);
     Assert.Contains("Value=\"a \"\"quote\"\"; # = value\"", contents);
     Assert.Contains("FutureOption=\"enabled\"", contents);
+  }
+
+  [TestMethod]
+  [DoNotParallelize]
+  public async Task SwitchingRenderedPagesPreservesDraftsUntilApplyAsync()
+  {
+    await HeadlessTest.RunAsync(() =>
+    {
+      var service = new IniSettingsService(_filePath);
+      var options = new OptionsDialogViewModel(service, Mock.Of<IEditorDialogService>());
+      options.OnDialogOpened(new DialogParameters());
+      var view = new OptionsDialogView { DataContext = options };
+      var window = new Window { Content = view, Width = 820, Height = 570 };
+      window.Show();
+      try
+      {
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var tree = view.GetVisualDescendants().OfType<TreeView>().Single();
+        var general = view.GetVisualDescendants().OfType<GeneralOptionsView>().Single();
+        general.GetVisualDescendants().OfType<CheckBox>().First().IsChecked = false;
+
+        tree.SelectedItem = options.Categories[2];
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var overview = view.GetVisualDescendants().OfType<EditorOptionsView>().Single();
+        var cleanup = overview.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single();
+        cleanup.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
+
+        tree.SelectedItem = options.Categories[2].Children[2];
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.IsTrue(view.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single(page => page.IsEffectivelyVisible)
+          .GetVisualDescendants().OfType<CheckBox>().Single().IsChecked);
+        Assert.IsFalse(File.Exists(_filePath));
+
+        tree.SelectedItem = options.Categories[2];
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.AreSame(overview, view.GetVisualDescendants().OfType<EditorOptionsView>().Single(page => page.IsEffectivelyVisible));
+        Assert.AreSame(cleanup, overview.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single());
+
+        tree.SelectedItem = options.Categories[0].Children[0];
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.AreSame(general, view.GetVisualDescendants().OfType<GeneralOptionsView>().Single(page => page.IsEffectivelyVisible));
+
+        var apply = view.GetVisualDescendants().OfType<Button>().Single(button => button.Content is "Apply");
+        apply.Command!.Execute(null);
+        var saved = new IniSettingsService(_filePath).Ide;
+
+        Assert.IsFalse(saved.CheckForUpdatesOnStartup);
+        Assert.IsTrue(saved.TrimTrailingWhitespaceOnSave);
+      }
+      finally
+      {
+        window.Close();
+      }
+    });
   }
 
   [TestMethod]

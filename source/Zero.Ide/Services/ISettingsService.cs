@@ -11,18 +11,18 @@ public interface ISettingsService
 {
   event EventHandler? SettingsChanged;
 
-  /// <summary>Gets IDE-related settings.</summary>
-  IdeSettings Ide { get; }
-
   /// <summary>Gets the settings file path.</summary>
   string FilePath { get; }
+
+  /// <summary>Gets IDE-related settings.</summary>
+  IdeSettings Ide { get; }
 
   /// <summary>Gets any load error message.</summary>
   string? LoadError { get; }
 
-  void Save(IdeSettings settings);
-
   IReadOnlyDictionary<string, string> ReadAddinOptions(string key) => new Dictionary<string, string>();
+
+  void Save(IdeSettings settings);
 
   void Save(IdeSettings settings, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> addinOptions) =>
     Save(settings);
