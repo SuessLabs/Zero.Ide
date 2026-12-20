@@ -2,10 +2,15 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Zero.Ide.Models;
@@ -15,6 +20,9 @@ namespace Zero.Ide.Views;
 
 public partial class SolutionExplorerView : UserControl
 {
+  /// <summary>Shares the same icon across all visible rows of each file type.</summary>
+  public static readonly FuncValueConverter<string?, IImage> FileIcon = CreateFileIconConverter();
+
   private WorkspaceNode? _lastClickedNode;
   private ulong _lastClickTimestamp;
 
@@ -22,6 +30,32 @@ public partial class SolutionExplorerView : UserControl
   {
     InitializeComponent();
     WorkspaceTree.AddHandler(PointerPressedEvent, OnTreePointerPressed, RoutingStrategies.Tunnel);
+  }
+
+  /// <summary>Maps Zero file extensions to the installer icons and supplies folder and document fallbacks.</summary>
+  private static FuncValueConverter<string?, IImage> CreateFileIconConverter()
+  {
+    var icons = new Dictionary<string, IImage>(StringComparer.OrdinalIgnoreCase)
+    {
+      [SourceFileExtensions.Zero] = LoadIcon("zero-solution"),
+      [SourceFileExtensions.Project] = LoadIcon("zero-project"),
+      [SourceFileExtensions.Assembly] = LoadIcon("zero-assembly"),
+      [SourceFileExtensions.Source] = LoadIcon("zero-source"),
+    };
+
+    var folder = new DrawingImage(new GeometryDrawing
+    {
+      Brush = Brushes.Goldenrod,
+      Geometry = Geometry.Parse("M0,2 H6 L8,4 H16 V14 H0 Z"),
+    });
+
+    var document = new DrawingImage(new GeometryDrawing
+    {
+      Pen = new Pen(Brushes.SlateGray, 1.25),
+      Geometry = Geometry.Parse("M2,1 H9 L14,6 V15 H2 Z M9,1 V6 H14 M5,9 H11 M5,12 H11"),
+    });
+
+    return new(extension => extension is null ? folder : icons.GetValueOrDefault(extension, document));
   }
 
   /// <summary>Checks filename bounds when a tree header presenter is reported as the pointer source instead of its text child.</summary>
@@ -35,6 +69,14 @@ public partial class SolutionExplorerView : UserControl
         return new Rect(label.Bounds.Size).Contains(e.GetPosition(label));
 
     return false;
+  }
+
+  /// <summary>Loads a bundled file icon without relying on Windows shell associations.</summary>
+  /// <param name="name">The icon resource filename without its extension.</param>
+  private static Bitmap LoadIcon(string name)
+  {
+    using var stream = AssetLoader.Open(new Uri($"avares://Zero.Ide/Assets/FileIcons/{name}.ico"));
+    return new Bitmap(stream);
   }
 
   /// <summary>Opens a double-clicked file while leaving filename editing and folder expansion to their own controls.</summary>

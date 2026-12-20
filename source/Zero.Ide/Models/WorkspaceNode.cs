@@ -48,7 +48,13 @@ public sealed class WorkspaceNode : ViewModelBase
 
   public ObservableCollection<WorkspaceNode> Children { get; } = [];
 
+  /// <summary>Gets the tree label, formatting only the active solution as a named solution.</summary>
+  public string DisplayName => IsSolution ? $"Solution '{System.IO.Path.GetFileNameWithoutExtension(Name)}'" : Name;
+
   public string ErrorMessage { get => _errorMessage; private set => SetProperty(ref _errorMessage, value); }
+
+  /// <summary>Gets the file extension for icon selection, or null for physical and virtual folders.</summary>
+  public string? FileExtension => IsDirectory && !IsSolution && !IsProject ? null : System.IO.Path.GetExtension(Name);
 
   public bool IsDirectory { get; }
 
@@ -138,6 +144,8 @@ public sealed class WorkspaceNode : ViewModelBase
   {
     Path = path;
     Name = System.IO.Path.GetFileName(path);
+    RaisePropertyChanged(nameof(DisplayName));
+    RaisePropertyChanged(nameof(FileExtension));
   }
 
   /// <summary>Creates a tree group whose children come from a manifest instead of a directory scan.</summary>

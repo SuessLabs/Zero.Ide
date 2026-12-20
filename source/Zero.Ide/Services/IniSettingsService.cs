@@ -62,9 +62,9 @@ public sealed class IniSettingsService : ISettingsService
 
   public event EventHandler? SettingsChanged;
 
-  public IdeSettings Ide { get; private set; }
-
   public string FilePath { get; }
+
+  public IdeSettings Ide { get; private set; }
 
   public string? LoadError { get; private set; }
 

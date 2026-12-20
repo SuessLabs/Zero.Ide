@@ -169,7 +169,7 @@ public class UserProfileService
     {
       UserDataRoot = roaming,
       ConfigDir = roaming.Combine("Config"),
-      ////LocalBaseDir = local, 
+      ////LocalBaseDir = local,
       LocalConfigDir = local.Combine("Config"),
       LocalInstallDir = local.Combine("LocalInstall"),
       LogDir = local.Combine("Logs"),

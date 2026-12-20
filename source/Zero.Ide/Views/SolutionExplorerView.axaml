@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:models="using:Zero.Ide.Models"
+             xmlns:views="using:Zero.Ide.Views"
              xmlns:vm="using:Zero.Ide.ViewModels"
              x:Class="Zero.Ide.Views.SolutionExplorerView"
              x:DataType="vm:SolutionExplorerViewModel">
@@ -106,11 +107,14 @@
           <StackPanel Orientation="Horizontal"
                       Spacing="6"
                       ToolTip.Tip="{Binding Path}">
-            <TextBlock Text="▸"
-                       Foreground="{DynamicResource IdeAccentBrush}"
-                       IsVisible="{Binding IsDirectory}" />
-            <TextBlock Text="{Binding Name}"
+            <Image Width="16"
+                   Height="16"
+                   VerticalAlignment="Center"
+                   Source="{Binding FileExtension, Converter={x:Static views:SolutionExplorerView.FileIcon}}"
+                   IsVisible="{Binding !IsPlaceholder}" />
+            <TextBlock Text="{Binding DisplayName}"
                        x:Name="FileNameText"
+                       VerticalAlignment="Center"
                        Classes.startup="{Binding IsStartupProject}"
                        IsVisible="{Binding !IsRenaming}" />
             <TextBox Text="{Binding RenameText, Mode=TwoWay}"
