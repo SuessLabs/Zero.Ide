@@ -67,7 +67,8 @@ internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IR
     foreach (var file in template.Files)
     {
       var path = TemplatePath.Validate(Expand(file.Name));
-      if (!files.TryAdd(prefix + path, Expand(file.Content)))
+
+      if (!files.TryAdd(prefix + path, file.ExpandContent(path, project, solution)))
         throw new InvalidDataException($"Duplicate template file '{path}'.");
 
       if (path == entryPath)
@@ -94,6 +95,7 @@ internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IR
     return new ProjectPlan(destination, solutionFile, files, git);
 
     string Expand(string value) => value
+      .Replace("${Name}", project, StringComparison.Ordinal)
       .Replace("${ProjectName}", project, StringComparison.Ordinal)
       .Replace("${SolutionName}", solution, StringComparison.Ordinal);
   }

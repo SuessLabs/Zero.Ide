@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Zero.Ide.Views.NewFileDialogWindow"
+        Title="New File"
+        Width="850"
+        Height="540"
+        MinWidth="710"
+        MinHeight="465"
+        CanMinimize="False"
+        Icon="/Assets/zero-logo.ico"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" />

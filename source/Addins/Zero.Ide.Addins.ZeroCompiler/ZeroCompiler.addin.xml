@@ -12,13 +12,15 @@
   </Dependencies>
 
   <Extension path="/Zero/Ide/ProjectTemplates">
-    <ProjectTemplate id="Zero.Ide.ZeroCompiler.Console" file="Templates/ZeroCompiler/Console.xpt.xml" />
-    <ProjectTemplate id="Zero.Ide.ZeroCompiler.Empty" file="Templates/ZeroCompiler/Empty.xpt.xml" />
+    <ProjectTemplate id="Zero.Ide.ZeroCompiler.Console" file="Templates/ZeroAsm/Console.xpt.xml" />
+    <ProjectTemplate id="Zero.Ide.ZeroCompiler.Empty" file="Templates/ZeroAsm/Empty.xpt.xml" />
   </Extension>
 
   <Extension path="/Zero/Ide/FileTemplates">
-    <FileTemplate id="Zero.Ide.ZeroCompiler.Console.File" file="Templates/ZeroCompiler/Console.xft.xml" />
-    <FileTemplate id="Zero.Ide.ZeroCompiler.Empty.File" file="Templates/ZeroCompiler/Empty.xft.xml" />
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Console.File" file="Templates/ZeroAsm/Console.xft.xml" />
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Empty.File" file="Templates/ZeroAsm/Empty.xft.xml" />
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Header" file="Templates/ZeroAsm/Header.xft.xml" />
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Source" file="Templates/ZeroAsm/Source.xft.xml" />
   </Extension>
 
   <Extension path="/Zero/Ide/CompilerProviders">

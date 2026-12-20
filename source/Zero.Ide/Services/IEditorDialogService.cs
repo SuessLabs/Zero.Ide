@@ -14,6 +14,12 @@ public enum SaveChangesChoice
   Discard,
 }
 
+/// <summary>Describes a new unsaved document or a file already written into a project.</summary>
+/// <param name="Name">Filename shown in the editor.</param>
+/// <param name="Content">Initial text for an unsaved document.</param>
+/// <param name="Path">Absolute path if the file was added to a project.</param>
+public sealed record NewFileResult(string Name, string Content, string? Path = null);
+
 public interface IEditorDialogService
 {
   Task<string?> BrowseCompilerAsync();
@@ -55,6 +61,12 @@ public interface IEditorDialogService
   Task ShowInFileExplorerAsync(string path);
 
   Task ShowMessageAsync(string title, string message);
+
+  /// <summary>Chooses a file template and optionally adds its output to a project.</summary>
+  /// <param name="projectPath">Selected project manifest, or null for a standalone file.</param>
+  /// <param name="solutionPath">Open solution used to expand template variables.</param>
+  /// <param name="suggestedName">Unique initial name without a suffix.</param>
+  Task<NewFileResult?> ShowNewFileAsync(string? projectPath, string? solutionPath, string suggestedName);
 
   /// <summary>Shows the new project wizard and returns the created solution path, or null on cancellation.</summary>
   Task<string?> ShowNewProjectAsync();

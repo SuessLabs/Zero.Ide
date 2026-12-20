@@ -2,6 +2,7 @@
   <TemplateConfiguration>
     <_Name>Installer source</_Name>
     <LanguageName>NSIS</LanguageName>
+    <_Description>Creates an NSIS script for a Windows installer.</_Description>
   </TemplateConfiguration>
 
   <TemplateFiles>

@@ -6,11 +6,56 @@ using System.Collections.Generic;
 using System.IO;
 using System.Xml.Linq;
 using Zero.Ide.Models;
+using Zero.Ide.Templates;
 
 namespace Zero.Ide.Services;
 
 internal static partial class ProjectWorkspaceLoader
 {
+  /// <summary>Creates a sibling file and records it in the project without replacing existing files or the startup entry.</summary>
+  /// <param name="projectPath">Local project manifest selected in Solution Explorer.</param>
+  /// <param name="name">Filename including its extension, without directory components.</param>
+  /// <param name="content">Expanded template text.</param>
+  /// <returns>The absolute path of the newly added file.</returns>
+  internal static string AddProjectFile(string projectPath, string name, string content)
+  {
+    TemplatePath.Validate(name, singleName: true);
+    if (!IsProject(projectPath) || IsManifest(name))
+      throw new InvalidDataException("Choose a source or text file for this project.");
+
+    var path = Path.Combine(Path.GetDirectoryName(projectPath)!, name);
+    var root = ReadRoot(projectPath, "Project");
+    var project = ReadProject(projectPath, root);
+    if (PathComparer.Equals(project.EntryPath, path) || new HashSet<string>(project.Files, PathComparer).Contains(path))
+      throw new IOException($"'{name}' is already part of the project.");
+
+    var item = new XElement("File", new XAttribute("Path", name));
+    if (root.LastNode is XText trailing && string.IsNullOrWhiteSpace(trailing.Value))
+      trailing.AddBeforeSelf(new XText("\n  "), item);
+    else
+      root.Add(item);
+
+    var created = false;
+    try
+    {
+      using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+      {
+        created = true;
+        using var writer = new StreamWriter(stream);
+        writer.Write(content);
+      }
+
+      WriteManifest(projectPath, root);
+      return path;
+    }
+    catch
+    {
+      if (created)
+        File.Delete(path);
+      throw;
+    }
+  }
+
   /// <summary>Creates a solution from Zero projects and loose Zero sources in a folder workspace.</summary>
   /// <param name="folder">The open folder to scan.</param>
   /// <param name="destination">The solution file to write.</param>

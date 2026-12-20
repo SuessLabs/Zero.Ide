@@ -136,6 +136,40 @@ public partial class MainWindowViewModel
     return Task.CompletedTask;
   }
 
+  /// <summary>Opens a template draft or reflects a newly persisted file in the selected project and editor.</summary>
+  private async Task NewFileAsync()
+  {
+    var target = SolutionExplorer.SelectedNode is { IsProject: true } node ? node : null;
+    var result = await _dialogs.ShowNewFileAsync(target?.Path, SolutionExplorer.SolutionPath, $"Untitled{_untitledCount + 1}");
+    if (result is null)
+      return;
+
+    _untitledCount++;
+    if (result.Path is { } path)
+    {
+      if (target != null)
+      {
+        target.Children.Add(new WorkspaceNode(path, false));
+        target.IsExpanded = true;
+        if (target.IsStartupProject && _startupProject is { } startup)
+          SetStartupProject(startup with { Files = [.. startup.Files, path] }, manifestOpen: true);
+      }
+
+      var file = await _dialogs.GetLocalFileAsync(path)
+        ?? throw new IOException($"Created '{path}' but could not open it.");
+      await OpenDocumentAsync(file);
+    }
+    else
+    {
+      var editor = new EditorViewModel(_settings);
+      editor.Load(string.Empty, result.Name);
+      editor.Text = result.Content;
+      AddDocument(new EditorDocument(editor));
+    }
+
+    Status = $"Created {result.Name}";
+  }
+
   /// <summary>Opens the generated solution and sets its startup project as the build target.</summary>
   private async Task NewProjectAsync()
   {

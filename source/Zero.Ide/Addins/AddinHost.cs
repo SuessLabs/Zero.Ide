@@ -46,11 +46,9 @@ public sealed class AddinHost : IDisposable
   private readonly AddinEngine _engine = new();
 
   private bool _disposed;
-
   private Dictionary<string, IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
-
   private Dictionary<string, IEditorSyntaxBundle>? _editorSyntaxBundles;
-
+  private Dictionary<string, FileTemplate[]>? _fileTemplates;
   private bool _registryScanned;
 
   private string? _startupPath;
@@ -168,6 +166,19 @@ public sealed class AddinHost : IDisposable
     return _editorSyntaxBundles.GetValueOrDefault(extension);
   }
 
+  /// <summary>Lists named file outputs available for standalone or project creation.</summary>
+  public IReadOnlyList<FileTemplate> GetFileTemplates()
+  {
+    List<FileTemplate> templates = [];
+    foreach (var group in ReadFileTemplates().Values)
+      foreach (var file in group)
+        if (!string.IsNullOrWhiteSpace(file.Name))
+          templates.Add(file);
+
+    templates.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Title, b.Title));
+    return templates;
+  }
+
   /// <summary>Loads Options pages contributed by installed add-ins.</summary>
   public IReadOnlyList<IOptionsPageProvider> GetOptionsPages()
   {
@@ -181,28 +192,10 @@ public sealed class AddinHost : IDisposable
   {
     EnsureDefaultRegistry();
 
-    var files = new Dictionary<string, FileTemplate[]>(StringComparer.Ordinal);
+    var files = ReadFileTemplates();
     var projects = new List<ProjectTemplate>();
-
-    Read(FileTemplatesPath, node => files.Add(node.Id, FileTemplate.Read(node)));
-    Read(ProjectTemplatesPath, node => projects.Add(ProjectTemplate.Read(node, files)));
-
+    ReadTemplates(ProjectTemplatesPath, node => projects.Add(ProjectTemplate.Read(node, files)));
     return projects;
-
-    void Read(string path, Action<TemplateNode> load)
-    {
-      foreach (TemplateNode node in _engine.GetExtensionNodes(path, typeof(TemplateNode)))
-      {
-        try
-        {
-          load(node);
-        }
-        catch (Exception ex)
-        {
-          System.Diagnostics.Trace.TraceError($"Cannot load template '{node.Id}' from {path}: {ex}");
-        }
-      }
-    }
   }
 
   /// <summary>Loads the first available provider for the Welcome Page news column.</summary>
@@ -318,7 +311,7 @@ public sealed class AddinHost : IDisposable
   }
 
   private Dictionary<string, T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)
-            where T : class
+              where T : class
   {
     var extensions = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
     foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
@@ -336,6 +329,38 @@ public sealed class AddinHost : IDisposable
     }
 
     return extensions;
+  }
+
+  /// <summary>Shares the file definitions used by both dialogs for the lifetime of the registry.</summary>
+  private Dictionary<string, FileTemplate[]> ReadFileTemplates()
+  {
+    EnsureDefaultRegistry();
+    if (_fileTemplates is null)
+    {
+      var files = new Dictionary<string, FileTemplate[]>(StringComparer.Ordinal);
+      ReadTemplates(FileTemplatesPath, node => files.Add(node.Id, FileTemplate.Read(node)));
+      _fileTemplates = files;
+    }
+
+    return _fileTemplates;
+  }
+
+  /// <summary>Isolates malformed contributions so other templates stay available.</summary>
+  /// <param name="path">Extension point to enumerate.</param>
+  /// <param name="load">Reader for one add-in declaration.</param>
+  private void ReadTemplates(string path, Action<TemplateNode> load)
+  {
+    foreach (TemplateNode node in _engine.GetExtensionNodes(path, typeof(TemplateNode)))
+    {
+      try
+      {
+        load(node);
+      }
+      catch (Exception ex)
+      {
+        System.Diagnostics.Trace.TraceError($"Cannot load template '{node.Id}' from {path}: {ex}");
+      }
+    }
   }
 
   public class Folder

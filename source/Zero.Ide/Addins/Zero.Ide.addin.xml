@@ -20,6 +20,10 @@
     <ExtensionNode name="FileTemplate" type="Zero.Ide.Templates.TemplateNode" />
   </ExtensionPoint>
 
+  <Extension path="/Zero/Ide/FileTemplates">
+    <FileTemplate id="Zero.Ide.Text" file="Templates/Text.xft.xml" />
+  </Extension>
+
   <ExtensionPoint path="/Zero/Ide/CompilerProviders">
     <ExtensionNode name="CompilerProvider" />
   </ExtensionPoint>

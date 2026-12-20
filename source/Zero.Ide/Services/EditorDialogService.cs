@@ -11,6 +11,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using Prism.Dialogs;
+using Zero.Ide.Addins;
 using Zero.Ide.Models;
 using Zero.Ide.ViewModels;
 using Zero.Ide.Views;
@@ -32,11 +33,14 @@ public class EditorDialogService : IEditorDialogService
 
   public const string TitleKey = "title";
 
+  private readonly AddinHost? _addins;
+
   private readonly IDialogService _dialogService;
 
-  public EditorDialogService(IDialogService dialogService)
+  public EditorDialogService(IDialogService dialogService, AddinHost? addins = null)
   {
     _dialogService = dialogService;
+    _addins = addins;
   }
 
   private static Window Owner =>
@@ -109,18 +113,7 @@ public class EditorDialogService : IEditorDialogService
     {
       Title = "Open solution, project, or source file",
       AllowMultiple = true,
-      FileTypeFilter = [new FilePickerFileType("Zero and NSIS files")
-      {
-        Patterns =
-        [
-          SourceFileExtensions.AssemblyPattern,
-          SourceFileExtensions.SourcePattern,
-          SourceFileExtensions.HeaderPattern,
-          SourceFileExtensions.ZeroPattern,
-          SourceFileExtensions.ProjectPattern,
-          "*.nsisproj", "*.nsi", "*.nsh", "*.nsl",
-        ],
-      }, FilePickerFileTypes.All],
+      FileTypeFilter = FileFilters(includeProjects: true),
     });
 
   public async Task<string?> OpenFolderAsync()
@@ -145,7 +138,7 @@ public class EditorDialogService : IEditorDialogService
       Title = "Open solution or project",
       FileTypeFilter = [new FilePickerFileType("Solutions and projects")
       {
-        Patterns = [SourceFileExtensions.ZeroPattern, SourceFileExtensions.ProjectPattern, "*.nsisproj"],
+        Patterns = [SourceFileExtensions.ZeroPattern, SourceFileExtensions.ProjectPattern, "*" + SourceFileExtensions.NsisProject],
       }],
     });
 
@@ -170,22 +163,13 @@ public class EditorDialogService : IEditorDialogService
   }
 
   public Task<IStorageFile?> SaveFileAsync(string suggestedName) =>
-      Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-      {
-        Title = "Save source file",
-        SuggestedFileName = suggestedName == "Untitled" ? "Untitled" + SourceFileExtensions.Assembly : suggestedName,
-        ShowOverwritePrompt = true,
-        FileTypeChoices =
-        [
-          new FilePickerFileType("Zero assembly")
+        Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-          Patterns = [SourceFileExtensions.AssemblyPattern]
-        },
-        new FilePickerFileType("Zero source") { Patterns = [SourceFileExtensions.SourcePattern] },
-        new FilePickerFileType("NSIS files") { Patterns = ["*.nsi", "*.nsh", "*.nsl"] },
-        FilePickerFileTypes.All,
-        ],
-      });
+          Title = "Save source file",
+          SuggestedFileName = suggestedName,
+          ShowOverwritePrompt = true,
+          FileTypeChoices = FileFilters(includeProjects: false),
+        });
 
   /// <inheritdoc />
   public async Task<IStorageFile?> SaveSolutionFileAsync(string suggestedName, string directory)
@@ -203,13 +187,13 @@ public class EditorDialogService : IEditorDialogService
   }
 
   public async Task ShowAboutAsync() =>
-        await _dialogService.ShowDialogAsync(
-          nameof(AboutDialogView),
-          new DialogParameters
-          {
+          await _dialogService.ShowDialogAsync(
+            nameof(AboutDialogView),
+            new DialogParameters
+            {
           { KnownDialogParameters.WindowName, nameof(AboutDialogWindow) },
           { KnownDialogParameters.ShowNonModal, false },
-          });
+            });
 
   /// <summary>Opens the native file manager and selects the file on Windows and macOS, or opens its containing folder on Linux.</summary>
   /// <param name="path">The fully qualified path of an existing local file.</param>
@@ -239,7 +223,22 @@ public class EditorDialogService : IEditorDialogService
   }
 
   public async Task ShowMessageAsync(string title, string message) =>
-        await ShowDialogAsync(title, message, false);
+          await ShowDialogAsync(title, message, false);
+
+  /// <inheritdoc />
+  public async Task<NewFileResult?> ShowNewFileAsync(string? projectPath, string? solutionPath, string suggestedName)
+  {
+    var result = await _dialogService.ShowDialogAsync(nameof(NewFileDialogView), new DialogParameters
+    {
+      { KnownDialogParameters.WindowName, nameof(NewFileDialogWindow) },
+      { KnownDialogParameters.ShowNonModal, false },
+      { NewFileDialogViewModel.ProjectKey, projectPath ?? string.Empty },
+      { NewFileDialogViewModel.SolutionKey, solutionPath ?? string.Empty },
+      { FileNameKey, suggestedName },
+    });
+
+    return result.Result == ButtonResult.OK ? result.Parameters.GetValue<NewFileResult>(NewFileDialogViewModel.ResultKey) : null;
+  }
 
   /// <inheritdoc />
   public async Task<string?> ShowNewProjectAsync()
@@ -256,12 +255,46 @@ public class EditorDialogService : IEditorDialogService
   public Task ShowOptionsAsync() => ShowOptionsAsync(string.Empty);
 
   public async Task ShowOptionsAsync(string categoryKey) =>
-    await _dialogService.ShowDialogAsync(nameof(OptionsDialogView), new DialogParameters
-    {
+      await _dialogService.ShowDialogAsync(nameof(OptionsDialogView), new DialogParameters
+      {
       { KnownDialogParameters.WindowName, nameof(OptionsDialogWindow) },
       { KnownDialogParameters.ShowNonModal, false },
       { OptionsDialogViewModel.CategoryKeyParameter, categoryKey },
-    });
+      });
+
+  /// <summary>Uses file templates to expose installed file types in both native pickers.</summary>
+  /// <param name="includeProjects">Whether to include the workspace formats accepted by Open.</param>
+  private IReadOnlyList<FilePickerFileType> FileFilters(bool includeProjects)
+  {
+    var patterns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var types = new List<FilePickerFileType>();
+    if (includeProjects)
+    {
+      patterns.Add(SourceFileExtensions.ZeroPattern);
+      patterns.Add(SourceFileExtensions.ProjectPattern);
+      patterns.Add("*" + SourceFileExtensions.NsisProject);
+    }
+
+    foreach (var template in _addins?.GetFileTemplates() ?? [])
+    {
+      if (template.Extension.Length == 0 || !patterns.Add("*" + template.Extension))
+        continue;
+
+      types.Add(new FilePickerFileType(template.Extension) { Patterns = ["*" + template.Extension] });
+    }
+
+    if (includeProjects)
+    {
+      types.Insert(0, new FilePickerFileType("Supported files") { Patterns = [.. patterns] });
+      types.Add(FilePickerFileTypes.All);
+    }
+    else
+    {
+      types.Insert(0, FilePickerFileTypes.All);
+    }
+
+    return types;
+  }
 
   private Task<IDialogResult> ShowDialogAsync(string title, string message, bool confirmSave) =>
     _dialogService.ShowDialogAsync(nameof(EditorDialogView), new DialogParameters

@@ -31,6 +31,7 @@
     <ProjectReference Include="../Addins/Zero.Ide.Addins.ZeroCompiler/Zero.Ide.Addins.ZeroCompiler.csproj" />
     <ProjectReference Include="../Addins/Zero.Ide.Addins.WelcomeNews/Zero.Ide.Addins.WelcomeNews.csproj" />
     <ProjectReference Include="..\Zero.Ide.Core\Zero.Ide.Core.csproj" />
+    <Content Include="Templates/Text.xft.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Addins/Zero.Ide.addin.xml" TargetPath="Zero.Ide.addin.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../Addins/Zero.Ide.Addins.Sample/Sample.addin.xml" Link="Sample.addin.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../Addins/Zero.Ide.Addins.Git/Git.addin.xml" Link="Git.addin.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

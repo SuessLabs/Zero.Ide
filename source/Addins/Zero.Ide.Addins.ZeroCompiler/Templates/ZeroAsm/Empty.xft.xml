@@ -2,6 +2,7 @@
   <TemplateConfiguration>
     <_Name>Empty source</_Name>
     <LanguageName>ZASM</LanguageName>
+    <_Description>Starts with an assembly entry point and a return instruction.</_Description>
   </TemplateConfiguration>
 
   <TemplateFiles>
