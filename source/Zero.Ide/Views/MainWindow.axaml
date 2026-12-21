@@ -105,8 +105,8 @@
                   Header="{Binding SolutionExplorer.SaveSolutionAsHeader}"
                   IsVisible="{Binding SolutionExplorer.IsSolutionSelected}" />
         <MenuItem Command="{Binding CmdCloseSolution}"
-                  Header="Close Solution"
-                  IsVisible="{Binding SolutionExplorer.IsSolutionSelected}" />
+                  Header="{Binding SolutionExplorer.CloseManifestHeader}"
+                  IsVisible="{Binding SolutionExplorer.CanCloseManifest}" />
         <MenuItem Command="{Binding CmdCloseDocument}"
                   Header="_Close"
                   InputGesture="Ctrl+W" />

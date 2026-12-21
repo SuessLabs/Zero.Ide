@@ -158,8 +158,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     CmdSaveSolutionAs = CreateCommand(SaveSolutionAsAsync, () => SolutionExplorer.IsSolutionSelected)
       .ObservesProperty(() => SolutionExplorer.IsSolutionSelected);
 
-    CmdCloseSolution = CreateCommand(CloseSolutionAsync, () => SolutionExplorer.IsSolutionSelected)
-      .ObservesProperty(() => SolutionExplorer.IsSolutionSelected);
+    CmdCloseSolution = CreateCommand(CloseSolutionAsync, () => SolutionExplorer.CanCloseManifest)
+      .ObservesProperty(() => SolutionExplorer.CanCloseManifest);
 
     // Initial active document
     editor.ReadProjectEntryText = ReadIntelliSenseProjectEntry;
@@ -374,20 +374,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     try
     {
-      // Confirm the whole group first, so Cancel keeps a floating group intact.
-      foreach (var document in documents)
-      {
-        if (Documents.Contains(document) && !await ConfirmSaveAsync(document))
-          return false;
-      }
-
-      foreach (var document in documents)
-      {
-        if (Documents.Contains(document))
-          RemoveDocument(document);
-      }
-
-      return true;
+      return await ConfirmAndCloseDocumentsAsync(documents);
     }
     catch (Exception ex)
     {
@@ -455,7 +442,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   }
 
   internal DelegateCommand CreateWelcomeNewsSettingsCommand(string categoryKey) =>
-                      CreateCommand(() => _dialogs.ShowOptionsAsync(categoryKey));
+                        CreateCommand(() => _dialogs.ShowOptionsAsync(categoryKey));
 
   /// <summary>Clears a closed read-only tab if another document has yet to take focus.</summary>
   internal void OnReadOnlyDocumentClosed(IDockable document)
@@ -729,6 +716,26 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       DockFactory.RemoveReadOnlyDocument(readOnlyDocument);
     else if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
       RemoveDocument(document);
+  }
+
+  /// <summary>Confirms the entire group before removing any tabs so cancellation keeps the group intact.</summary>
+  /// <param name="documents">Snapshot of the tabs to close while the caller owns the busy state.</param>
+  /// <returns>True when all requested tabs have closed.</returns>
+  private async Task<bool> ConfirmAndCloseDocumentsAsync(IReadOnlyList<EditorDocument> documents)
+  {
+    foreach (var document in documents)
+    {
+      if (Documents.Contains(document) && !await ConfirmSaveAsync(document))
+        return false;
+    }
+
+    foreach (var document in documents)
+    {
+      if (Documents.Contains(document))
+        RemoveDocument(document);
+    }
+
+    return true;
   }
 
   private async Task<bool> ConfirmSaveAsync()

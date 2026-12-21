@@ -260,6 +260,13 @@ public sealed class EditorDockFactory : Factory
       window.Title = $"{document.DisplayTitle} — Zero IDE";
   }
 
+  /// <summary>Removes only the Welcome Page during a successful workspace open operation.</summary>
+  internal void CloseWelcomePage()
+  {
+    if (FindWelcomePage() is { } page)
+      RemoveReadOnlyDocument(page);
+  }
+
   /// <summary>Removes a read-only tab and updates the active editor selection.</summary>
   internal void RemoveReadOnlyDocument(IDockable document)
   {
@@ -311,14 +318,12 @@ public sealed class EditorDockFactory : Factory
   /// <summary>Opens the Welcome Page or activates its existing tab.</summary>
   internal void ShowWelcomePage(Func<IdeWelcomePage> createPage, Func<IWelcomeNewsProvider?> getNewsProvider)
   {
-    if (_documents.VisibleDockables is { } documents)
-      foreach (var item in documents)
-        if (item is WelcomePageDocument existing)
-        {
-          SetActiveDockable(existing);
-          SetFocusedDockable(_documents, existing);
-          return;
-        }
+    if (FindWelcomePage() is { Owner: IDock dock } existing)
+    {
+      SetActiveDockable(existing);
+      SetFocusedDockable(dock, existing);
+      return;
+    }
 
     var document = new WelcomePageDocument(_owner, createPage(), getNewsProvider())
     {
@@ -440,5 +445,15 @@ public sealed class EditorDockFactory : Factory
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStopDebugging, Command = _owner.CmdDebugStop });
 
     return window;
+  }
+
+  /// <summary>Locates the Welcome Page even when the user has moved it into another dock.</summary>
+  private WelcomePageDocument? FindWelcomePage()
+  {
+    foreach (var item in Descendants(_owner.Layout))
+      if (item is WelcomePageDocument page)
+        return page;
+
+    return null;
   }
 }
