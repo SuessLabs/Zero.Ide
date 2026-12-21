@@ -49,19 +49,22 @@ function Get-NextVersion {
   [int[]]$parts = ConvertTo-VersionParts $Current
   foreach ($baseline in $Baselines) {
     [int[]]$candidate = ConvertTo-VersionParts $baseline
-    if ($candidate[0] -ne $parts[0] -or $candidate[1] -ne $parts[1]) { continue }
-    if ($candidate[2] -gt $parts[2] -or
-      ($candidate[2] -eq $parts[2] -and $candidate[3] -gt $parts[3])) {
-      $parts[2] = $candidate[2]
-      $parts[3] = $candidate[3]
+
+    # Build continues across releases, including older tags where master reset it.
+    $parts[3] = [Math]::Max($parts[3], $candidate[3])
+    if ($candidate[0] -eq $parts[0] -and $candidate[1] -eq $parts[1]) {
+      $parts[2] = [Math]::Max($parts[2], $candidate[2])
     }
   }
-  if ($Branch -eq 'develop') {
-    $parts[3]++
-  } else {
+
+  # Increment Build number
+  if ($Branch -eq 'master') {
     $parts[2]++
-    $parts[3] = 0
   }
+
+  # Increment Revision number
+  $parts[3]++
+
   $version = $parts -join '.'
   $null = ConvertTo-VersionParts $version
   return $version
@@ -81,6 +84,7 @@ function Set-PropsVersion {
     param($match)
     $match.Groups[1].Value + $Version + $match.Groups[3].Value
   })
+
   if ($Branch -eq 'master') {
     $updated = [regex]::Replace($updated,
       '(<VersionSuffix\b[^>]*>)[^<]*(</VersionSuffix>)', '$1$2')
@@ -101,9 +105,12 @@ function Invoke-VersionGit {
   $startInfo.CreateNoWindow = $true
   $startInfo.RedirectStandardOutput = $true
   $startInfo.RedirectStandardError = $true
-  foreach ($argument in $Arguments) { $startInfo.ArgumentList.Add($argument) }
+
+  foreach ($argument in $Arguments) {
+    $startInfo.ArgumentList.Add($argument) }
 
   $process = [System.Diagnostics.Process]::Start($startInfo)
+
   try {
     $outputTask = $process.StandardOutput.ReadToEndAsync()
     $errorTask = $process.StandardError.ReadToEndAsync()
@@ -116,6 +123,7 @@ function Invoke-VersionGit {
     if ($result.ExitCode -ne 0 -and -not $AllowFailure) {
       throw "git $($Arguments[0]) failed: $($result.Error) $($result.Output)"
     }
+
     return $result
   } finally {
     $process.Dispose()
@@ -130,14 +138,18 @@ function Update-ZeroVersion {
   )
 
   $Directory = (Resolve-Path -LiteralPath $Directory).Path
+
   function Get-GitText {
     param([string[]]$GitArguments)
     (Invoke-VersionGit -Directory $Directory -Arguments $GitArguments).Output
   }
 
-  if (Get-GitText @('status', '--porcelain')) { throw 'The checkout must be clean.' }
+  if (Get-GitText @('status', '--porcelain')) {
+    throw 'The checkout must be clean.' }
+
   $marker = "Zero-Ide-Version-PR: ${Branch}#$PullRequest"
   $remoteRef = "refs/remotes/origin/$Branch"
+
   $propsPath = Join-Path $Directory $script:VersionPath
   $null = Get-GitText @('config', 'user.name', 'github-actions[bot]')
   $null = Get-GitText @('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com')
@@ -145,16 +157,19 @@ function Update-ZeroVersion {
   for ($attempt = 0; $attempt -lt 12; $attempt++) {
     $null = Get-GitText @('fetch', 'origin', "+refs/heads/${Branch}:$remoteRef", '--tags')
     $previous = Get-GitText @('log', $remoteRef, '--format=%H', '--max-count=1', "--grep=^${marker}$")
+
     if ($previous) {
       $props = Get-GitText @('show', "${previous}:$script:VersionPath")
       $version = Get-PropsVersion $props 'IdeVersion'
       $tag = "v$version"
       $tagRef = "refs/tags/$tag"
       $existingTag = Invoke-VersionGit -Directory $Directory -Arguments @('rev-parse', '--verify', "${tagRef}^{commit}") -AllowFailure
+
       if ($existingTag.ExitCode -ne 0 -and $Branch -eq 'develop') {
         # Develop bumps created before prereleases were enabled have no tag.
         $null = Get-GitText @('tag', '-a', $tag, '-m', "Zero IDE $tag", $previous)
         $push = Invoke-VersionGit -Directory $Directory -Arguments @('push', 'origin', $tagRef) -AllowFailure
+
         if ($push.ExitCode -ne 0) {
           $null = Get-GitText @('tag', '-d', $tag)
           throw "Unable to tag the existing develop version $version. $($push.Error)"
@@ -162,6 +177,7 @@ function Update-ZeroVersion {
       } elseif ($existingTag.Output -ne $previous) {
         throw "Release tag $tag does not point to the version commit."
       }
+
       $null = Get-GitText @('switch', '--detach', $previous)
       return [pscustomobject]@{ version = $version; tag = $tag; commit = $previous; reused = $true }
     }
@@ -175,13 +191,17 @@ function Update-ZeroVersion {
     )
     $lastBump = Get-GitText @('log', $remoteRef, '--first-parent', '--format=%H', '--max-count=1',
       "--grep=^Zero-Ide-Version-PR: ${Branch}#[0-9][0-9]*$")
+
     if ($lastBump) {
       $props = Get-GitText @('show', "${lastBump}:$script:VersionPath")
       $baselines += Get-PropsVersion $props 'IdeVersion'
     }
+
     $version = Get-NextVersion -Current (Get-PropsVersion $contents 'IdeVersion') -Branch $Branch -Baselines $baselines
     $contents = Set-PropsVersion -Contents $contents -Version $version -Branch $Branch -Property IdeVersion
+
     [IO.File]::WriteAllText($propsPath, $contents)
+
     $null = Get-GitText @('add', '--', $script:VersionPath)
     $null = Get-GitText @('commit', '-m', "chore: bump IDE to v$version", '-m', $marker)
     $commit = Get-GitText @('rev-parse', 'HEAD')
@@ -189,14 +209,19 @@ function Update-ZeroVersion {
     $null = Get-GitText @('tag', '-a', $tag, '-m', "Zero IDE $tag")
     $refspecs = @("HEAD:refs/heads/$Branch", "refs/tags/$tag")
     $push = Invoke-VersionGit -Directory $Directory -Arguments (@('push', '--atomic', 'origin') + $refspecs) -AllowFailure
+
     if ($push.ExitCode -eq 0) {
       return [pscustomobject]@{ version = $version; tag = $tag; commit = $commit; reused = $false }
     }
+
     $null = Get-GitText @('tag', '-d', $tag)
     if ($push.Error -match 'GH006|GH013') {
       throw "Branch rules blocked the version commit. Configure VERSION_TOKEN with contents write access and permission to bypass the pull request requirement. $($push.Error)"
     }
-    if ($attempt -eq 11) { throw "Unable to push version after 12 attempts: $($push.Error)" }
+
+    if ($attempt -eq 11) {
+      throw "Unable to push version after 12 attempts: $($push.Error)" }
+
     Start-Sleep -Milliseconds ([Math]::Min(500 * ($attempt + 1), 5000))
   }
 }
