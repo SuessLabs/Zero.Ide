@@ -528,7 +528,7 @@ public class BuildTests
     await ExecuteAsync(shell, shell.CmdBuild);
 
     Assert.AreEqual("Build failure", shell.BuildStatus);
-    Assert.Contains("Tools > Options > Compiler", shell.BuildOutput);
+    Assert.Contains("Tools > Options > Compilers", shell.BuildOutput);
 
     dialogs.Verify(d => d.SaveFileAsync(It.IsAny<string>()), Times.Never);
   }

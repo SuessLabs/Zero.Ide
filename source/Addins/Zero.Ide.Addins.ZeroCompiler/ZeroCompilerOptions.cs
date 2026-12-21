@@ -27,7 +27,13 @@ public sealed class ZeroCompilerOptions : IOptionsPageProvider
   public string Key => SectionKey;
 
   /// <inheritdoc />
-  public string Title => "Zero (Language)";
+  public int Order => -10;
+
+  /// <inheritdoc />
+  public string ParentCategory => "Compilers";
+
+  /// <inheritdoc />
+  public string Title => "Zero Compiler";
 
   /// <summary>Finds the Zero CLI installed in the bin directory alongside the IDE directory.</summary>
   /// <param name="ideDirectory">Directory containing the IDE executable.</param>

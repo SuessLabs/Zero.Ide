@@ -48,7 +48,7 @@ Open a folder and choose **File > Save as Solution...** to collect its Zero proj
 
 ## NSIS project (.nsisproj)
 
-Under **Tools > Options > NSIS**, use **...** to select the folder containing `makensis.exe`. **Download** opens the [NSIS download page](https://nsis.sourceforge.io/Download).
+Under **Tools > Options > Compilers > NSIS**, use **...** to select the folder containing `makensis.exe`. **Download** opens the [NSIS download page](https://nsis.sourceforge.io/Download).
 
 ```xml
 <Project>

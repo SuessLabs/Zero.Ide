@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -121,6 +122,22 @@ public class SettingsTests
     Assert.AreEqual(expected, options.Editor.CodeCleanup.TrimTrailingWhitespaceOnSave);
   }
 
+  /// <summary>Checks that compiler add-ins share one parent and remain selectable by settings key.</summary>
+  [TestMethod]
+  public void CompilerAddinsShareCategory()
+  {
+    var options = new OptionsDialogViewModel(new IniSettingsService(_filePath), AddinHost.Default);
+    options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "NSIS" } });
+
+    var parent = options.Categories.Single(c => c.Title == "Compilers");
+    Assert.AreEqual(2, parent.Children.Count);
+    Assert.AreEqual("Zero Compiler", parent.Children[0].Title);
+    Assert.AreEqual("NSIS", parent.Children[1].Title);
+    Assert.AreSame(parent.Children[1], options.SelectedCategory);
+    Assert.AreSame(parent.Children, ((OptionsOverviewViewModel)parent.Page).Sections);
+    Assert.IsFalse(options.Categories.Any(c => c.Key is "Compiler" or "NSIS"));
+  }
+
   /// <summary>Checks legacy path loading, validation, Apply and explicit clearing through the add-in page.</summary>
   [TestMethod]
   public void CompilerOptionsMigrateOnApply()
@@ -130,7 +147,7 @@ public class SettingsTests
     File.WriteAllText(_filePath, $"[Compiler]\nPath={path}\n");
     var service = new IniSettingsService(_filePath);
 
-    Assert.IsFalse(new OptionsDialogViewModel(service).Categories.Any(c => c.Key == "Compiler"));
+    Assert.IsFalse(new OptionsDialogViewModel(service).Categories.Any(c => c.Title == "Compilers"));
 
     var options = new OptionsDialogViewModel(service, AddinHost.Default);
     options.OnDialogOpened(new DialogParameters());
@@ -143,7 +160,7 @@ public class SettingsTests
     field.Value = "missing";
     options.CmdApply.Execute();
 
-    Assert.AreEqual("Zero (Language)", options.PageTitle);
+    Assert.AreEqual("Zero Compiler", options.PageTitle);
     Assert.IsFalse(string.IsNullOrEmpty(options.ErrorMessage));
     Assert.DoesNotContain("[Addin.Compiler]", File.ReadAllText(_filePath));
 
@@ -413,30 +430,55 @@ public class SettingsTests
         var general = view.GetVisualDescendants().OfType<GeneralOptionsView>().Single();
         general.GetVisualDescendants().OfType<CheckBox>().First().IsChecked = false;
 
-        tree.SelectedItem = options.Categories.Single(c => c.Key == "Compiler");
+        var compilers = options.Categories.Single(c => c.Title == "Compilers");
+        tree.SelectedItem = compilers;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var compilerOverview = VisibleOverview(view, compilers);
+        var paths = compilerOverview.GetVisualDescendants().OfType<TextBox>().ToArray();
+
+        Assert.HasCount(compilers.Children.Count, paths);
+
+        var executable = Path.Combine(_directory, "zero.exe");
+        File.WriteAllText(executable, string.Empty);
+        paths[0].Text = executable;
+        paths[1].Text = _directory;
+
+        tree.SelectedItem = compilers.Children[0];
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var field = CompilerField(options);
-        Assert.IsTrue(view.GetVisualDescendants().OfType<Button>().Any(b => b.DataContext == field && b.IsEffectivelyVisible));
+
+        Assert.AreEqual(executable, view.GetVisualDescendants().OfType<TextBox>().Single(t => t.IsEffectivelyVisible).Text);
+        Assert.Contains(b => b.DataContext == field && b.IsEffectivelyVisible, view.GetVisualDescendants().OfType<Button>());
+
         var editor = options.Categories.Single(c => c.Key == "editor");
         tree.SelectedItem = editor;
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
-        var overview = view.GetVisualDescendants().OfType<EditorOptionsView>().Single();
+
+        var overview = VisibleOverview(view, editor);
         var cleanup = overview.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single();
         cleanup.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
 
         tree.SelectedItem = editor.Children[2];
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
-        Assert.IsTrue(view.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single(page => page.IsEffectivelyVisible)
-          .GetVisualDescendants().OfType<CheckBox>().Single().IsChecked);
+
+        Assert.IsTrue(
+          view.GetVisualDescendants()
+          .OfType<CodeCleanupOptionsView>()
+          .Single(page => page.IsEffectivelyVisible)
+          .GetVisualDescendants()
+          .OfType<CheckBox>()
+          .Single().IsChecked);
+
         Assert.IsFalse(File.Exists(_filePath));
 
         tree.SelectedItem = editor;
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
-        Assert.AreSame(overview, view.GetVisualDescendants().OfType<EditorOptionsView>().Single(page => page.IsEffectivelyVisible));
+        Assert.AreSame(overview, VisibleOverview(view, editor));
         Assert.AreSame(cleanup, overview.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single());
 
         tree.SelectedItem = options.Categories[0].Children[0];
@@ -446,8 +488,11 @@ public class SettingsTests
 
         var apply = view.GetVisualDescendants().OfType<Button>().Single(button => button.Content is "Apply");
         apply.Command!.Execute(null);
-        var saved = new IniSettingsService(_filePath).Ide;
+        var persisted = new IniSettingsService(_filePath);
+        Assert.AreEqual(executable, persisted.ReadAddinOptions("Compiler")["Path"]);
+        Assert.AreEqual(_directory, persisted.ReadAddinOptions("NSIS")["Path"]);
 
+        var saved = persisted.Ide;
         Assert.IsFalse(saved.CheckForUpdatesOnStartup);
         Assert.IsTrue(saved.TrimTrailingWhitespaceOnSave);
       }
@@ -490,5 +535,19 @@ public class SettingsTests
   /// <summary>Gets the executable field contributed by the packaged ZeroCompiler add-in.</summary>
   /// <param name="options">Dialog containing discovered pages.</param>
   private static AddinOptionField CompilerField(OptionsDialogViewModel options) =>
-    ((AddinOptionsViewModel)options.Categories.Single(c => c.Key == "Compiler").Page).Fields.Single();
+    ((AddinOptionsViewModel)options.Categories.Single(c => c.Title == "Compilers").Children.Single(c => c.Key == "Compiler").Page).Fields.Single();
+
+  /// <summary>Checks the visible overview's bold, underlined section titles against the tree.</summary>
+  /// <param name="view">Rendered Options dialog.</param>
+  /// <param name="category">Selected parent category.</param>
+  private static OptionsOverviewView VisibleOverview(OptionsDialogView view, OptionsCategory category)
+  {
+    var overview = view.GetVisualDescendants().OfType<OptionsOverviewView>().Single(page => page.IsEffectivelyVisible);
+    var headings = overview.GetVisualDescendants().OfType<TextBlock>()
+      .Where(t => t.FontWeight == FontWeight.Bold && t.TextDecorations?.Any(d => d.Location == TextDecorationLocation.Underline) == true)
+      .Select(t => t.Text).ToArray();
+
+    Assert.AreSequenceEqual(category.Children.Select(c => c.Title).ToArray(), headings);
+    return overview;
+  }
 }

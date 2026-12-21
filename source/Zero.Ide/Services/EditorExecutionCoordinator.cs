@@ -253,7 +253,7 @@ public sealed class EditorExecutionCoordinator(
       switch (stage)
       {
         case BuildExecutionStage.ValidateCompiler:
-          ValidatePath(request.OptionsKey);
+          ValidatePath();
 
           if (!BuildConstants.IsSupportedConfiguration(_configuration))
             throw new ArgumentException("Choose Debug or Release.");
@@ -278,7 +278,7 @@ public sealed class EditorExecutionCoordinator(
           if (_binding.OptionsKey != request.OptionsKey && request.ResolveCompilerPath != null)
           {
             _compilerPath = request.ResolveCompilerPath(_binding);
-            ValidatePath(_binding.OptionsKey);
+            ValidatePath();
           }
 
           break;
@@ -334,11 +334,10 @@ public sealed class EditorExecutionCoordinator(
     }
 
     /// <summary>Checks the configured path before invoking a compiler.</summary>
-    /// <param name="optionsKey">Settings page contributed by the selected binding, if any.</param>
-    private void ValidatePath(string? optionsKey)
+    private void ValidatePath()
     {
       if (string.IsNullOrWhiteSpace(_compilerPath))
-        throw new InvalidOperationException($"Select the compiler path in Tools > Options > {optionsKey ?? "Compiler"} before building.");
+        throw new InvalidOperationException("Select the compiler path in Tools > Options > Compilers before building.");
     }
   }
 

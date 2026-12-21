@@ -27,7 +27,7 @@ public sealed class NsisCompiler : ICompilerProvider
     var windows = OperatingSystem.IsWindows();
     var executable = Path.Combine(compilerPath, windows ? MakeNsis : "makensis");
     if (!Path.IsPathFullyQualified(executable) || !File.Exists(executable))
-      throw new FileNotFoundException("Cannot find makensis. Check Tools > Options > NSIS > NSIS Path.");
+      throw new FileNotFoundException("Cannot find makensis. Check Tools > Options > Compilers > NSIS > NSIS Path.");
 
     var directory = Path.GetDirectoryName(Path.GetFullPath(sourcePath))!;
     var start = new ProcessStartInfo(executable)

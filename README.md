@@ -40,7 +40,7 @@ Open `source/Zero.Ide.slnx` in Visual Studio. After pulling a dependency update,
 
 The bundled Zero provider references the compiler and debugger through the pinned `libs/ZeroCompiler` submodule. Lite.Addins is pinned independently at `libs/Lite.Addins`. Local overrides can set the MSBuild `ZeroCompilerSourceRoot` property to another compiler checkout's `source` directory.
 
-During development, select the Zero CLI executable in Tools > Options > Compiler. `./publish.ps1 -Runtime win-x64` builds self-contained IDE and native CLI payloads and their Windows installers. `-StageOnly` creates payloads without installer tools. The portable release places `ide` and `bin` beside one another for automatic compiler discovery.
+During development, select the Zero CLI executable in Tools > Options > Compilers > Zero Compiler. `./publish.ps1 -Runtime win-x64` builds self-contained IDE and native CLI payloads and their Windows installers. `-StageOnly` creates payloads without installer tools. The portable release places `ide` and `bin` beside one another for automatic compiler discovery.
 
 ## Automation
 
