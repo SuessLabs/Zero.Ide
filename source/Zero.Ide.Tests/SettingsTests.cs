@@ -93,42 +93,6 @@ public class SettingsTests
     Assert.IsFalse(File.Exists(_filePath));
   }
 
-  /// <summary>Gets the executable field contributed by the packaged ZeroCompiler add-in.</summary>
-  /// <param name="options">Dialog containing discovered pages.</param>
-  private static AddinOptionField CompilerField(OptionsDialogViewModel options) =>
-    ((AddinOptionsViewModel)options.Categories.Single(c => c.Key == "Compiler").Page).Fields.Single();
-
-  /// <summary>Checks legacy path loading, validation, Apply and explicit clearing through the add-in page.</summary>
-  [TestMethod]
-  public void CompilerOptionsMigrateOnApply()
-  {
-    var path = Path.Combine(_directory, "Zero CLI.exe");
-    File.WriteAllText(path, string.Empty);
-    File.WriteAllText(_filePath, $"[Compiler]\nPath={path}\n");
-    var service = new IniSettingsService(_filePath);
-    Assert.IsFalse(new OptionsDialogViewModel(service).Categories.Any(c => c.Key == "Compiler"));
-    var options = new OptionsDialogViewModel(service, AddinHost.Default);
-    options.OnDialogOpened(new DialogParameters());
-    var field = CompilerField(options);
-    Assert.IsTrue(field.CanBrowse);
-    Assert.IsNotNull(field.Definition.FilePatterns);
-    Assert.AreEqual(path, field.Value);
-
-    field.Value = "missing";
-    options.CmdApply.Execute();
-    Assert.AreEqual("Compiler", options.PageTitle);
-    Assert.IsFalse(string.IsNullOrEmpty(options.ErrorMessage));
-    Assert.IsFalse(File.ReadAllText(_filePath).Contains("[Addin.Compiler]"));
-
-    field.Value = path;
-    options.CmdApply.Execute();
-    Assert.AreEqual(string.Empty, options.ErrorMessage);
-    StringAssert.Contains(File.ReadAllText(_filePath), "[Addin.Compiler]");
-    field.Value = string.Empty;
-    options.CmdApply.Execute();
-    Assert.AreEqual(string.Empty, new IniSettingsService(_filePath).ReadAddinOptions("Compiler")["Path"]);
-  }
-
   [TestCleanup]
   public void Cleanup()
   {
@@ -155,6 +119,42 @@ public class SettingsTests
     Assert.AreSame(options.Editor.CodeCleanup, options.SelectedCategory?.Page);
     Assert.AreEqual("Code Cleanup", options.PageTitle);
     Assert.AreEqual(expected, options.Editor.CodeCleanup.TrimTrailingWhitespaceOnSave);
+  }
+
+  /// <summary>Checks legacy path loading, validation, Apply and explicit clearing through the add-in page.</summary>
+  [TestMethod]
+  public void CompilerOptionsMigrateOnApply()
+  {
+    var path = Path.Combine(_directory, "Zero CLI.exe");
+    File.WriteAllText(path, string.Empty);
+    File.WriteAllText(_filePath, $"[Compiler]\nPath={path}\n");
+    var service = new IniSettingsService(_filePath);
+
+    Assert.IsFalse(new OptionsDialogViewModel(service).Categories.Any(c => c.Key == "Compiler"));
+
+    var options = new OptionsDialogViewModel(service, AddinHost.Default);
+    options.OnDialogOpened(new DialogParameters());
+    var field = CompilerField(options);
+
+    Assert.IsTrue(field.CanBrowse);
+    Assert.IsNotNull(field.Definition.FilePatterns);
+    Assert.AreEqual(path, field.Value);
+
+    field.Value = "missing";
+    options.CmdApply.Execute();
+
+    Assert.AreEqual("Zero (Language)", options.PageTitle);
+    Assert.IsFalse(string.IsNullOrEmpty(options.ErrorMessage));
+    Assert.DoesNotContain("[Addin.Compiler]", File.ReadAllText(_filePath));
+
+    field.Value = path;
+    options.CmdApply.Execute();
+    Assert.AreEqual(string.Empty, options.ErrorMessage);
+    Assert.Contains("[Addin.Compiler]", File.ReadAllText(_filePath));
+
+    field.Value = string.Empty;
+    options.CmdApply.Execute();
+    Assert.AreEqual(string.Empty, new IniSettingsService(_filePath).ReadAddinOptions("Compiler")["Path"]);
   }
 
   [TestMethod]
@@ -486,4 +486,9 @@ public class SettingsTests
     Assert.IsTrue(IdeThemes.IsDark(IdeThemes.GetVariant(IdeTheme.CoolSlate)));
     Assert.IsFalse(IdeThemes.IsDark(ThemeVariant.Light));
   }
+
+  /// <summary>Gets the executable field contributed by the packaged ZeroCompiler add-in.</summary>
+  /// <param name="options">Dialog containing discovered pages.</param>
+  private static AddinOptionField CompilerField(OptionsDialogViewModel options) =>
+    ((AddinOptionsViewModel)options.Categories.Single(c => c.Key == "Compiler").Page).Fields.Single();
 }
