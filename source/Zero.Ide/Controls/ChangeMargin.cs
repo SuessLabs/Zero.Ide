@@ -5,6 +5,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -18,8 +19,20 @@ using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Controls;
 
+/// <summary>
+///   Displays line-level change indicators in the editor margin, compares current content with saved and baseline text,
+///   and provides diff, revert, and Git stage or unstage actions for selected changes.
+/// </summary>
+/// <remarks>
+///   Uses the opened snapshot or a Git baseline to compute markers for unsaved, saved, and deleted lines.
+///   Updates are driven by editor state changes and timed refreshes, and visibility follows the configured
+///   change-tracking option.
+/// </remarks>
 internal sealed class ChangeMargin : AbstractMargin
 {
+  /// <summary>Timeout duration, in seconds, for Git actions.</summary>
+  private const int GitActionTimeoutSeconds = 15;
+
   private static readonly IBrush DeletedBrush = new SolidColorBrush(Color.Parse("#DF4B4B"));
   private static readonly IBrush SavedBrush = new SolidColorBrush(Color.Parse("#36A052"));
   private static readonly IBrush UnsavedBrush = new SolidColorBrush(Color.Parse("#E6B422"));
@@ -131,6 +144,111 @@ internal sealed class ChangeMargin : AbstractMargin
     e.Handled = true;
   }
 
+  /// <summary>
+  ///   Adds Stage Change and Unstage Change actions to the flyout UI and
+  ///   connects them to Git index operations for the selected change.
+  /// </summary>
+  /// <remarks>
+  ///   If no saved range is available, staging is not offered. Git operations are executed with a timeout,
+  ///   action buttons are disabled while requests run, and status text is updated for success, unavailable
+  ///   hunks, and errors.
+  /// </remarks>
+  /// <param name="content">The container that receives the stage/unstage controls and status text.</param>
+  /// <param name="flyout">The flyout that hosts the controls and provides the closed lifecycle signal.</param>
+  /// <param name="provider">Provides stage and unstage operations for the current change against Git.</param>
+  /// <param name="editor">Supplies the saved editor text used to compute applicable Git hunk actions.</param>
+  /// <param name="change">Identifies the change and saved range to stage or unstage.</param>
+  /// <param name="path">The repository-relative file path for the change.</param>
+  /// <param name="baseline">The baseline text used to compute Git staging operations.</param>
+  private static void AddStageActions(
+    StackPanel content,
+    Flyout flyout,
+    IEditorChangeStageProvider provider,
+    EditorViewModel editor,
+    EditorChange change,
+    string path,
+    string baseline)
+  {
+    var stage = new Button { Content = "Stage Change", IsEnabled = false };
+    var unstage = new Button { Content = "Unstage Change", IsEnabled = false };
+    content.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 4, Children = { stage, unstage } });
+
+    var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+    content.Children.Add(status);
+
+    if (change.SavedRange is not { } range)
+    {
+      status.Text = "Save this change to update the Git index.";
+      return;
+    }
+
+    var saved = editor.SavedText;
+    var closed = false;
+    EditorChangeStageActions? actions = null;
+
+    flyout.Closed += (_, _) => closed = true;
+    stage.Click += async (_, _) => await ApplyAsync(actions?.Stage, "Change staged.");
+    unstage.Click += async (_, _) => await ApplyAsync(actions?.Unstage, "Change unstaged.");
+
+    _ = LoadAsync();
+
+    async Task LoadAsync(string? notice = null)
+    {
+      stage.IsEnabled = unstage.IsEnabled = false;
+      status.Text = notice ?? "Reading Git changes…";
+
+      // Use a separate cancellation token source for the Git operation
+      // so that we can timeout if it takes too long.
+      using var request = new CancellationTokenSource(TimeSpan.FromSeconds(GitActionTimeoutSeconds));
+
+      try
+      {
+        actions = await provider.GetStageActionsAsync(path, baseline, saved, range, request.Token);
+        if (closed)
+          return;
+
+        stage.IsEnabled = actions?.Stage is not null;
+        unstage.IsEnabled = actions?.Unstage is not null;
+        status.Text = notice ?? (stage.IsEnabled || unstage.IsEnabled ? string.Empty : "No Git hunk fits this change.");
+        status.IsVisible = status.Text.Length > 0;
+      }
+      catch (Exception ex)
+      {
+        if (!closed)
+          ShowError(ex, request.IsCancellationRequested);
+      }
+    }
+
+    async Task ApplyAsync(Func<CancellationToken, Task>? apply, string notice)
+    {
+      if (closed || apply is null)
+        return;
+
+      stage.IsEnabled = unstage.IsEnabled = false;
+      status.IsVisible = true;
+      status.Text = "Updating the Git index…";
+      using var request = new CancellationTokenSource(TimeSpan.FromSeconds(GitActionTimeoutSeconds));
+
+      try
+      {
+        await apply(request.Token);
+        if (!closed)
+          await LoadAsync(notice);
+      }
+      catch (Exception ex)
+      {
+        if (!closed)
+          ShowError(ex, request.IsCancellationRequested);
+      }
+    }
+
+    void ShowError(Exception error, bool timedOut)
+    {
+      status.IsVisible = true;
+      status.Text = timedOut ? "Git did not respond in time." : error.Message;
+    }
+  }
+
   private static Control CreatePreview(string label, string text, IBrush brush, FontFamily font)
   {
     var panel = new StackPanel { Spacing = 4 };
@@ -161,6 +279,10 @@ internal sealed class ChangeMargin : AbstractMargin
 
   private double DeletionCenter(double position) => Math.Clamp(position, 4, Math.Max(4, Bounds.Height - 4));
 
+  /// <summary>Draws a filled triangular deletion marker at the specified vertical position when it is within the drawable bounds.</summary>
+  /// <remarks>Skips rendering when the position is outside the visible range extended by the marker size.</remarks>
+  /// <param name="context">Drawing context used to render the marker geometry.</param>
+  /// <param name="position">Vertical position, in control coordinates, used to place the marker.</param>
   private void DrawDeletion(DrawingContext context, double position)
   {
     if (position < -4 || position > Bounds.Height + 4)
@@ -344,6 +466,9 @@ internal sealed class ChangeMargin : AbstractMargin
       if (ReferenceEquals(FlyoutBase.GetAttachedFlyout(this), flyout))
         FlyoutBase.SetAttachedFlyout(this, null);
     };
+
+    if (_gitBaseline is { } baseline && editor.LocalFilePath is { } path && _provider.Value is IEditorChangeStageProvider staging)
+      AddStageActions(content, flyout, staging, editor, change, path, baseline);
 
     FlyoutBase.SetAttachedFlyout(this, flyout);
     flyout.ShowAt(this, showAtPointer: true);
