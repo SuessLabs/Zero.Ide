@@ -82,8 +82,8 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets whether the selection can receive a new file.</summary>
   public bool CanAddFile => CmdNewFile != null && SelectedNode is { IsProject: true };
 
-  /// <summary>Gets whether the selected node is the open solution or standalone project root.</summary>
-  public bool CanCloseManifest => _manifestPath is not null && Roots.Count > 0 && ReferenceEquals(SelectedNode, Roots[0]);
+  /// <summary>Gets whether a solution or standalone project is open, regardless of the selected tree item.</summary>
+  public bool CanCloseManifest => _manifestPath is not null && Roots.Count > 0;
 
   /// <summary>Gets whether a folder can be saved as a new solution.</summary>
   public bool CanSaveFolderAsSolution => IsFolderOpen;
@@ -92,7 +92,7 @@ public sealed class SolutionExplorerViewModel : Tool
   public bool CanSetStartupProject => SelectedNode is { IsProject: true } && SolutionPath is not null;
 
   /// <summary>Gets the close command label for the root manifest.</summary>
-  public string CloseManifestHeader => IsSolutionSelected ? "Close Solution" : "Close Project";
+  public string CloseManifestHeader => SolutionPath is not null ? "Close Solution" : "Close Project";
 
   /// <summary>Gets the command that discards the inline filename without changing the underlying file.</summary>
   public DelegateCommand<WorkspaceNode> CmdCancelRename { get; }
@@ -153,8 +153,6 @@ public sealed class SolutionExplorerViewModel : Tool
         return;
 
       OnPropertyChanged(nameof(IsSolutionSelected));
-      OnPropertyChanged(nameof(CanCloseManifest));
-      OnPropertyChanged(nameof(CloseManifestHeader));
       OnPropertyChanged(nameof(IsManifestSelected));
       OnPropertyChanged(nameof(CanSetStartupProject));
       OnPropertyChanged(nameof(CanAddFile));
@@ -259,6 +257,8 @@ public sealed class SolutionExplorerViewModel : Tool
     if (root is not null)
       Roots.Add(root);
 
+    OnPropertyChanged(nameof(CanCloseManifest));
+    OnPropertyChanged(nameof(CloseManifestHeader));
     OnPropertyChanged(nameof(IsFolderOpen));
     OnPropertyChanged(nameof(CanSaveFolderAsSolution));
   }
