@@ -19,7 +19,7 @@ public enum BuildExecutionMode
 {
   Build,
   Run,
-  Debug
+  Debug,
 }
 
 /// <summary>Build execution state machine states.</summary>
@@ -58,7 +58,7 @@ public sealed record EditorExecutionRequest(
   internal string? OptionsKey { get; init; }
 
   /// <summary>Resolves the compiler again if Save As changed the file type.</summary>
-  internal Func<string?, string>? ResolveCompilerPath { get; init; }
+  internal Func<IProjectBinding, string>? ResolveCompilerPath { get; init; }
 }
 
 /// <summary>Reports workflow progress or its terminal outcome together with available compilation diagnostics.</summary>
@@ -214,11 +214,11 @@ public sealed class EditorExecutionCoordinator(
   {
     private readonly string _configuration = request.Mode == BuildExecutionMode.Debug ? BuildConstants.DebugConfiguration : request.Configuration;
     private readonly Guid _executionId = Guid.NewGuid();
-    private CompilerResult? _compilation;
-    private string? _sourcePath;
-    private string _compilerPath = request.CompilerPath;
-    private IProjectBinding? _binding;
 
+    private IProjectBinding? _binding;
+    private CompilerResult? _compilation;
+    private string _compilerPath = request.CompilerPath;
+    private string? _sourcePath;
     public Exception? Error { get; set; }
 
     public EditorExecutionUpdate Update { get; private set; } = new(BuildExecutionStage.ValidateCompiler);
@@ -277,7 +277,7 @@ public sealed class EditorExecutionCoordinator(
 
           if (_binding.OptionsKey != request.OptionsKey && request.ResolveCompilerPath != null)
           {
-            _compilerPath = request.ResolveCompilerPath(_binding.OptionsKey);
+            _compilerPath = request.ResolveCompilerPath(_binding);
             ValidatePath(_binding.OptionsKey);
           }
 
@@ -310,6 +310,7 @@ public sealed class EditorExecutionCoordinator(
         case BuildExecutionStage.Launch:
           if (request.Mode == BuildExecutionMode.Debug)
             await (request.StartDebuggerAsync ?? throw new InvalidOperationException("The debugger is unavailable."))(_compilation!.OutputPath, _sourcePath!);
+
           else if (_binding!.RunsInstaller)
             (runner ?? throw new InvalidOperationException("The installer runner is unavailable.")).RunInstaller(
               _compilation!.OutputPath, Path.GetDirectoryName(_compilation.OutputPath)!);
@@ -321,14 +322,6 @@ public sealed class EditorExecutionCoordinator(
       return Result.Success;
     }
 
-    /// <summary>Checks the configured path before invoking a compiler.</summary>
-    /// <param name="optionsKey">Settings page contributed by the selected binding, if any.</param>
-    private void ValidatePath(string? optionsKey)
-    {
-      if (string.IsNullOrWhiteSpace(_compilerPath))
-        throw new InvalidOperationException($"Select the compiler path in Tools > Options > {optionsKey ?? "Compiler"} before building.");
-    }
-
     /// <summary>Publish event of updates to workflow progress, publishing a correlated execution-state notification.</summary>
     /// <param name="stage">The entered stage or progress notification to report to the UI and subscribers.</param>
     private void EventNotify(BuildExecutionStage stage)
@@ -338,6 +331,14 @@ public sealed class EditorExecutionCoordinator(
 
       // Inform system of a build execution-state change
       events?.Publish(new ExecutionStateChangedEvent(_executionId, request.Mode, _configuration, stage, _sourcePath, Error?.Message));
+    }
+
+    /// <summary>Checks the configured path before invoking a compiler.</summary>
+    /// <param name="optionsKey">Settings page contributed by the selected binding, if any.</param>
+    private void ValidatePath(string? optionsKey)
+    {
+      if (string.IsNullOrWhiteSpace(_compilerPath))
+        throw new InvalidOperationException($"Select the compiler path in Tools > Options > {optionsKey ?? "Compiler"} before building.");
     }
   }
 

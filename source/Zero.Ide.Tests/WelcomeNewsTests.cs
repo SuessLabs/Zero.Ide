@@ -67,7 +67,7 @@ public sealed class WelcomeNewsTests
       await HeadlessTest.RunAsync(() =>
       {
         var settings = new IniSettingsService(path);
-        var options = new OptionsDialogViewModel(settings, Mock.Of<IEditorDialogService>(), addins);
+        var options = new OptionsDialogViewModel(settings, addins);
         var parameters = new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "welcome-page" } };
 
         options.OnDialogOpened(parameters);

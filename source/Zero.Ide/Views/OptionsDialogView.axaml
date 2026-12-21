@@ -10,10 +10,6 @@
       <pages:GeneralOptionsView />
     </DataTemplate>
 
-    <DataTemplate DataType="options:CompilerOptionsViewModel">
-      <pages:CompilerOptionsView />
-    </DataTemplate>
-
     <DataTemplate DataType="options:EditorOptionsViewModel">
       <pages:EditorOptionsView />
     </DataTemplate>
@@ -47,8 +43,8 @@
                   <Button Content="..."
                           Grid.Column="1"
                           Margin="6,0,0,0"
-                          Click="BrowseFolderAsync"
-                          IsVisible="{Binding Definition.BrowseFolder}" />
+                          Click="BrowseAsync"
+                          IsVisible="{Binding CanBrowse}" />
                 </Grid>
                 <Button Content="Download"
                         Click="DownloadAsync"

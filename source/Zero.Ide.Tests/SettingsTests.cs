@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -13,10 +14,13 @@ using Moq;
 using Prism.Container.DryIoc;
 using Prism.Dialogs;
 using Prism.Ioc;
+using Zero.Ide.Addins;
+using Zero.Ide.Addins.ZeroCompiler;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.Themes;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Options;
 using Zero.Ide.Views;
 using Zero.Ide.Views.Options;
 
@@ -36,7 +40,7 @@ public class SettingsTests
 
     editor.Document.Insert(0, "mov eax, 1");
 
-    var options = new OptionsDialogViewModel(service, Mock.Of<IEditorDialogService>());
+    var options = new OptionsDialogViewModel(service);
     var closed = false;
     var changed = false;
 
@@ -73,13 +77,13 @@ public class SettingsTests
   public void CancelDiscardsPendingEdits()
   {
     var service = new IniSettingsService(_filePath);
-    var options = new OptionsDialogViewModel(service, Mock.Of<IEditorDialogService>());
+    var options = new OptionsDialogViewModel(service, AddinHost.Default);
     IDialogResult? result = null;
     DialogUtilities.InitializeListener(options, (IDialogResult value) => result = value);
 
     options.OnDialogOpened(new DialogParameters());
     options.Editor.Appearance.FontSize = 20;
-    options.Compiler.CompilerPath = "not saved";
+    CompilerField(options).Value = "not saved";
     options.Editor.CodeCleanup.TrimTrailingWhitespaceOnSave = true;
     options.Editor.Appearance.SelectedTheme = options.Editor.Appearance.Themes.Single(t => t.Value == IdeTheme.Dark);
     options.CmdCancel.Execute();
@@ -87,6 +91,42 @@ public class SettingsTests
     Assert.AreEqual(ButtonResult.Cancel, result?.Result);
     Assert.AreEqual(IdeSettings.Default, service.Ide);
     Assert.IsFalse(File.Exists(_filePath));
+  }
+
+  /// <summary>Gets the executable field contributed by the packaged ZeroCompiler add-in.</summary>
+  /// <param name="options">Dialog containing discovered pages.</param>
+  private static AddinOptionField CompilerField(OptionsDialogViewModel options) =>
+    ((AddinOptionsViewModel)options.Categories.Single(c => c.Key == "Compiler").Page).Fields.Single();
+
+  /// <summary>Checks legacy path loading, validation, Apply and explicit clearing through the add-in page.</summary>
+  [TestMethod]
+  public void CompilerOptionsMigrateOnApply()
+  {
+    var path = Path.Combine(_directory, "Zero CLI.exe");
+    File.WriteAllText(path, string.Empty);
+    File.WriteAllText(_filePath, $"[Compiler]\nPath={path}\n");
+    var service = new IniSettingsService(_filePath);
+    Assert.IsFalse(new OptionsDialogViewModel(service).Categories.Any(c => c.Key == "Compiler"));
+    var options = new OptionsDialogViewModel(service, AddinHost.Default);
+    options.OnDialogOpened(new DialogParameters());
+    var field = CompilerField(options);
+    Assert.IsTrue(field.CanBrowse);
+    Assert.IsNotNull(field.Definition.FilePatterns);
+    Assert.AreEqual(path, field.Value);
+
+    field.Value = "missing";
+    options.CmdApply.Execute();
+    Assert.AreEqual("Compiler", options.PageTitle);
+    Assert.IsFalse(string.IsNullOrEmpty(options.ErrorMessage));
+    Assert.IsFalse(File.ReadAllText(_filePath).Contains("[Addin.Compiler]"));
+
+    field.Value = path;
+    options.CmdApply.Execute();
+    Assert.AreEqual(string.Empty, options.ErrorMessage);
+    StringAssert.Contains(File.ReadAllText(_filePath), "[Addin.Compiler]");
+    field.Value = string.Empty;
+    options.CmdApply.Execute();
+    Assert.AreEqual(string.Empty, new IniSettingsService(_filePath).ReadAddinOptions("Compiler")["Path"]);
   }
 
   [TestCleanup]
@@ -109,7 +149,7 @@ public class SettingsTests
   {
     File.WriteAllText(_filePath, $"[CodeCleanup]\nTrimTrailingWhitespaceOnSave={value}\n");
     var settings = new IniSettingsService(_filePath);
-    var options = new OptionsDialogViewModel(settings, Mock.Of<IEditorDialogService>());
+    var options = new OptionsDialogViewModel(settings);
     options.OnDialogOpened(new DialogParameters());
     options.SelectedCategory = options.Categories.Single(c => c.Key == "editor").Children.Single(c => c.Key == "cleanup");
     Assert.AreSame(options.Editor.CodeCleanup, options.SelectedCategory?.Page);
@@ -158,7 +198,6 @@ public class SettingsTests
 
     var expected = new IdeSettings
     {
-      CompilerPath = compiler,
       FontFamily = "Consolas, monospace",
       FontSize = 15.5,
       IndentationSize = 4,
@@ -172,12 +211,16 @@ public class SettingsTests
     var service = new IniSettingsService(_filePath);
     var notifications = 0;
     service.SettingsChanged += (_, _) => notifications++;
-    service.Save(expected);
+    service.Save(expected, new Dictionary<string, IReadOnlyDictionary<string, string>>
+    {
+      ["Compiler"] = new Dictionary<string, string> { ["Path"] = compiler },
+    });
+    Assert.AreEqual(compiler, new IniSettingsService(_filePath).ReadAddinOptions("Compiler")["Path"]);
 
     Assert.AreEqual(expected, new IniSettingsService(_filePath).Ide);
     Assert.AreEqual(1, notifications);
 
-    StringAssert.Contains(File.ReadAllText(_filePath), "[Compiler]");
+    StringAssert.Contains(File.ReadAllText(_filePath), "[Addin.Compiler]");
     StringAssert.Contains(File.ReadAllText(_filePath), "[Editor]");
     Assert.AreEqual(0, Directory.GetFiles(_directory, "*.tmp").Length);
   }
@@ -200,10 +243,10 @@ public class SettingsTests
     Directory.CreateDirectory(ide);
 
     var compiler = Path.Combine(bin.FullName, OperatingSystem.IsWindows() ? "zero.exe" : "zero");
-    Assert.AreEqual(string.Empty, IdeSettings.FindInstalledCompiler(ide));
+    Assert.AreEqual(string.Empty, ZeroCompilerOptions.FindInstalledCompiler(ide));
 
     File.WriteAllText(compiler, string.Empty);
-    Assert.AreEqual(compiler, IdeSettings.FindInstalledCompiler(ide));
+    Assert.AreEqual(compiler, ZeroCompilerOptions.FindInstalledCompiler(ide));
   }
 
   [TestMethod]
@@ -264,7 +307,7 @@ public class SettingsTests
 
     var notifications = 0;
     main.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(main.IsLightTheme)) notifications++; };
-    var options = new OptionsDialogViewModel(service, Mock.Of<IEditorDialogService>());
+    var options = new OptionsDialogViewModel(service);
     options.OnDialogOpened(new DialogParameters());
     Assert.AreEqual(IdeTheme.CoolSlate, options.Editor.Appearance.SelectedTheme.Value);
 
@@ -298,7 +341,7 @@ public class SettingsTests
     service.SetupGet(s => s.FilePath).Returns(_filePath);
     service.Setup(s => s.Save(It.IsAny<IdeSettings>())).Throws(new IOException("Disk full"));
 
-    var options = new OptionsDialogViewModel(service.Object, Mock.Of<IEditorDialogService>());
+    var options = new OptionsDialogViewModel(service.Object);
     var closed = false;
 
     DialogUtilities.InitializeListener(options, (IDialogResult _) => closed = true);
@@ -313,7 +356,7 @@ public class SettingsTests
   public void OkSavesAndCloses()
   {
     var service = new IniSettingsService(_filePath);
-    var options = new OptionsDialogViewModel(service, Mock.Of<IEditorDialogService>());
+    var options = new OptionsDialogViewModel(service);
 
     IDialogResult? result = null;
     DialogUtilities.InitializeListener(options, (IDialogResult value) => result = value);
@@ -357,7 +400,7 @@ public class SettingsTests
     await HeadlessTest.RunAsync(() =>
     {
       var service = new IniSettingsService(_filePath);
-      var options = new OptionsDialogViewModel(service, Mock.Of<IEditorDialogService>());
+      var options = new OptionsDialogViewModel(service, AddinHost.Default);
       options.OnDialogOpened(new DialogParameters());
       var view = new OptionsDialogView { DataContext = options };
       var window = new Window { Content = view, Width = 820, Height = 570 };
@@ -370,21 +413,27 @@ public class SettingsTests
         var general = view.GetVisualDescendants().OfType<GeneralOptionsView>().Single();
         general.GetVisualDescendants().OfType<CheckBox>().First().IsChecked = false;
 
-        tree.SelectedItem = options.Categories[2];
+        tree.SelectedItem = options.Categories.Single(c => c.Key == "Compiler");
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var field = CompilerField(options);
+        Assert.IsTrue(view.GetVisualDescendants().OfType<Button>().Any(b => b.DataContext == field && b.IsEffectivelyVisible));
+        var editor = options.Categories.Single(c => c.Key == "editor");
+        tree.SelectedItem = editor;
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var overview = view.GetVisualDescendants().OfType<EditorOptionsView>().Single();
         var cleanup = overview.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single();
         cleanup.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
 
-        tree.SelectedItem = options.Categories[2].Children[2];
+        tree.SelectedItem = editor.Children[2];
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         Assert.IsTrue(view.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single(page => page.IsEffectivelyVisible)
           .GetVisualDescendants().OfType<CheckBox>().Single().IsChecked);
         Assert.IsFalse(File.Exists(_filePath));
 
-        tree.SelectedItem = options.Categories[2];
+        tree.SelectedItem = editor;
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         Assert.AreSame(overview, view.GetVisualDescendants().OfType<EditorOptionsView>().Single(page => page.IsEffectivelyVisible));

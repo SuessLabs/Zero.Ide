@@ -2,7 +2,6 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
-using System.IO;
 
 namespace Zero.Ide.Models;
 
@@ -17,15 +16,6 @@ public sealed record IdeSettings
   public bool IncludePrereleaseUpdates { get; init; }
 
   public IdeTheme Theme { get; init; } = IdeTheme.System;
-
-  public string CompilerPath { get; init; } = FindInstalledCompiler(AppContext.BaseDirectory);
-
-  public static string FindInstalledCompiler(string ideDirectory)
-  {
-    var name = OperatingSystem.IsWindows() ? "zero.exe" : "zero";
-    var path = Path.GetFullPath(Path.Combine(ideDirectory, "..", "bin", name));
-    return File.Exists(path) ? path : string.Empty;
-  }
 
   public string FontFamily { get; init; } = "Cascadia Code, Consolas, Menlo, monospace";
 
@@ -45,12 +35,6 @@ public sealed record IdeSettings
   {
     if (!Enum.IsDefined(Theme))
       throw new ArgumentException("Select a supported color theme.");
-
-    if (CompilerPath.Contains('\r') || CompilerPath.Contains('\n'))
-      throw new ArgumentException("The compiler path must be a single line.");
-
-    if (CompilerPath.Length > 0 && (!Path.IsPathFullyQualified(CompilerPath) || !File.Exists(CompilerPath)))
-      throw new ArgumentException("Select an existing compiler executable using its full path, or leave the path blank.");
 
     if (string.IsNullOrWhiteSpace(FontFamily) || FontFamily.Contains('\r') || FontFamily.Contains('\n'))
       throw new ArgumentException("Enter a font family on a single line.");

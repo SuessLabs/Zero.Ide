@@ -12,36 +12,32 @@ namespace Zero.Ide.Addins.Nsis;
 /// <summary>Registers installer projects and selects the configured NSIS compiler and installer runner.</summary>
 public sealed class NsisProjectBinding : IProjectBinding
 {
-  /// <summary>Installer script compiled by makensis.</summary>
-  public const string Script = ".nsi";
+  /// <summary>Installer language source.</summary>
+  public const string Assembler = ".nsl";
 
   /// <summary>Installer include file.</summary>
   public const string Header = ".nsh";
 
-  /// <summary>Installer language source.</summary>
-  public const string Assembler = ".nsl";
-
-  /// <inheritdoc />
-  public string ProjectExtension => ".nsisproj";
-
-  /// <inheritdoc />
-  public string EntryElement => "Startup";
+  /// <summary>Installer script compiled by makensis.</summary>
+  public const string Script = ".nsi";
 
   /// <inheritdoc />
   public string CompilerId => "Zero.Ide.Compiler.Nsis";
 
   /// <inheritdoc />
-  public string OptionsKey => "NSIS";
-
-  /// <inheritdoc />
-  public bool RunsInstaller => true;
+  public string EntryElement => "Startup";
 
   /// <inheritdoc />
   public IReadOnlyList<ProjectFileType> FileTypes { get; } = [new(Script, true), new(Header), new(Assembler)];
 
-  /// <summary>Checks the suffix of a candidate installer entry.</summary>
-  /// <param name="path">The script path or name.</param>
-  internal static bool IsScript(string path) => string.Equals(Path.GetExtension(path), Script, StringComparison.OrdinalIgnoreCase);
+  /// <inheritdoc />
+  public string OptionsKey => "NSIS";
+
+  /// <inheritdoc />
+  public string ProjectExtension => ".nsisproj";
+
+  /// <inheritdoc />
+  public bool RunsInstaller => true;
 
   /// <inheritdoc />
   public ProjectEntry ReadEntry(XElement project)
@@ -56,4 +52,8 @@ public sealed class NsisProjectBinding : IProjectBinding
 
     return new ProjectEntry(name);
   }
+
+  /// <summary>Checks the suffix of a candidate installer entry.</summary>
+  /// <param name="path">The script path or name.</param>
+  internal static bool IsScript(string path) => string.Equals(Path.GetExtension(path), Script, StringComparison.OrdinalIgnoreCase);
 }

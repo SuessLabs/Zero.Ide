@@ -36,14 +36,12 @@ public sealed class IniSettingsService : ISettingsService
     {
       var values = ReadValues();
       var defaults = IdeSettings.Default;
-      var compilerPath = Get(values, "Compiler", "Path", defaults.CompilerPath);
 
       Ide = new IdeSettings
       {
         CheckForUpdatesOnStartup = ReadBoolean(Get(values, "Environment", "CheckForUpdatesOnStartup", ""), defaults.CheckForUpdatesOnStartup),
         IncludePrereleaseUpdates = ReadBoolean(Get(values, "Environment", "IncludePrereleaseUpdates", ""), defaults.IncludePrereleaseUpdates),
         Theme = ReadTheme(Get(values, "Appearance", "Theme", "")),
-        CompilerPath = string.IsNullOrWhiteSpace(compilerPath) ? defaults.CompilerPath : compilerPath,
         FontFamily = ReadFontFamily(Get(values, "Editor", "FontFamily", defaults.FontFamily)),
         FontSize = ReadNumber(Get(values, "Editor", "FontSize", ""), defaults.FontSize, 8, 48),
         IndentationSize = ReadInteger(Get(values, "Editor", "IndentationSize", ""), defaults.IndentationSize),
@@ -72,8 +70,13 @@ public sealed class IniSettingsService : ISettingsService
   {
     try
     {
-      if (ReadValues().TryGetValue("Addin." + key, out var values))
+      var sections = ReadValues();
+      if (sections.TryGetValue("Addin." + key, out var values))
         return values;
+
+      // Profiles created before the compiler page moved to the add-in used [Compiler].
+      if (key.Equals("Compiler", StringComparison.OrdinalIgnoreCase) && sections.TryGetValue(key, out var legacy))
+        return legacy;
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
     {
@@ -93,7 +96,6 @@ public sealed class IniSettingsService : ISettingsService
 
     Set(values, "Environment", "CheckForUpdatesOnStartup", settings.CheckForUpdatesOnStartup.ToString().ToLowerInvariant());
     Set(values, "Environment", "IncludePrereleaseUpdates", settings.IncludePrereleaseUpdates.ToString().ToLowerInvariant());
-    Set(values, "Compiler", "Path", settings.CompilerPath);
     Set(values, "Appearance", "Theme", settings.Theme.ToString());
     Set(values, "Editor", "FontFamily", settings.FontFamily);
     Set(values, "Editor", "FontSize", settings.FontSize.ToString(CultureInfo.InvariantCulture));

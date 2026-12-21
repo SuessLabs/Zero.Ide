@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Zero.Ide.Extensibility;
-using Zero.Ide.Models;
 
 namespace Zero.Ide.Addins.ZeroCompiler;
 

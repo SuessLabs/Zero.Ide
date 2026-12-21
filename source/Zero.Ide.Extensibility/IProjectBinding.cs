@@ -24,8 +24,11 @@ public interface IProjectBinding
   /// <summary>Gets whether templates without an explicit type should use this binding.</summary>
   bool IsDefault => false;
 
-  /// <summary>Gets the add-in settings section containing Path, or null for the IDE compiler setting.</summary>
+  /// <summary>Gets the add-in settings section containing Path, or null to use the default binding.</summary>
   string? OptionsKey => null;
+
+  /// <summary>Gets the compiler location to use when no path has been configured.</summary>
+  string DefaultCompilerPath => string.Empty;
 
   /// <summary>Gets whether the IDE debugger can launch this compiler's output.</summary>
   bool SupportsDebugging => false;

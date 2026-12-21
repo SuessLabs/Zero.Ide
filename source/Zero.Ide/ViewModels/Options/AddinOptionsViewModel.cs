@@ -21,12 +21,6 @@ public sealed class AddinOptionsViewModel : ViewModelBase
 
   public IReadOnlyList<AddinOptionField> Fields { get; }
 
-  internal void Load(IReadOnlyDictionary<string, string> settings)
-  {
-    foreach (var field in Fields)
-      field.Value = settings.GetValueOrDefault(field.Definition.Key) ?? string.Empty;
-  }
-
   internal IReadOnlyDictionary<string, string> GetValues()
   {
     var values = new Dictionary<string, string>();
@@ -36,13 +30,29 @@ public sealed class AddinOptionsViewModel : ViewModelBase
     return values;
   }
 
+  internal void Load(IReadOnlyDictionary<string, string> settings)
+  {
+    foreach (var field in Fields)
+    {
+      var value = settings.GetValueOrDefault(field.Definition.Key);
+      field.Value = string.IsNullOrWhiteSpace(value) ? field.Definition.DefaultValue : value;
+    }
+  }
+
   internal string? Validate(IReadOnlyDictionary<string, string> values) => _provider.Validate(values);
 }
 
 public sealed class AddinOptionField(IdeOption definition) : ViewModelBase
 {
   private string _value = string.Empty;
+  public bool CanBrowse => Definition.BrowseFolder || Definition.FilePatterns is not null;
   public IdeOption Definition { get; } = definition;
+
+  public bool IsChecked
+  {
+    get => bool.TryParse(Value, out var selected) && selected;
+    set => Value = value ? "true" : "false";
+  }
 
   public string Value
   {
@@ -52,11 +62,5 @@ public sealed class AddinOptionField(IdeOption definition) : ViewModelBase
       if (SetProperty(ref _value, value ?? string.Empty))
         RaisePropertyChanged(nameof(IsChecked));
     }
-  }
-
-  public bool IsChecked
-  {
-    get => bool.TryParse(Value, out var selected) && selected;
-    set => Value = value ? "true" : "false";
   }
 }
