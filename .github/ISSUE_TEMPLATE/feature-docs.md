@@ -1,8 +1,8 @@
 ---
-name: Zero Language Feature Request
-about: Suggest an idea for this project
-title: "[Request] [ZSRC] "
-labels: enhancement
+name: Documentation Request
+about: Suggest documentation for this project
+title: "[Request] [Docs] "
+labels: documentation
 assignees: ''
 type: Feature
 

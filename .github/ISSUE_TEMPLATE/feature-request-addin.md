@@ -1,8 +1,8 @@
 ---
 name: Add-in Feature Request
 about: Suggest a new or update to an Add-in
-title: "[Request] [Addin] "
-labels: IDE, enhancement, not-reviewed
+title: "[Request] [Add-in] "
+labels: add-in, enhancement, not-reviewed
 assignees: ''
 type: Feature
 ---
