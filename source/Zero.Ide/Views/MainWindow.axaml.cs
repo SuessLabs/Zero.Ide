@@ -17,9 +17,6 @@ public partial class MainWindow : Window
   private bool _allowClose;
   private bool _confirmingClose;
 
-  /// <summary>Gets or sets the file path supplied at application startup.</summary>
-  internal string? StartupFilePath { get; set; }
-
   public MainWindow()
   {
     InitializeComponent();
@@ -29,12 +26,16 @@ public partial class MainWindow : Window
 #endif
   }
 
+  /// <summary>Gets or sets the file path supplied at application startup.</summary>
+  internal string? StartupFilePath { get; set; }
+
   protected override void OnClosed(EventArgs e)
   {
     RemoveAddinMenuItems();
 
     if (DataContext is MainWindowViewModel viewModel)
     {
+      viewModel.WelcomePageRequested -= ShowWelcomePage;
       viewModel.DockFactory.CloseFloatingWindows();
       viewModel.Dispose();
     }
@@ -47,10 +48,15 @@ public partial class MainWindow : Window
   protected override void OnOpened(EventArgs e)
   {
     // On startup show only the Welcome Page and remove the placeholder "Untitled" document
-    if (Addins is not null && DataContext is MainWindowViewModel shell)
+    if (DataContext is MainWindowViewModel shell)
     {
-      ShowWelcomePage();
-      shell.RemoveStartupPlaceholder();
+      shell.WelcomePageRequested += ShowWelcomePage;
+
+      if (Addins is not null)
+      {
+        ShowWelcomePage();
+        shell.RemoveStartupPlaceholder();
+      }
     }
 
     base.OnOpened(e);

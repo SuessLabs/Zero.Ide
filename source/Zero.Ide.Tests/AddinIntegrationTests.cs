@@ -36,6 +36,66 @@ public class AddinIntegrationTests
 {
   public TestContext TestContext { get; set; }
 
+  /// <summary>Loads the sample through the real registry and checks the rendered dock panel after a Lite.EventIPC notification.</summary>
+  [TestMethod]
+  public async Task BuildMonitorDiscoversAndRendersCompilerResultAsync()
+  {
+    using var registry = new TemporaryDirectory();
+    using var host = new AddinHost();
+    var command = host.Discover(registry.Path, AppContext.BaseDirectory, System.IO.Path.Combine(registry.Path, "Packages"))
+      .Single(item => item.Label == "Build Monitor");
+
+    await HeadlessTest.RunAsync(async () =>
+    {
+      using var events = new IdeEventService();
+      using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>(), events: events);
+      var context = new AddinContext(shell.DockFactory, events);
+
+      var window = new Window
+      {
+        Width = 1000,
+        Height = 700,
+        Content = new DockControl { Layout = shell.Layout, Factory = shell.DockFactory, InitializeFactory = false, InitializeLayout = false },
+      };
+
+      try
+      {
+        window.Show();
+        command.Execute(context);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var view = window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single();
+        var panel = (AddinTextPanel)view.DataContext!;
+        Assert.Contains("Build a source file", panel.Text);
+
+        shell.DockFactory.CloseDockable(panel);
+        command.Execute(context);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        Assert.AreSame(panel, window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().DataContext);
+
+        var updated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ((INotifyPropertyChanged)panel).PropertyChanged += (_, args) =>
+        {
+          if (args.PropertyName == nameof(panel.Text))
+            updated.TrySetResult();
+        };
+        events.Publish(new BuildCompletedEvent(Guid.NewGuid(), System.IO.Path.GetFullPath("sample.zasm"),
+          "Debug", BuildExecutionMode.Build, false, new CompilerResult(0, "Compiler output", "sample.exe"), null));
+
+        await updated.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Contains("Succeeded", ((SelectableTextBlock)window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().Content!).Text ?? string.Empty);
+        Assert.Contains("Compiler output", panel.Text);
+      }
+      finally
+      {
+        host.Dispose();
+        window.Close();
+      }
+    });
+  }
+
   /// <summary>Exercises a third-party XML-only package, including file reuse and an invalid sibling contribution.</summary>
   [TestMethod]
   public void ExternalAddinProvidesProjectAndFileTemplates()
@@ -56,15 +116,18 @@ public class AddinIntegrationTests
         </Extension>
       </Addin>
       """);
+
     File.WriteAllText(Path.Combine(addon, "Note.xft.xml"), """
       <Template>
         <TemplateConfiguration><_Name>Note</_Name><Category>Examples</Category></TemplateConfiguration>
         <TemplateFiles><File name="${Name}.note">${FileName}</File></TemplateFiles>
       </Template>
       """);
+
     File.WriteAllText(Path.Combine(addon, "Main.xft.xml"), """
       <Template><TemplateFiles><File src="main.txt" /></TemplateFiles></Template>
       """);
+
     File.WriteAllText(Path.Combine(addon, "main.txt"), "; ${ProjectName} in ${SolutionName}\nstart:\n  ret");
     File.WriteAllText(Path.Combine(addon, "App.xpt.xml"), """
       <Template>
@@ -85,14 +148,160 @@ public class AddinIntegrationTests
     var note = host.GetFileTemplates().Single(t => t.Id == "Example.Note");
     Assert.AreEqual(".note", note.Extension);
     Assert.AreEqual("Todo.note", note.ExpandContent("Todo.note", "App", "Workspace"));
-    Assert.IsTrue(host.GetFileTemplates().Any(file => file.Extension == ".txt"));
-    Assert.IsFalse(host.GetFileTemplates().Any(t => t.Id == "Example.Main"));
+    Assert.Contains(file => file.Extension == ".txt", host.GetFileTemplates());
+    Assert.DoesNotContain(t => t.Id == "Example.Main", host.GetFileTemplates());
+
     var template = host.GetProjectTemplates().Single(t => t.Id == "Example.App");
     var plan = ProjectPlan.Prepare(template, directory.Path, "Sample & Co", "Demo", false);
     var project = host.Workspaces.Load(plan.Create()).StartupProject!;
+
     Assert.AreEqual("Demo", File.ReadAllText(project.Files.Single()));
     Assert.Contains("Demo in Sample & Co", File.ReadAllText(project.EntryPath));
     Assert.ThrowsExactly<InvalidDataException>(() => TemplatePath.Validate("src/../../escape"));
+  }
+
+  /// <summary>Verifies manifest discovery and the rendered Git panel follow the current workspace and show real Git changes.</summary>
+  [TestMethod]
+  public async Task GitPanelShowsCurrentWorkspaceBranchAndChangesAsync()
+  {
+    using var fixture = new TemporaryDirectory();
+    var workspace = Directory.CreateDirectory(Path.Combine(fixture.Path, "workspace with spaces")).FullName;
+    var outside = Directory.CreateDirectory(Path.Combine(fixture.Path, "ordinary folder")).FullName;
+
+    await RunGitAsync(workspace, "init", "--initial-branch=topic");
+    await RunGitAsync(workspace, "config", "user.name", "IDE Test");
+    await RunGitAsync(workspace, "config", "user.email", "ide@example.invalid");
+    await RunGitAsync(workspace, "config", "commit.gpgsign", "false");
+    await RunGitAsync(workspace, "config", "core.hooksPath", Path.Combine(fixture.Path, "no-hooks"));
+
+    File.WriteAllText(Path.Combine(workspace, "tracked.zasm"), "ret");
+    File.WriteAllText(Path.Combine(workspace, "old name.zasm"), "nop");
+
+    await RunGitAsync(workspace, "add", ".");
+    await RunGitAsync(workspace, "commit", "-m", "Fixture");
+
+    File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nnop");
+
+    await RunGitAsync(workspace, "add", "tracked.zasm");
+
+    File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nint3");
+    File.WriteAllText(Path.Combine(workspace, "café.zasm"), "ret");
+
+    await RunGitAsync(workspace, "mv", "old name.zasm", "new name.zasm");
+
+    using var host = new AddinHost();
+    var command = host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "packages"))
+      .Single(item => item.Label == "Git");
+
+    await HeadlessTest.RunAsync(async () =>
+    {
+      using var events = new IdeEventService();
+      var dialogs = new Mock<IEditorDialogService>();
+      dialogs.SetupSequence(d => d.OpenFolderAsync()).ReturnsAsync(workspace).ReturnsAsync(outside);
+      using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
+      var context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
+      var window = new Window
+      {
+        Width = 1000,
+        Height = 700,
+        Content = new DockControl { Layout = shell.Layout, Factory = shell.DockFactory, InitializeFactory = false, InitializeLayout = false },
+      };
+
+      try
+      {
+        window.Show();
+        command.Execute(context);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var view = window.GetVisualDescendants().OfType<Views.AddinTreePanelView>().Single();
+        var panel = (AddinTreePanel)view.DataContext!;
+        Assert.Contains("Open a workspace folder", panel.Text);
+
+        await WaitForPanelAsync(panel, "Branch: topic", shell.CmdOpenFolder.Execute);
+        Assert.AreEqual("Staged (2)", panel.Items[0].Label);
+        Assert.AreEqual("Unstaged (2)", panel.Items[1].Label);
+        Assert.IsTrue(panel.Items[0].Children!.Any(item => item.Label == "old name.zasm → new name.zasm — Renamed"));
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "café.zasm — Untracked"));
+
+        var staged = await OpenDiffAsync(window, "Staged (2)", "tracked.zasm — Modified", "HEAD");
+        Assert.AreEqual("Index", staged.Diff.RightTitle);
+        Assert.IsTrue(staged.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("nop", StringComparison.Ordinal)));
+        Assert.IsFalse(staged.Diff.Rows.Any(row => row.Right.Contains("int3", StringComparison.Ordinal)));
+        Assert.IsFalse(shell.HasActiveDocument);
+
+        var unstaged = await OpenDiffAsync(window, "Unstaged (2)", "tracked.zasm — Modified", "Index");
+        Assert.AreEqual("Working tree", unstaged.Diff.RightTitle);
+        Assert.IsTrue(unstaged.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("int3", StringComparison.Ordinal)));
+        Assert.AreNotSame(staged, unstaged);
+
+        var untracked = await OpenDiffAsync(window, "Unstaged (2)", "café.zasm — Untracked", "New file");
+        Assert.IsTrue(untracked.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("ret", StringComparison.Ordinal)));
+        var documentDock = untracked.Owner!;
+        Assert.IsTrue(shell.CmdCloseDocument.CanExecute());
+        shell.CmdCloseDocument.Execute();
+        Assert.IsFalse(((Dock.Model.Core.IDock)documentDock).VisibleDockables!.Contains(untracked));
+
+        await UseGitMenuAsync(window, panel, "Unstaged (2)", "café.zasm — Untracked", "Stage", "Staged (3)");
+        Assert.IsTrue(panel.Items[0].Children!.Any(item => item.Label == "café.zasm — Added"));
+        await UseGitMenuAsync(window, panel, "Staged (3)", "café.zasm — Added", "Unstage", "Staged (2)");
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "café.zasm — Untracked"));
+
+        await UseGitMenuAsync(window, panel, "Staged (2)", "old name.zasm → new name.zasm — Renamed", "Unstage", "Staged (1)");
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "old name.zasm — Deleted"));
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "new name.zasm — Untracked"));
+        Assert.AreEqual("nop", File.ReadAllText(Path.Combine(workspace, "new name.zasm")));
+
+        var message = view.FindControl<TextBox>("PanelInput")!;
+        var commit = view.FindControl<Button>("PanelSubmit")!;
+        Assert.AreEqual("Commit", commit.Content);
+        Assert.IsFalse(commit.IsEffectivelyEnabled);
+        const string commitMessage = "Update the staged file\n\nKeep working tree edits.";
+        message.Text = commitMessage;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsTrue(commit.IsEffectivelyEnabled);
+
+        var indexLock = Path.Combine(workspace, ".git", "index.lock");
+        File.WriteAllText(indexLock, string.Empty);
+        try
+        {
+          await WaitForPanelAsync(panel, "Unable to commit staged files", ClickCommit);
+          Assert.AreEqual(commitMessage, message.Text);
+          Assert.AreEqual("Staged (1)", panel.Items[0].Label);
+        }
+        finally
+        {
+          File.Delete(indexLock);
+        }
+
+        await WaitForPanelAsync(panel, "Committed staged files.", ClickCommit);
+        Assert.AreEqual(string.Empty, message.Text);
+        Assert.AreEqual("Staged (0)", panel.Items[0].Label);
+        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "tracked.zasm — Modified"));
+        message.Text = "Another commit";
+        Assert.IsFalse(commit.IsEffectivelyEnabled);
+        Assert.AreEqual(commitMessage, (await RunGitAsync(workspace, "log", "-1", "--format=%B")).TrimEnd().Replace("\r\n", "\n"));
+        Assert.AreEqual("ret\nnop", await RunGitAsync(workspace, "show", "HEAD:tracked.zasm"));
+
+        await WaitForPanelAsync(panel, "not in a Git repository", shell.CmdOpenFolder.Execute);
+        Assert.DoesNotContain("Branch: topic", panel.Text);
+        Assert.IsEmpty(panel.Items);
+
+        void ClickCommit()
+        {
+          window.UpdateLayout();
+          var position = commit.TranslatePoint(new Point(commit.Bounds.Width / 2, commit.Bounds.Height / 2), window)!.Value;
+          window.MouseDown(position, MouseButton.Left);
+          window.MouseUp(position, MouseButton.Left);
+        }
+      }
+      finally
+      {
+        host.Dispose();
+        window.Close();
+      }
+    });
   }
 
   /// <summary>Verifies template selection, draft creation and persistence in a selected non-startup project.</summary>
@@ -276,209 +485,6 @@ public class AddinIntegrationTests
     });
   }
 
-  /// <summary>Loads the sample through the real registry and checks the rendered dock panel after a Lite.EventIPC notification.</summary>
-  [TestMethod]
-  public async Task BuildMonitorDiscoversAndRendersCompilerResultAsync()
-  {
-    using var registry = new TemporaryDirectory();
-    using var host = new AddinHost();
-    var command = host.Discover(registry.Path, AppContext.BaseDirectory, System.IO.Path.Combine(registry.Path, "Packages"))
-      .Single(item => item.Label == "Build Monitor");
-
-    await HeadlessTest.RunAsync(async () =>
-    {
-      using var events = new IdeEventService();
-      using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>(), events: events);
-      var context = new AddinContext(shell.DockFactory, events);
-
-      var window = new Window
-      {
-        Width = 1000,
-        Height = 700,
-        Content = new DockControl { Layout = shell.Layout, Factory = shell.DockFactory, InitializeFactory = false, InitializeLayout = false },
-      };
-
-      try
-      {
-        window.Show();
-        command.Execute(context);
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
-
-        var view = window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single();
-        var panel = (AddinTextPanel)view.DataContext!;
-        Assert.Contains("Build a source file", panel.Text);
-
-        shell.DockFactory.CloseDockable(panel);
-        command.Execute(context);
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
-        Assert.AreSame(panel, window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().DataContext);
-
-        var updated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        ((INotifyPropertyChanged)panel).PropertyChanged += (_, args) =>
-        {
-          if (args.PropertyName == nameof(panel.Text))
-            updated.TrySetResult();
-        };
-        events.Publish(new BuildCompletedEvent(Guid.NewGuid(), System.IO.Path.GetFullPath("sample.zasm"),
-          "Debug", BuildExecutionMode.Build, false, new CompilerResult(0, "Compiler output", "sample.exe"), null));
-
-        await updated.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Contains("Succeeded", ((SelectableTextBlock)window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().Content!).Text ?? string.Empty);
-        Assert.Contains("Compiler output", panel.Text);
-      }
-      finally
-      {
-        host.Dispose();
-        window.Close();
-      }
-    });
-  }
-
-  /// <summary>Verifies manifest discovery and the rendered Git panel follow the current workspace and show real Git changes.</summary>
-  [TestMethod]
-  public async Task GitPanelShowsCurrentWorkspaceBranchAndChangesAsync()
-  {
-    using var fixture = new TemporaryDirectory();
-    var workspace = Directory.CreateDirectory(Path.Combine(fixture.Path, "workspace with spaces")).FullName;
-    var outside = Directory.CreateDirectory(Path.Combine(fixture.Path, "ordinary folder")).FullName;
-
-    await RunGitAsync(workspace, "init", "--initial-branch=topic");
-    await RunGitAsync(workspace, "config", "user.name", "IDE Test");
-    await RunGitAsync(workspace, "config", "user.email", "ide@example.invalid");
-    await RunGitAsync(workspace, "config", "commit.gpgsign", "false");
-    await RunGitAsync(workspace, "config", "core.hooksPath", Path.Combine(fixture.Path, "no-hooks"));
-
-    File.WriteAllText(Path.Combine(workspace, "tracked.zasm"), "ret");
-    File.WriteAllText(Path.Combine(workspace, "old name.zasm"), "nop");
-
-    await RunGitAsync(workspace, "add", ".");
-    await RunGitAsync(workspace, "commit", "-m", "Fixture");
-
-    File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nnop");
-
-    await RunGitAsync(workspace, "add", "tracked.zasm");
-
-    File.AppendAllText(Path.Combine(workspace, "tracked.zasm"), "\nint3");
-    File.WriteAllText(Path.Combine(workspace, "café.zasm"), "ret");
-
-    await RunGitAsync(workspace, "mv", "old name.zasm", "new name.zasm");
-
-    using var host = new AddinHost();
-    var command = host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "packages"))
-      .Single(item => item.Label == "Git");
-
-    await HeadlessTest.RunAsync(async () =>
-    {
-      using var events = new IdeEventService();
-      var dialogs = new Mock<IEditorDialogService>();
-      dialogs.SetupSequence(d => d.OpenFolderAsync()).ReturnsAsync(workspace).ReturnsAsync(outside);
-      using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
-      var context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
-      var window = new Window
-      {
-        Width = 1000,
-        Height = 700,
-        Content = new DockControl { Layout = shell.Layout, Factory = shell.DockFactory, InitializeFactory = false, InitializeLayout = false },
-      };
-
-      try
-      {
-        window.Show();
-        command.Execute(context);
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
-        var view = window.GetVisualDescendants().OfType<Views.AddinTreePanelView>().Single();
-        var panel = (AddinTreePanel)view.DataContext!;
-        Assert.Contains("Open a workspace folder", panel.Text);
-
-        await WaitForPanelAsync(panel, "Branch: topic", shell.CmdOpenFolder.Execute);
-        Assert.AreEqual("Staged (2)", panel.Items[0].Label);
-        Assert.AreEqual("Unstaged (2)", panel.Items[1].Label);
-        Assert.IsTrue(panel.Items[0].Children!.Any(item => item.Label == "old name.zasm → new name.zasm — Renamed"));
-        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "café.zasm — Untracked"));
-
-        var staged = await OpenDiffAsync(window, "Staged (2)", "tracked.zasm — Modified", "HEAD");
-        Assert.AreEqual("Index", staged.Diff.RightTitle);
-        Assert.IsTrue(staged.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("nop", StringComparison.Ordinal)));
-        Assert.IsFalse(staged.Diff.Rows.Any(row => row.Right.Contains("int3", StringComparison.Ordinal)));
-        Assert.IsFalse(shell.HasActiveDocument);
-
-        var unstaged = await OpenDiffAsync(window, "Unstaged (2)", "tracked.zasm — Modified", "Index");
-        Assert.AreEqual("Working tree", unstaged.Diff.RightTitle);
-        Assert.IsTrue(unstaged.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("int3", StringComparison.Ordinal)));
-        Assert.AreNotSame(staged, unstaged);
-
-        var untracked = await OpenDiffAsync(window, "Unstaged (2)", "café.zasm — Untracked", "New file");
-        Assert.IsTrue(untracked.Diff.Rows.Any(row => row.Added && row.Right.EndsWith("ret", StringComparison.Ordinal)));
-        var documentDock = untracked.Owner!;
-        Assert.IsTrue(shell.CmdCloseDocument.CanExecute());
-        shell.CmdCloseDocument.Execute();
-        Assert.IsFalse(((Dock.Model.Core.IDock)documentDock).VisibleDockables!.Contains(untracked));
-
-        await UseGitMenuAsync(window, panel, "Unstaged (2)", "café.zasm — Untracked", "Stage", "Staged (3)");
-        Assert.IsTrue(panel.Items[0].Children!.Any(item => item.Label == "café.zasm — Added"));
-        await UseGitMenuAsync(window, panel, "Staged (3)", "café.zasm — Added", "Unstage", "Staged (2)");
-        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "café.zasm — Untracked"));
-
-        await UseGitMenuAsync(window, panel, "Staged (2)", "old name.zasm → new name.zasm — Renamed", "Unstage", "Staged (1)");
-        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "old name.zasm — Deleted"));
-        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "new name.zasm — Untracked"));
-        Assert.AreEqual("nop", File.ReadAllText(Path.Combine(workspace, "new name.zasm")));
-
-        var message = view.FindControl<TextBox>("PanelInput")!;
-        var commit = view.FindControl<Button>("PanelSubmit")!;
-        Assert.AreEqual("Commit", commit.Content);
-        Assert.IsFalse(commit.IsEffectivelyEnabled);
-        const string commitMessage = "Update the staged file\n\nKeep working tree edits.";
-        message.Text = commitMessage;
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
-        Assert.IsTrue(commit.IsEffectivelyEnabled);
-
-        var indexLock = Path.Combine(workspace, ".git", "index.lock");
-        File.WriteAllText(indexLock, string.Empty);
-        try
-        {
-          await WaitForPanelAsync(panel, "Unable to commit staged files", ClickCommit);
-          Assert.AreEqual(commitMessage, message.Text);
-          Assert.AreEqual("Staged (1)", panel.Items[0].Label);
-        }
-        finally
-        {
-          File.Delete(indexLock);
-        }
-
-        await WaitForPanelAsync(panel, "Committed staged files.", ClickCommit);
-        Assert.AreEqual(string.Empty, message.Text);
-        Assert.AreEqual("Staged (0)", panel.Items[0].Label);
-        Assert.IsTrue(panel.Items[1].Children!.Any(item => item.Label == "tracked.zasm — Modified"));
-        message.Text = "Another commit";
-        Assert.IsFalse(commit.IsEffectivelyEnabled);
-        Assert.AreEqual(commitMessage, (await RunGitAsync(workspace, "log", "-1", "--format=%B")).TrimEnd().Replace("\r\n", "\n"));
-        Assert.AreEqual("ret\nnop", await RunGitAsync(workspace, "show", "HEAD:tracked.zasm"));
-
-        await WaitForPanelAsync(panel, "not in a Git repository", shell.CmdOpenFolder.Execute);
-        Assert.DoesNotContain("Branch: topic", panel.Text);
-        Assert.IsEmpty(panel.Items);
-
-        void ClickCommit()
-        {
-          window.UpdateLayout();
-          var position = commit.TranslatePoint(new Point(commit.Bounds.Width / 2, commit.Bounds.Height / 2), window)!.Value;
-          window.MouseDown(position, MouseButton.Left);
-          window.MouseUp(position, MouseButton.Left);
-        }
-      }
-      finally
-      {
-        host.Dispose();
-        window.Close();
-      }
-    });
-  }
-
   [TestMethod]
   public void RecentWorkspacesKeepsTenUniqueEntriesAcrossSessions()
   {
@@ -496,134 +502,6 @@ public class AddinIntegrationTests
     Assert.AreEqual(reopened, restored.Items[0].Path);
     Assert.DoesNotContain(item => Path.GetFileName(item.Path) == "workspace-1", restored.Items);
     Assert.AreSequenceEqual(recent.Items.ToArray(), restored.Items.ToArray());
-  }
-
-  [TestMethod]
-  [DataRow(true, "Welcome to Zero IDE")]
-  [DataRow(false, "Welcome to Zero IDE")]
-  public async Task WelcomePageCreatesAndReopensWorkspacesAsync(bool useAddin, string heading)
-  {
-    using var fixture = new TemporaryDirectory();
-    using var host = useAddin ? new AddinHost() : null;
-    host?.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "packages"));
-
-    await HeadlessTest.RunAsync(async () =>
-    {
-      var projectPath = Path.Combine(fixture.Path, "Example.zproj");
-      var solutionPath = Path.Combine(fixture.Path, "Example.zero");
-      File.WriteAllText(solutionPath, """<Solution><Project Path="Example.zproj" /></Solution>""");
-
-      var workspacePath = Directory.CreateDirectory(Path.Combine(fixture.Path, "workspace")).FullName;
-      var historyPath = Path.Combine(fixture.Path, "workspace-history.json");
-      var recent = new RecentWorkspaceService(historyPath);
-      var dialogs = new Mock<IEditorDialogService>();
-
-      File.WriteAllText(projectPath, """<Project><Entry Path="Example.zasm" /></Project>""");
-      dialogs.Setup(d => d.ShowNewProjectAsync()).ReturnsAsync(solutionPath);
-      dialogs.Setup(d => d.OpenProjectOrSolutionAsync()).ReturnsAsync(StorageFile(projectPath));
-      dialogs.Setup(d => d.OpenFolderAsync()).ReturnsAsync(workspacePath);
-
-      using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, recentWorkspaces: recent);
-      ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel)
-        ? shell
-        : Activator.CreateInstance(type)!);
-
-      Views.MainWindow? window = null;
-
-      try
-      {
-        window = new Views.MainWindow { Addins = host };
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-
-        var menu = window.FindControl<MenuItem>("WelcomePageMenuItem")!;
-        Assert.AreEqual(useAddin, window.GetVisualDescendants().OfType<Views.WelcomePageView>().Any());
-
-        if (useAddin)
-          Assert.IsEmpty(shell.Documents);
-
-        menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-
-        var view = window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
-        Assert.Contains(block => block.Text == heading, view.GetVisualDescendants().OfType<TextBlock>());
-        Assert.Contains(block => block.Text == "No news is good news...", view.GetVisualDescendants().OfType<TextBlock>());
-
-        var newsSettings = view.FindControl<Button>("NewsSettingsButton")!;
-        Assert.AreEqual(useAddin, newsSettings.IsEnabled);
-
-        if (useAddin)
-        {
-          newsSettings.Command!.Execute(null);
-          dialogs.Verify(d => d.ShowOptionsAsync("welcome-page"), Times.Once);
-        }
-
-        Assert.Contains(block => block.Text == "Coming soon...", view.GetVisualDescendants().OfType<TextBlock>());
-        Assert.IsNull(shell.ActiveDocument);
-        Assert.IsTrue(shell.CmdCloseDocument.CanExecute());
-        Assert.IsFalse(shell.CmdSave.CanExecute());
-
-        await RunCommandAsync(() => view.FindControl<Button>("NewProjectButton")!.Command!.Execute(null));
-        dialogs.Verify(d => d.ShowNewProjectAsync(), Times.Once);
-        Assert.AreEqual(solutionPath, shell.SolutionExplorer.Roots[0].Path);
-
-        await RunCommandAsync(() => view.FindControl<Button>("OpenProjectButton")!.Command!.Execute(null));
-        await RunCommandAsync(shell.CmdOpenFolder.Execute);
-        Assert.AreSequenceEqual(new[] { workspacePath, projectPath, solutionPath }, recent.Items.Select(item => item.Path).ToArray());
-
-        foreach (var path in new[] { solutionPath, projectPath, workspacePath })
-        {
-          Dispatcher.UIThread.RunJobs();
-          window.UpdateLayout();
-          var button = view.GetVisualDescendants().OfType<Button>()
-            .Single(control => control.CommandParameter is RecentWorkspace item && item.Path == path);
-
-          Assert.IsInstanceOfType<AsyncDelegateCommand<RecentWorkspace>>(button.Command);
-
-          await ((AsyncDelegateCommand<RecentWorkspace>)button.Command).Execute((RecentWorkspace)button.CommandParameter!, null);
-          Assert.AreEqual(path, shell.SolutionExplorer.Roots[0].Path);
-          Assert.AreEqual(path, recent.Items[0].Path);
-        }
-
-        Assert.AreSequenceEqual([.. recent.Items], [.. new RecentWorkspaceService(historyPath).Items]);
-
-        dialogs.Setup(d => d.ShowNewFileAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string>()))
-          .ReturnsAsync(new NewFileResult("Untitled.zasm", ""));
-        shell.CmdNew.Execute();
-        Assert.IsNotNull(shell.ActiveDocument);
-        Assert.HasCount(useAddin ? 1 : 2, shell.Documents);
-
-        menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        Assert.IsNull(shell.ActiveDocument);
-
-        shell.CmdCloseDocument.Execute();
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        Assert.IsEmpty(window.GetVisualDescendants().OfType<Views.WelcomePageView>());
-        Assert.IsNotNull(shell.ActiveDocument);
-      }
-      finally
-      {
-        window?.Close();
-        Dispatcher.UIThread.RunJobs();
-        ViewModelLocationProvider.SetDefaultViewModelFactory(type => Activator.CreateInstance(type)!);
-      }
-
-      async Task RunCommandAsync(Action execute)
-      {
-        execute();
-        var deadline = Stopwatch.StartNew();
-        while (shell.IsBusy && deadline.Elapsed < TimeSpan.FromSeconds(5))
-          await Task.Delay(10, TestContext.CancellationToken);
-
-        Assert.IsFalse(shell.IsBusy);
-      }
-    });
-
-    static IStorageFile StorageFile(string path) =>
-      Mock.Of<IStorageFile>(file => file.Path == new Uri(path) && file.Name == Path.GetFileName(path));
   }
 
   /// <summary>Verifies the main window opens a launch path with spaces after startup.</summary>
@@ -714,6 +592,152 @@ public class AddinIntegrationTests
         fixture.Delete();
       }
     });
+  }
+
+  [TestMethod]
+  [DataRow(true, "Welcome to Zero IDE")]
+  [DataRow(false, "Welcome to Zero IDE")]
+  public async Task WelcomePageCreatesAndReopensWorkspacesAsync(bool useAddin, string heading)
+  {
+    using var fixture = new TemporaryDirectory();
+    using var host = useAddin ? new AddinHost() : null;
+    host?.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "packages"));
+
+    await HeadlessTest.RunAsync(async () =>
+    {
+      var projectPath = Path.Combine(fixture.Path, "Example.zproj");
+      var solutionPath = Path.Combine(fixture.Path, "Example.zero");
+      File.WriteAllText(solutionPath, """<Solution><Project Path="Example.zproj" /></Solution>""");
+
+      var workspacePath = Directory.CreateDirectory(Path.Combine(fixture.Path, "workspace")).FullName;
+      var historyPath = Path.Combine(fixture.Path, "workspace-history.json");
+      var recent = new RecentWorkspaceService(historyPath);
+      var dialogs = new Mock<IEditorDialogService>();
+
+      File.WriteAllText(projectPath, """<Project><Entry Path="Example.zasm" /></Project>""");
+      dialogs.Setup(d => d.ShowNewProjectAsync()).ReturnsAsync(solutionPath);
+      dialogs.Setup(d => d.OpenProjectOrSolutionAsync()).ReturnsAsync(StorageFile(projectPath));
+      dialogs.Setup(d => d.OpenFolderAsync()).ReturnsAsync(workspacePath);
+
+      using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, recentWorkspaces: recent);
+      ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel)
+        ? shell
+        : Activator.CreateInstance(type)!);
+
+      Views.MainWindow? window = null;
+
+      try
+      {
+        window = new Views.MainWindow { Addins = host };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var menu = window.FindControl<MenuItem>("WelcomePageMenuItem")!;
+        Assert.AreEqual(useAddin, window.GetVisualDescendants().OfType<Views.WelcomePageView>().Any());
+
+        if (useAddin)
+          Assert.IsEmpty(shell.Documents);
+
+        menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var view = window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
+        Assert.Contains(block => block.Text == heading, view.GetVisualDescendants().OfType<TextBlock>());
+        Assert.Contains(block => block.Text == "No news is good news...", view.GetVisualDescendants().OfType<TextBlock>());
+
+        var newsSettings = view.FindControl<Button>("NewsSettingsButton")!;
+        Assert.AreEqual(useAddin, newsSettings.IsEnabled);
+
+        if (useAddin)
+        {
+          newsSettings.Command!.Execute(null);
+          dialogs.Verify(d => d.ShowOptionsAsync("welcome-page"), Times.Once);
+        }
+
+        Assert.Contains(block => block.Text == "Coming soon...", view.GetVisualDescendants().OfType<TextBlock>());
+        Assert.IsNull(shell.ActiveDocument);
+        Assert.IsTrue(shell.CmdCloseDocument.CanExecute());
+        Assert.IsFalse(shell.CmdSave.CanExecute());
+
+        await RunCommandAsync(() => view.FindControl<Button>("NewProjectButton")!.Command!.Execute(null));
+        dialogs.Verify(d => d.ShowNewProjectAsync(), Times.Once);
+        Assert.AreEqual(solutionPath, shell.SolutionExplorer.Roots[0].Path);
+
+        async Task<Views.WelcomePageView> CloseAndReturnToWelcomeAsync()
+        {
+          Dispatcher.UIThread.RunJobs();
+          window.UpdateLayout();
+          Assert.IsEmpty(window.GetVisualDescendants().OfType<Views.WelcomePageView>());
+          Assert.IsTrue(shell.CmdCloseSolution.CanExecute());
+
+          await RunCommandAsync(shell.CmdCloseSolution.Execute);
+          Dispatcher.UIThread.RunJobs();
+          window.UpdateLayout();
+          return window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
+        }
+
+        view = await CloseAndReturnToWelcomeAsync();
+        await RunCommandAsync(() => view.FindControl<Button>("OpenProjectButton")!.Command!.Execute(null));
+        view = await CloseAndReturnToWelcomeAsync();
+        await RunCommandAsync(shell.CmdOpenFolder.Execute);
+        Assert.AreSequenceEqual(new[] { workspacePath, projectPath, solutionPath }, recent.Items.Select(item => item.Path).ToArray());
+
+        foreach (var path in new[] { solutionPath, projectPath, workspacePath })
+        {
+          Dispatcher.UIThread.RunJobs();
+          window.UpdateLayout();
+          var button = view.GetVisualDescendants().OfType<Button>()
+            .Single(control => control.CommandParameter is RecentWorkspace item && item.Path == path);
+
+          Assert.IsInstanceOfType<AsyncDelegateCommand<RecentWorkspace>>(button.Command);
+
+          await ((AsyncDelegateCommand<RecentWorkspace>)button.Command).Execute((RecentWorkspace)button.CommandParameter!, null);
+          Assert.AreEqual(path, shell.SolutionExplorer.Roots[0].Path);
+          Assert.AreEqual(path, recent.Items[0].Path);
+          if (path != workspacePath)
+            view = await CloseAndReturnToWelcomeAsync();
+        }
+
+        Assert.AreSequenceEqual([.. recent.Items], [.. new RecentWorkspaceService(historyPath).Items]);
+
+        dialogs.Setup(d => d.ShowNewFileAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string>()))
+          .ReturnsAsync(new NewFileResult("Untitled.zasm", ""));
+        shell.CmdNew.Execute();
+
+        Assert.IsNotNull(shell.ActiveDocument);
+        Assert.HasCount(useAddin ? 1 : 2, shell.Documents);
+
+        menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.IsNull(shell.ActiveDocument);
+
+        shell.CmdCloseDocument.Execute();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.IsEmpty(window.GetVisualDescendants().OfType<Views.WelcomePageView>());
+        Assert.IsNotNull(shell.ActiveDocument);
+      }
+      finally
+      {
+        window?.Close();
+        Dispatcher.UIThread.RunJobs();
+        ViewModelLocationProvider.SetDefaultViewModelFactory(type => Activator.CreateInstance(type)!);
+      }
+
+      async Task RunCommandAsync(Action execute)
+      {
+        execute();
+        var deadline = Stopwatch.StartNew();
+        while (shell.IsBusy && deadline.Elapsed < TimeSpan.FromSeconds(5))
+          await Task.Delay(10, TestContext.CancellationToken);
+
+        Assert.IsFalse(shell.IsBusy);
+      }
+    });
+
+    static IStorageFile StorageFile(string path) =>
+      Mock.Of<IStorageFile>(file => file.Path == new Uri(path) && file.Name == Path.GetFileName(path));
   }
 
   /// <summary>Finds a rendered file row and its input position in the window.</summary>

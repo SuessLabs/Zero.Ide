@@ -18,8 +18,17 @@ public partial class MainWindowViewModel
 {
   private (string Path, DateTime LastWrite, string Text)? _intelliSenseEntry;
 
-  /// <summary>Gets the command that closes the selected solution.</summary>
+  /// <summary>Requests the window's add-in-backed Welcome Page after a workspace closes.</summary>
+  internal event Action? WelcomePageRequested;
+
+  /// <summary>Gets the command that closes the open folder and returns to Welcome.</summary>
+  public DelegateCommand CmdCloseFolder { get; }
+
+  /// <summary>Gets the command that closes a standalone project or solution root.</summary>
   public DelegateCommand CmdCloseSolution { get; }
+
+  /// <summary>Opens the same project wizard from File and the Welcome Page.</summary>
+  public DelegateCommand CmdNewProject { get; }
 
   /// <summary>Gets the command that creates a solution from the open folder.</summary>
   public DelegateCommand CmdSaveFolderAsSolution { get; }
@@ -29,9 +38,6 @@ public partial class MainWindowViewModel
 
   /// <summary>Gets the command that saves the selected solution under a different path.</summary>
   public DelegateCommand CmdSaveSolutionAs { get; }
-
-  /// <summary>Opens the same project wizard from File and the Welcome Page.</summary>
-  public DelegateCommand CmdNewProject { get; }
 
   internal DelegateCommand CmdOpenProject { get; }
 
@@ -109,6 +115,25 @@ public partial class MainWindowViewModel
     }
   }
 
+  /// <summary>Matches declared files and include directories without expanding folders or reading manifests again.</summary>
+  /// <param name="node">Project, solution, virtual folder or file in the loaded workspace.</param>
+  /// <param name="path">Local file path of the editor tab.</param>
+  /// <returns>Whether the file is part of the workspace.</returns>
+  private static bool ContainsWorkspaceFile(WorkspaceNode node, string path)
+  {
+    if (node.CanExpand)
+      return IsWithinDirectory(node.Path, path);
+
+    if (!node.IsDirectory)
+      return SameSource(node.Path, path);
+
+    foreach (var child in node.Children)
+      if (ContainsWorkspaceFile(child, path))
+        return true;
+
+    return false;
+  }
+
   /// <summary>Checks whether a local file belongs to a directory or one of its subdirectories.</summary>
   /// <param name="directory">The candidate parent directory.</param>
   /// <param name="path">The absolute path to the open file.</param>
@@ -122,18 +147,15 @@ public partial class MainWindowViewModel
       !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
   }
 
-  /// <summary>Closes the current solution and clears its startup target.</summary>
-  /// <returns>A completed task after the solution closes.</returns>
-  private Task CloseSolutionAsync()
+  /// <summary>Closes workspace tabs and returns to Welcome only after all save decisions succeed.</summary>
+  private async Task CloseWorkspaceAsync()
   {
-    var name = Path.GetFileName(SolutionExplorer.SolutionPath);
-    SolutionExplorer.ClearWorkspace();
-    SetStartupProject(null, manifestOpen: false);
+    var root = SolutionExplorer.Roots[0];
+    if (!await TryCloseWorkspaceAsync(root))
+      return;
 
-    _events?.Publish(new WorkspaceClosedEvent());
-
-    Status = $"Closed {name}";
-    return Task.CompletedTask;
+    WelcomePageRequested?.Invoke();
+    Status = $"Closed {root.Name}";
   }
 
   /// <summary>Opens a template draft or reflects a newly persisted file in the selected project and editor.</summary>
@@ -151,12 +173,14 @@ public partial class MainWindowViewModel
       {
         target.Children.Add(new WorkspaceNode(path, false));
         target.IsExpanded = true;
+
         if (target.IsStartupProject && _startupProject is { } startup)
           SetStartupProject(startup with { Files = [.. startup.Files, path] }, manifestOpen: true);
       }
 
       var file = await _dialogs.GetLocalFileAsync(path)
         ?? throw new IOException($"Created '{path}' but could not open it.");
+
       await OpenDocumentAsync(file);
     }
     else
@@ -176,19 +200,26 @@ public partial class MainWindowViewModel
     if (await _dialogs.ShowNewProjectAsync() is not { } path)
       return;
 
-    await OpenManifestAsync(path);
-    Status = $"Created {Path.GetFileName(path)}";
+    if (await OpenManifestAsync(path))
+      Status = $"Created {Path.GetFileName(path)}";
   }
 
   /// <summary>Opens a solution or project and makes its startup project available to the build commands.</summary>
   /// <param name="path">The local solution or project file to open.</param>
-  /// <returns>A task that completes after Solution Explorer is updated.</returns>
-  private async Task OpenManifestAsync(string path)
+  /// <returns>True if the manifest opened, or false if the user canceled the switch.</returns>
+  private async Task<bool> OpenManifestAsync(string path)
   {
     path = Path.GetFullPath(path);
+    // Validate the destination before prompting. Refreshing the same manifest keeps its tabs.
     var workspace = await Task.Run(() => Workspaces.Load(path));
+
+    if (WorkspaceToReplace(path) is { } current && !await TryCloseWorkspaceAsync(current))
+      return false;
+
     ShowManifest(path, workspace);
+    DockFactory.CloseWelcomePage();
     Status = $"Opened {Path.GetFileName(path)}";
+    return true;
   }
 
   private async Task OpenProjectAsync()
@@ -219,7 +250,7 @@ public partial class MainWindowViewModel
       }
 
       if (item.IsFolder)
-        OpenWorkspaceFolder(item.Path);
+        await OpenWorkspaceFolderAsync(item.Path);
       else
         await OpenManifestAsync(item.Path);
     }
@@ -233,11 +264,21 @@ public partial class MainWindowViewModel
     }
   }
 
-  private void OpenWorkspaceFolder(string path)
+  /// <summary>Opens a folder after confirming changes in the current workspace.</summary>
+  /// <param name="path">Folder selected by the picker or the recent workspace list.</param>
+  private async Task OpenWorkspaceFolderAsync(string path)
   {
     path = Path.GetFullPath(path);
     if (!Directory.Exists(path))
       throw new DirectoryNotFoundException($"The workspace folder is unavailable: {path}");
+
+    if (WorkspaceToReplace(path) is { } current)
+    {
+      if (!await TryCloseWorkspaceAsync(current))
+        return;
+
+      DockFactory.CloseWelcomePage();
+    }
 
     SolutionExplorer.LoadFolder(path);
     SetStartupProject(null, manifestOpen: false);
@@ -335,6 +376,7 @@ public partial class MainWindowViewModel
 
     var workspace = await Task.Run(() => Workspaces.SaveFolderAsSolution(folder, destination));
     ShowManifest(destination, workspace);
+    DockFactory.CloseWelcomePage();
     Status = $"Saved {Path.GetFileName(destination)}";
   }
 
@@ -456,5 +498,39 @@ public partial class MainWindowViewModel
     RecentWorkspaces.Record(path, isFolder: false);
 
     _events?.Publish(new WorkspaceOpenedEvent(Path.GetDirectoryName(path)!));
+  }
+
+  /// <summary>Closes the loaded workspace and its tabs without changing the destination page.</summary>
+  /// <param name="root">The open folder, project or solution root, independent of the selected tree item.</param>
+  /// <returns>False if a save prompt or file picker was canceled.</returns>
+  private async Task<bool> TryCloseWorkspaceAsync(WorkspaceNode root)
+  {
+    var documents = new List<EditorDocument>();
+
+    foreach (var document in Documents)
+      if (document.File?.TryGetLocalPath() is { } path && ContainsWorkspaceFile(root, path))
+        documents.Add(document);
+
+    if (!await ConfirmAndCloseDocumentsAsync(documents))
+      return false;
+
+    SolutionExplorer.ClearWorkspace();
+    SetStartupProject(null, manifestOpen: false);
+
+    _events?.Publish(new WorkspaceClosedEvent());
+
+    return true;
+  }
+
+  /// <summary>Returns the outgoing workspace root, skipping initial opens and refreshes of the same path.</summary>
+  /// <param name="destination">Validated folder or manifest path to open.</param>
+  private WorkspaceNode? WorkspaceToReplace(string destination)
+  {
+    if (SolutionExplorer.Roots is not [var root])
+      return null;
+
+    return SameSource(Path.TrimEndingDirectorySeparator(root.Path), Path.TrimEndingDirectorySeparator(destination))
+      ? null
+      : root;
   }
 }

@@ -13,8 +13,8 @@ namespace Zero.Ide.ViewModels;
 
 public sealed class SolutionExplorerViewModel : Tool
 {
-  private readonly Func<string, Task> _openFile;
   private readonly Func<string, bool> _isProject;
+  private readonly Func<string, Task> _openFile;
   private string? _manifestPath;
   private WorkspaceNode? _renamingNode;
   private WorkspaceNode? _selectedNode;
@@ -79,11 +79,20 @@ public sealed class SolutionExplorerViewModel : Tool
       .ObservesProperty(() => SelectedNode);
   }
 
+  /// <summary>Gets whether the selection can receive a new file.</summary>
+  public bool CanAddFile => CmdNewFile != null && SelectedNode is { IsProject: true };
+
+  /// <summary>Gets whether a solution or standalone project is open, regardless of the selected tree item.</summary>
+  public bool CanCloseManifest => _manifestPath is not null && Roots.Count > 0;
+
   /// <summary>Gets whether a folder can be saved as a new solution.</summary>
-  public bool CanSaveFolderAsSolution => _manifestPath is null && _workspacePath is not null;
+  public bool CanSaveFolderAsSolution => IsFolderOpen;
 
   /// <summary>Gets whether the selected project belongs to an open solution.</summary>
   public bool CanSetStartupProject => SelectedNode is { IsProject: true } && SolutionPath is not null;
+
+  /// <summary>Gets the close command label for the root manifest.</summary>
+  public string CloseManifestHeader => SolutionPath is not null ? "Close Solution" : "Close Project";
 
   /// <summary>Gets the command that discards the inline filename without changing the underlying file.</summary>
   public DelegateCommand<WorkspaceNode> CmdCancelRename { get; }
@@ -93,9 +102,6 @@ public sealed class SolutionExplorerViewModel : Tool
 
   /// <summary>Gets the shell command for adding a file to the selected project.</summary>
   public DelegateCommand? CmdNewFile { get; }
-
-  /// <summary>Gets whether the selection can receive a new file.</summary>
-  public bool CanAddFile => CmdNewFile != null && SelectedNode is { IsProject: true };
 
   public DelegateCommand CmdOpenFolder { get; }
 
@@ -115,6 +121,9 @@ public sealed class SolutionExplorerViewModel : Tool
 
   /// <summary>Gets the command that makes a solution project the F5 target.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdSetStartupProject { get; }
+
+  /// <summary>Gets whether the open workspace is a folder, regardless of the selected tree item.</summary>
+  public bool IsFolderOpen => _manifestPath is null && _workspacePath is not null;
 
   /// <summary>Gets whether a solution or Zero project is selected.</summary>
   public bool IsManifestSelected =>
@@ -248,6 +257,9 @@ public sealed class SolutionExplorerViewModel : Tool
     if (root is not null)
       Roots.Add(root);
 
+    OnPropertyChanged(nameof(CanCloseManifest));
+    OnPropertyChanged(nameof(CloseManifestHeader));
+    OnPropertyChanged(nameof(IsFolderOpen));
     OnPropertyChanged(nameof(CanSaveFolderAsSolution));
   }
 }
