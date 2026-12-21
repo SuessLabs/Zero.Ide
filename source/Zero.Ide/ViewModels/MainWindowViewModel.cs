@@ -824,7 +824,13 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     foreach (var file in files)
     {
       if (Workspaces.IsManifest(file.Name))
-        await OpenManifestAsync(file.TryGetLocalPath() ?? throw new InvalidOperationException("Open a local solution or project file."));
+      {
+        var path = file.TryGetLocalPath()
+          ?? throw new InvalidOperationException("Open a local solution or project file.");
+
+        if (!await OpenManifestAsync(path))
+          return;
+      }
       else
         await OpenDocumentAsync(file);
     }

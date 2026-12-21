@@ -147,24 +147,12 @@ public partial class MainWindowViewModel
   /// <summary>Closes workspace tabs and returns to Welcome only after all save decisions succeed.</summary>
   private async Task CloseSolutionAsync()
   {
-    var root = SolutionExplorer.SelectedNode!;
-    var documents = new List<EditorDocument>();
-
-    foreach (var document in Documents)
-      if (document.File?.TryGetLocalPath() is { } path && ContainsWorkspaceFile(root, path))
-        documents.Add(document);
-
-    if (!await ConfirmAndCloseDocumentsAsync(documents))
+    var root = SolutionExplorer.Roots[0];
+    if (!await TryCloseManifestAsync(root))
       return;
 
-    var name = Path.GetFileName(root.Path);
-    SolutionExplorer.ClearWorkspace();
-    SetStartupProject(null, manifestOpen: false);
-
-    _events?.Publish(new WorkspaceClosedEvent());
-
     WelcomePageRequested?.Invoke();
-    Status = $"Closed {name}";
+    Status = $"Closed {Path.GetFileName(root.Path)}";
   }
 
   /// <summary>Opens a template draft or reflects a newly persisted file in the selected project and editor.</summary>
@@ -182,12 +170,14 @@ public partial class MainWindowViewModel
       {
         target.Children.Add(new WorkspaceNode(path, false));
         target.IsExpanded = true;
+
         if (target.IsStartupProject && _startupProject is { } startup)
           SetStartupProject(startup with { Files = [.. startup.Files, path] }, manifestOpen: true);
       }
 
       var file = await _dialogs.GetLocalFileAsync(path)
         ?? throw new IOException($"Created '{path}' but could not open it.");
+
       await OpenDocumentAsync(file);
     }
     else
@@ -207,20 +197,29 @@ public partial class MainWindowViewModel
     if (await _dialogs.ShowNewProjectAsync() is not { } path)
       return;
 
-    await OpenManifestAsync(path);
-    Status = $"Created {Path.GetFileName(path)}";
+    if (await OpenManifestAsync(path))
+      Status = $"Created {Path.GetFileName(path)}";
   }
 
   /// <summary>Opens a solution or project and makes its startup project available to the build commands.</summary>
   /// <param name="path">The local solution or project file to open.</param>
-  /// <returns>A task that completes after Solution Explorer is updated.</returns>
-  private async Task OpenManifestAsync(string path)
+  /// <returns>True if the manifest opened, or false if the user canceled the switch.</returns>
+  private async Task<bool> OpenManifestAsync(string path)
   {
     path = Path.GetFullPath(path);
+    // Validate the destination before prompting. Refreshing the same manifest keeps its tabs.
     var workspace = await Task.Run(() => Workspaces.Load(path));
+
+    if (_manifestOpen &&
+        SolutionExplorer.Roots is [var current] &&
+        !SameSource(current.Path, path) &&
+        !await TryCloseManifestAsync(current))
+      return false;
+
     ShowManifest(path, workspace);
     DockFactory.CloseWelcomePage();
     Status = $"Opened {Path.GetFileName(path)}";
+    return true;
   }
 
   private async Task OpenProjectAsync()
@@ -489,5 +488,27 @@ public partial class MainWindowViewModel
     RecentWorkspaces.Record(path, isFolder: false);
 
     _events?.Publish(new WorkspaceOpenedEvent(Path.GetDirectoryName(path)!));
+  }
+
+  /// <summary>Closes the loaded workspace and its tabs without changing the destination page.</summary>
+  /// <param name="root">The current manifest root, independent of the selected tree item.</param>
+  /// <returns>False if a save prompt or file picker was canceled.</returns>
+  private async Task<bool> TryCloseManifestAsync(WorkspaceNode root)
+  {
+    var documents = new List<EditorDocument>();
+
+    foreach (var document in Documents)
+      if (document.File?.TryGetLocalPath() is { } path && ContainsWorkspaceFile(root, path))
+        documents.Add(document);
+
+    if (!await ConfirmAndCloseDocumentsAsync(documents))
+      return false;
+
+    SolutionExplorer.ClearWorkspace();
+    SetStartupProject(null, manifestOpen: false);
+
+    _events?.Publish(new WorkspaceClosedEvent());
+
+    return true;
   }
 }
