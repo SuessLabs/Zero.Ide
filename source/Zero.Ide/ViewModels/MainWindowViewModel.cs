@@ -158,7 +158,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     CmdSaveSolutionAs = CreateCommand(SaveSolutionAsAsync, () => SolutionExplorer.IsSolutionSelected)
       .ObservesProperty(() => SolutionExplorer.IsSolutionSelected);
 
-    CmdCloseSolution = CreateCommand(CloseSolutionAsync, () => SolutionExplorer.CanCloseManifest)
+    CmdCloseFolder = CreateCommand(CloseWorkspaceAsync, () => SolutionExplorer.IsFolderOpen)
+      .ObservesProperty(() => SolutionExplorer.IsFolderOpen);
+
+    CmdCloseSolution = CreateCommand(CloseWorkspaceAsync, () => SolutionExplorer.CanCloseManifest)
       .ObservesProperty(() => SolutionExplorer.CanCloseManifest);
 
     // Initial active document

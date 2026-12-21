@@ -21,6 +21,9 @@ public partial class MainWindowViewModel
   /// <summary>Requests the window's add-in-backed Welcome Page after a workspace closes.</summary>
   internal event Action? WelcomePageRequested;
 
+  /// <summary>Gets the command that closes the open folder and returns to Welcome.</summary>
+  public DelegateCommand CmdCloseFolder { get; }
+
   /// <summary>Gets the command that closes a standalone project or solution root.</summary>
   public DelegateCommand CmdCloseSolution { get; }
 
@@ -145,14 +148,14 @@ public partial class MainWindowViewModel
   }
 
   /// <summary>Closes workspace tabs and returns to Welcome only after all save decisions succeed.</summary>
-  private async Task CloseSolutionAsync()
+  private async Task CloseWorkspaceAsync()
   {
     var root = SolutionExplorer.Roots[0];
     if (!await TryCloseWorkspaceAsync(root))
       return;
 
     WelcomePageRequested?.Invoke();
-    Status = $"Closed {Path.GetFileName(root.Path)}";
+    Status = $"Closed {root.Name}";
   }
 
   /// <summary>Opens a template draft or reflects a newly persisted file in the selected project and editor.</summary>

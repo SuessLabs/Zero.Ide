@@ -104,6 +104,9 @@
         <MenuItem Command="{Binding CmdSaveSolutionAs}"
                   Header="{Binding SolutionExplorer.SaveSolutionAsHeader}"
                   IsVisible="{Binding SolutionExplorer.IsSolutionSelected}" />
+        <MenuItem Command="{Binding CmdCloseFolder}"
+                  Header="Close Folder"
+                  IsVisible="{Binding SolutionExplorer.IsFolderOpen}" />
         <MenuItem Command="{Binding CmdCloseSolution}"
                   Header="{Binding SolutionExplorer.CloseManifestHeader}"
                   IsVisible="{Binding SolutionExplorer.CanCloseManifest}" />

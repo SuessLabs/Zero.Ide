@@ -86,7 +86,7 @@ public sealed class SolutionExplorerViewModel : Tool
   public bool CanCloseManifest => _manifestPath is not null && Roots.Count > 0 && ReferenceEquals(SelectedNode, Roots[0]);
 
   /// <summary>Gets whether a folder can be saved as a new solution.</summary>
-  public bool CanSaveFolderAsSolution => _manifestPath is null && _workspacePath is not null;
+  public bool CanSaveFolderAsSolution => IsFolderOpen;
 
   /// <summary>Gets whether the selected project belongs to an open solution.</summary>
   public bool CanSetStartupProject => SelectedNode is { IsProject: true } && SolutionPath is not null;
@@ -121,6 +121,9 @@ public sealed class SolutionExplorerViewModel : Tool
 
   /// <summary>Gets the command that makes a solution project the F5 target.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdSetStartupProject { get; }
+
+  /// <summary>Gets whether the open workspace is a folder, regardless of the selected tree item.</summary>
+  public bool IsFolderOpen => _manifestPath is null && _workspacePath is not null;
 
   /// <summary>Gets whether a solution or Zero project is selected.</summary>
   public bool IsManifestSelected =>
@@ -256,6 +259,7 @@ public sealed class SolutionExplorerViewModel : Tool
     if (root is not null)
       Roots.Add(root);
 
+    OnPropertyChanged(nameof(IsFolderOpen));
     OnPropertyChanged(nameof(CanSaveFolderAsSolution));
   }
 }
