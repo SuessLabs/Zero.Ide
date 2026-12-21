@@ -10,8 +10,8 @@
       <pages:GeneralOptionsView />
     </DataTemplate>
 
-    <DataTemplate DataType="options:EditorOptionsViewModel">
-      <pages:EditorOptionsView />
+    <DataTemplate DataType="options:OptionsOverviewViewModel">
+      <pages:OptionsOverviewView />
     </DataTemplate>
 
     <DataTemplate DataType="options:AppearanceOptionsViewModel">
@@ -65,7 +65,7 @@
       <TextBlock Text="Options"
                  FontSize="24"
                  FontWeight="SemiBold" />
-      <TextBlock Text="Configure the environment, compiler, and editor." Opacity="0.7" />
+      <TextBlock Text="Configure the environment, compilers, and editor." Opacity="0.7" />
     </StackPanel>
 
     <Border Grid.Row="1"

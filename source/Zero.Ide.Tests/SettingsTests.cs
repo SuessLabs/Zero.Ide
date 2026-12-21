@@ -121,6 +121,22 @@ public class SettingsTests
     Assert.AreEqual(expected, options.Editor.CodeCleanup.TrimTrailingWhitespaceOnSave);
   }
 
+  /// <summary>Checks that compiler add-ins share one parent and remain selectable by settings key.</summary>
+  [TestMethod]
+  public void CompilerAddinsShareCategory()
+  {
+    var options = new OptionsDialogViewModel(new IniSettingsService(_filePath), AddinHost.Default);
+    options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "NSIS" } });
+
+    var parent = options.Categories.Single(c => c.Title == "Compilers");
+    Assert.AreEqual(2, parent.Children.Count);
+    Assert.AreEqual("Zero Compiler", parent.Children[0].Title);
+    Assert.AreEqual("NSIS", parent.Children[1].Title);
+    Assert.AreSame(parent.Children[1], options.SelectedCategory);
+    Assert.AreSame(parent.Children[0].Page, parent.Page);
+    Assert.IsFalse(options.Categories.Any(c => c.Key is "Compiler" or "NSIS"));
+  }
+
   /// <summary>Checks legacy path loading, validation, Apply and explicit clearing through the add-in page.</summary>
   [TestMethod]
   public void CompilerOptionsMigrateOnApply()
@@ -130,7 +146,7 @@ public class SettingsTests
     File.WriteAllText(_filePath, $"[Compiler]\nPath={path}\n");
     var service = new IniSettingsService(_filePath);
 
-    Assert.IsFalse(new OptionsDialogViewModel(service).Categories.Any(c => c.Key == "Compiler"));
+    Assert.IsFalse(new OptionsDialogViewModel(service).Categories.Any(c => c.Title == "Compilers"));
 
     var options = new OptionsDialogViewModel(service, AddinHost.Default);
     options.OnDialogOpened(new DialogParameters());
@@ -143,7 +159,7 @@ public class SettingsTests
     field.Value = "missing";
     options.CmdApply.Execute();
 
-    Assert.AreEqual("Zero (Language)", options.PageTitle);
+    Assert.AreEqual("Zero Compiler", options.PageTitle);
     Assert.IsFalse(string.IsNullOrEmpty(options.ErrorMessage));
     Assert.DoesNotContain("[Addin.Compiler]", File.ReadAllText(_filePath));
 
@@ -413,7 +429,7 @@ public class SettingsTests
         var general = view.GetVisualDescendants().OfType<GeneralOptionsView>().Single();
         general.GetVisualDescendants().OfType<CheckBox>().First().IsChecked = false;
 
-        tree.SelectedItem = options.Categories.Single(c => c.Key == "Compiler");
+        tree.SelectedItem = options.Categories.Single(c => c.Title == "Compilers").Children.Single(c => c.Key == "Compiler");
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var field = CompilerField(options);
@@ -490,5 +506,5 @@ public class SettingsTests
   /// <summary>Gets the executable field contributed by the packaged ZeroCompiler add-in.</summary>
   /// <param name="options">Dialog containing discovered pages.</param>
   private static AddinOptionField CompilerField(OptionsDialogViewModel options) =>
-    ((AddinOptionsViewModel)options.Categories.Single(c => c.Key == "Compiler").Page).Fields.Single();
+    ((AddinOptionsViewModel)options.Categories.Single(c => c.Title == "Compilers").Children.Single(c => c.Key == "Compiler").Page).Fields.Single();
 }

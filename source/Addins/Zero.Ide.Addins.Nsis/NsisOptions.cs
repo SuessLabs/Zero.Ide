@@ -23,5 +23,8 @@ public sealed class NsisOptions : IOptionsPageProvider
 
   public string Key => "NSIS";
 
+  /// <inheritdoc />
+  public string ParentCategory => "Compilers";
+
   public string Title => "NSIS";
 }

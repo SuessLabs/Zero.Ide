@@ -190,7 +190,7 @@ public partial class MainWindowViewModel
   {
     var mapPath = executable + DebugMap.Extension;
     if (!File.Exists(mapPath))
-      throw new InvalidOperationException("The compiler did not produce debug information. Rebuild/update the Zero CLI selected in Tools > Options > Compiler; it must support --debug.");
+      throw new InvalidOperationException("The compiler did not produce debug information. Rebuild/update the Zero CLI selected in Tools > Options > Compilers > Zero Compiler; it must support --debug.");
 
     _debugMap = DebugMap.Load(mapPath);
 

@@ -12,7 +12,7 @@ Use a Windows x64 computer for this walkthrough and source debugging.
 2. Run the Windows x64 Zero IDE setup, which installs the IDE and the bundled
    compiler under a shared root. For a portable installation, extract the full
    archive and keep the `ide` and `bin` directories beside each other.
-3. Launch `ide/Zero.Ide.exe`. If needed, open **Tools > Options > Compiler**
+3. Launch `ide/Zero.Ide.exe`. If needed, open **Tools > Options > Compilers > Zero Compiler**
    to select `bin/zero.exe`. The IDE discovers the sibling compiler when the
    compiler setting is blank.
 

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Prism.Commands;
 using Prism.Dialogs;
 using Zero.Ide.Addins;
+using Zero.Ide.Extensibility;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels.Options;
 
@@ -34,26 +35,47 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     List<OptionsCategory> categories =
     [
       new("environment", "Environment", General) { Children = [new("general", "General", General)] },
-      new("editor", "Editor", Editor)
-      {
-        Children =
-        [
-          new("appearance", "Appearance", Editor.Appearance),
-          new("indentation", "Indentation", Editor.Indentation),
-          new("cleanup", "Code Cleanup", Editor.CodeCleanup),
-        ],
-      },
+      OptionsCategory.Overview("editor", "Editor",
+      [
+        new("appearance", "Appearance", Editor.Appearance),
+        new("indentation", "Indentation", Editor.Indentation),
+        new("cleanup", "Code Cleanup", Editor.CodeCleanup),
+      ]),
     ];
 
     try
     {
       if (addins is not null)
+      {
+        var groups = new Dictionary<string, List<IOptionsPageProvider>>(StringComparer.OrdinalIgnoreCase);
         foreach (var provider in addins.GetOptionsPages())
         {
-          var page = new AddinOptionsViewModel(provider);
-          if (_addinPages.TryAdd(provider.Key, page))
-            categories.Add(new OptionsCategory(provider.Key, provider.Title, page));
+          var parent = provider.ParentCategory?.Trim() ?? string.Empty;
+          if (!groups.TryGetValue(parent, out var providers))
+            groups.Add(parent, providers = []);
+
+          providers.Add(provider);
         }
+
+        foreach (var group in groups)
+        {
+          var pages = new List<OptionsCategory>();
+          if (group.Key.Length > 0)
+            group.Value.Sort((a, b) => a.Order.CompareTo(b.Order));
+
+          foreach (var provider in group.Value)
+          {
+            var page = new AddinOptionsViewModel(provider);
+            if (_addinPages.TryAdd(provider.Key, page))
+              pages.Add(new OptionsCategory(provider.Key, provider.Title, page));
+          }
+
+          if (string.IsNullOrWhiteSpace(group.Key))
+            categories.AddRange(pages);
+          else if (pages.Count > 0)
+            categories.Add(OptionsCategory.Overview(group.Key, group.Key, pages));
+        }
+      }
     }
     catch (Exception ex)
     {
@@ -122,15 +144,32 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     SelectedCategory = Categories[0].Children[0];
     var categoryKey = parameters.GetValue<string>(CategoryKeyParameter);
 
-    foreach (var category in Categories)
-      if (category.Key.Equals(categoryKey, StringComparison.OrdinalIgnoreCase))
-      {
-        SelectedCategory = category;
-        break;
-      }
+    if (!string.IsNullOrWhiteSpace(categoryKey))
+      SelectCategory(categoryKey);
 
     ErrorMessage = _settings.LoadError ?? string.Empty;
     StatusMessage = string.Empty;
+  }
+
+  /// <summary>Selects a page by its stable settings key, including pages under shared categories.</summary>
+  /// <param name="key">Key requested by a shortcut or a page reporting a validation error.</param>
+  private void SelectCategory(string key)
+  {
+    foreach (var category in Categories)
+    {
+      if (category.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+      {
+        SelectedCategory = category;
+        return;
+      }
+
+      foreach (var child in category.Children)
+        if (child.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+        {
+          SelectedCategory = child;
+          return;
+        }
+    }
   }
 
   /// <summary>Guards the dialog while a file or folder picker is open.</summary>
@@ -173,9 +212,7 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
         if (page.Value.Validate(values) is { } error)
         {
           ErrorMessage = error;
-          foreach (var category in Categories)
-            if (ReferenceEquals(category.Page, page.Value))
-              SelectedCategory = category;
+          SelectCategory(page.Key);
           return false;
         }
 

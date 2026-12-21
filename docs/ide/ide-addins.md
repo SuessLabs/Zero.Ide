@@ -72,8 +72,10 @@ Register an `IOptionsPageProvider` under `/Zero/Ide/OptionsPages` and match its 
 </Extension>
 ```
 
-* ZeroCompiler provides **Tools > Options > Compiler**. Its `Path` field uses `FilePatterns` for executable selection. The IDE reads older `[Compiler]` settings until Apply or OK writes `[Addin.Compiler]`. The new section takes precedence even when the path is cleared.
-* NSIS uses `BrowseFolder` to select the directory containing `makensis.exe` and saves the path under `[Addin.NSIS]`.
+Set `IOptionsPageProvider.ParentCategory` to `"Compilers"` to place a page alongside the other compilers. Leave it null for a top-level page. The IDE groups pages by parent label and displays the lowest `Order` first. Selecting the parent shows all registered pages in tree order with bold, underlined headings. Edits are shared between the overview and each child page. Keep the provider’s `Key` stable when changing the title or parent so existing profiles and shortcuts continue to work.
+
+* ZeroCompiler provides **Tools > Options > Compilers > Zero Compiler**. Its `Path` field uses `FilePatterns` for executable selection. The IDE reads older `[Compiler]` settings until Apply or OK writes `[Addin.Compiler]`. The new section takes precedence even when the path is cleared.
+* NSIS provides **Tools > Options > Compilers > NSIS** and uses `BrowseFolder` to select the directory containing `makensis.exe` and saves the path under `[Addin.NSIS]`.
 * Use `IdeOption.DefaultValue` for an empty field and `IProjectBinding.DefaultCompilerPath` for builds before the user opens Options. ZeroCompiler looks for the CLI in the sibling `bin` directory in both cases. Return a validation message from `Validate` to prevent saving an invalid draft.
 
 ### Editor extensions and syntax bundles

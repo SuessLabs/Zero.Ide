@@ -13,6 +13,12 @@ public interface IOptionsPageProvider
   string Key { get; }
   string Title { get; }
 
+  /// <summary>Gets the shared parent category label, or null for a top-level page.</summary>
+  string? ParentCategory => null;
+
+  /// <summary>Gets the display order within the parent category, lowest first.</summary>
+  int Order => 0;
+
   /// <summary>Returns a validation message or null when the draft is valid.</summary>
   string? Validate(IReadOnlyDictionary<string, string> values) => null;
 }
