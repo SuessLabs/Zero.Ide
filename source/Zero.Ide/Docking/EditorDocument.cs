@@ -11,6 +11,7 @@ namespace Zero.Ide.Docking;
 
 public sealed class EditorDocument : Document, IDisposable
 {
+  private IStorageFile? _file;
   public const string ModifiedSuffix = "*";
 
   public EditorDocument(EditorViewModel editor)
@@ -30,7 +31,15 @@ public sealed class EditorDocument : Document, IDisposable
 
   public EditorViewModel Editor { get; }
 
-  public IStorageFile? File { get; set; }
+  public IStorageFile? File
+  {
+    get => _file;
+    set
+    {
+      _file = value;
+      Editor.LocalFilePath = value?.TryGetLocalPath();
+    }
+  }
 
   public void Dispose()
   {

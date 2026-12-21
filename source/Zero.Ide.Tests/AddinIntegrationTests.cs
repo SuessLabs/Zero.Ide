@@ -193,6 +193,13 @@ public class AddinIntegrationTests
     var command = host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "packages"))
       .Single(item => item.Label == "Git");
 
+    var baseline = host.GetEditorChangeBaselineProvider();
+    Assert.IsNotNull(baseline);
+    Assert.AreEqual("ret", await baseline.ReadBaselineAsync(Path.Combine(workspace, "tracked.zasm"), default));
+    Assert.AreEqual(string.Empty, await baseline.ReadBaselineAsync(Path.Combine(workspace, "café.zasm"), default));
+    Assert.AreEqual("nop", await baseline.ReadBaselineAsync(Path.Combine(workspace, "new name.zasm"), default));
+    Assert.IsNull(await baseline.ReadBaselineAsync(Path.Combine(outside, "local.zasm"), default));
+
     await HeadlessTest.RunAsync(async () =>
     {
       using var events = new IdeEventService();

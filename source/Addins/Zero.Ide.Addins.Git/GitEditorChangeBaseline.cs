@@ -1,0 +1,62 @@
+// Copyright Xeno Innovations, Inc. 2026
+// See the LICENSE file in the project root for more information.
+
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Zero.Ide.Extensibility;
+
+namespace Zero.Ide.Addins.Git;
+
+/// <summary>Compares local files with their committed content in Git.</summary>
+public sealed class GitEditorChangeBaseline : IEditorChangeBaselineProvider
+{
+  public async Task<string?> ReadBaselineAsync(string filePath, CancellationToken cancellationToken)
+  {
+    var directory = Path.GetDirectoryName(filePath)!;
+    var (exitCode, output, _) = await GitStatus.RunAsync(directory, ["rev-parse", "--show-toplevel"], cancellationToken)
+      .ConfigureAwait(false);
+
+    if (exitCode != 0)
+      return null;
+
+    var root = output.TrimEnd('\r', '\n');
+    var relative = Path.GetRelativePath(root, filePath);
+
+    if (Path.IsPathRooted(relative) || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+      return null;
+
+    relative = relative.Replace(Path.DirectorySeparatorChar, '/');
+    var committed = await GitStatus.RunAsync(root, ["show", "HEAD:" + relative], cancellationToken).ConfigureAwait(false);
+
+    if (committed.ExitCode == 0)
+      return committed.Output.Contains('\0') ? null : committed.Output;
+
+    // Without a committed version, a staged addition or an unignored new file has an empty baseline.
+    var status = await GitStatus.RunAsync(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", relative],
+      cancellationToken).ConfigureAwait(false);
+
+    if (status.ExitCode != 0 || status.Output.Length < 2)
+      return null;
+
+    if (status.Output.StartsWith("?? ", StringComparison.Ordinal))
+      return string.Empty;
+
+    if (status.Output[0] is not ('A' or 'R'))
+      return null;
+
+    // A path-limited status can report a rename as an addition because it omits the old path.
+    var changes = await GitStatus.ReadAsync(root, cancellationToken).ConfigureAwait(false);
+    foreach (var change in changes.Files)
+    {
+      if (!change.Staged || change.Path != relative || change.OriginalPath is not { } original)
+        continue;
+
+      var prior = await GitStatus.RunAsync(root, ["show", "HEAD:" + original], cancellationToken).ConfigureAwait(false);
+      return prior.ExitCode == 0 && !prior.Output.Contains('\0') ? prior.Output : null;
+    }
+
+    return string.Empty;
+  }
+}

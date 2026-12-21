@@ -22,9 +22,9 @@ public sealed class AddinHost : IDisposable
 
   private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
 
-  private const string ProjectBindingsPath = "/Zero/Ide/ProjectBindings";
-
   private const string EditorBundlesPath = "/Zero/Ide/Editor/Bundles";
+
+  private const string EditorChangesBaselinePath = "/Zero/Ide/Editor/ChangeBaselines";
 
   private const string FileTemplatesPath = "/Zero/Ide/FileTemplates";
 
@@ -32,22 +32,22 @@ public sealed class AddinHost : IDisposable
 
   private const string OptionsPagesPath = "/Zero/Ide/OptionsPages";
 
+  private const string ProjectBindingsPath = "/Zero/Ide/ProjectBindings";
+
   private const string ProjectTemplatesPath = "/Zero/Ide/ProjectTemplates";
 
-  private const string TextEditorExtensionsPath = "/Zero/Ide/TextEditorExtensions";
+  private const string IdeTextEditorExtensionsPath = "/Zero/Ide/TextEditorExtensions";
 
   private const string WelcomeNewsProvidersPath = "/Zero/Ide/WelcomePage/NewsProviders";
 
   private const string WelcomePageProvidersPath = "/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider";
 
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
-
   private readonly Dictionary<string, ICompilerProvider> _compilers = [];
-
   private readonly AddinEngine _engine = new();
+  private readonly Lazy<ProjectWorkspaceLoader> _workspaces;
 
   private bool _disposed;
-  private readonly Lazy<ProjectWorkspaceLoader> _workspaces;
   private Dictionary<string, IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
   private Dictionary<string, IEditorSyntaxBundle>? _editorSyntaxBundles;
   private Dictionary<string, FileTemplate[]>? _fileTemplates;
@@ -161,13 +161,22 @@ public sealed class AddinHost : IDisposable
   /// <summary>Activates the compiler selected by the default project binding.</summary>
   public ICompilerProvider GetDefaultCompiler() => GetCompiler(Workspaces.Bindings.DefaultBinding.CompilerId);
 
+  /// <summary>Loads the first available editor change baseline provider.</summary>
+  /// <returns>The provider that can create a baseline for the current editor content.</returns>
+  public IEditorChangeBaselineProvider? GetEditorChangeBaselineProvider()
+  {
+    EnsureDefaultRegistry();
+    var providers = ReadContributions<IEditorChangeBaselineProvider>(EditorChangesBaselinePath);
+    return providers.Count > 0 ? providers[0] : null;
+  }
+
   /// <summary>Finds the IntelliSense provider registered for a file extension, including its leading dot.</summary>
   public IEditorIntelliSenseProvider? GetEditorIntelliSenseProvider(string extension)
   {
     EnsureDefaultRegistry();
 
     _editorIntelliSenseProviders ??= ReadEditorExtensions<IEditorIntelliSenseProvider>(
-      TextEditorExtensionsPath, static provider => provider.FileExtensions);
+      IdeTextEditorExtensionsPath, static provider => provider.FileExtensions);
     return _editorIntelliSenseProviders.GetValueOrDefault(extension);
   }
 

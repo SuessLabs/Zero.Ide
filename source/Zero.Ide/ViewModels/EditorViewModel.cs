@@ -20,6 +20,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
   private int _executionLine;
   private string _fileName = "Untitled";
   private bool _isDebugReadOnly;
+  private string? _localFilePath;
   private int _revision;
   private string _savedText = string.Empty;
   private string _searchText = string.Empty;
@@ -91,7 +92,17 @@ public class EditorViewModel : ViewModelBase, IDisposable
     }
   }
 
+  internal string? LocalFilePath
+  {
+    get => _localFilePath;
+    set => SetProperty(ref _localFilePath, value);
+  }
+
+  internal string OpenedText { get; private set; } = string.Empty;
+
   internal Func<string?>? ReadProjectEntryText { get; set; }
+
+  internal string SavedText => _savedText;
 
   internal ISettingsService? SettingsService => _settingsService;
 
@@ -145,7 +156,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
     _executableLines = null;
     ExecutionLine = 0;
 
-    _savedText = text;
+    OpenedText = _savedText = text;
 
     _document.TextChanged -= OnTextChanged;
     _document.Changing -= OnDocumentChanging;
@@ -168,6 +179,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
     _savedText = savedText;
     FileName = fileName;
 
+    RaisePropertyChanged(nameof(SavedText));
     RaisePropertyChanged(nameof(IsModified));
   }
 
