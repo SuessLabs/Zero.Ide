@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,8 +11,26 @@ using Zero.Ide.Extensibility;
 namespace Zero.Ide.Addins.Git;
 
 /// <summary>Compares local files with their committed content in Git.</summary>
-public sealed class GitEditorChangeBaseline : IEditorChangeBaselineProvider
+public sealed class GitEditorChangeBaseline : IEditorChangeBaselineProvider, IOptionsPageProvider
 {
+  private const string TrackChanges = "TrackChanges";
+
+  public IReadOnlyList<IdeOption> Fields { get; } =
+  [
+    new(TrackChanges, "Track Changes", IsCheckBox: true) { DefaultValue = "true" },
+  ];
+
+  public string Key => OptionsKey;
+
+  public string OptionsKey => "git-change-tracking";
+
+  public string ParentCategory => "editor";
+
+  public string Title => "Change Tracking";
+
+  public bool IsTrackingEnabled(IReadOnlyDictionary<string, string> settings) =>
+    !bool.TryParse(settings.GetValueOrDefault(TrackChanges), out var enabled) || enabled;
+
   public async Task<string?> ReadBaselineAsync(string filePath, CancellationToken cancellationToken)
   {
     var directory = Path.GetDirectoryName(filePath)!;

@@ -14,4 +14,8 @@
   <Extension path="/Zero/Ide/Editor/ChangeBaselines">
     <Provider id="Zero.Ide.Git.EditorChangeBaseline" class="Zero.Ide.Addins.Git.GitEditorChangeBaseline" />
   </Extension>
+
+  <Extension path="/Zero/Ide/OptionsPages">
+    <OptionsPage id="Zero.Ide.Git.ChangeTrackingOptions" class="Zero.Ide.Addins.Git.GitEditorChangeBaseline" />
+  </Extension>
 </Addin>

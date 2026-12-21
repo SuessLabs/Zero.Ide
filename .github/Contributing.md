@@ -17,7 +17,7 @@ We reserve the right to close your "_issue_" or feature request if:
 
 ## "Keep It Lite"
 
-"_Keep it Lite" simply means:
+"_Keep it Lite_" simply means:
 
 * Does **NOT** use System.Linq
 * Must be AOT (ahead-of-time) complation friendly

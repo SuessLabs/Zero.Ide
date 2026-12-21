@@ -35,7 +35,7 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     List<OptionsCategory> categories =
     [
       new("environment", "Environment", General) { Children = [new("general", "General", General)] },
-      OptionsCategory.Overview("editor", "Editor",
+      OptionsCategory.Overview("editor", "Text Editor",
       [
         new("appearance", "Appearance", Editor.Appearance),
         new("indentation", "Indentation", Editor.Indentation),
@@ -73,7 +73,7 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
           if (string.IsNullOrWhiteSpace(group.Key))
             categories.AddRange(pages);
           else if (pages.Count > 0)
-            categories.Add(OptionsCategory.Overview(group.Key, group.Key, pages));
+            AddGroupedPages(categories, group.Key, pages);
         }
       }
     }
@@ -119,6 +119,23 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
   public string StatusMessage { get => _statusMessage; private set => SetProperty(ref _statusMessage, value); }
 
   public bool CanCloseDialog() => !IsBrowsing;
+
+  private static void AddGroupedPages(List<OptionsCategory> categories, string parent, List<OptionsCategory> pages)
+  {
+    var index = categories.FindIndex(category => category.Key.Equals(parent, StringComparison.OrdinalIgnoreCase) ||
+      category.Title.Equals(parent, StringComparison.OrdinalIgnoreCase));
+    if (index < 0)
+    {
+      categories.Add(OptionsCategory.Overview(parent, parent, pages));
+      return;
+    }
+
+    var category = categories[index];
+    List<OptionsCategory> children = [.. category.Children, .. pages];
+    categories[index] = category.Page is OptionsOverviewViewModel
+      ? OptionsCategory.Overview(category.Key, category.Title, children)
+      : category with { Children = children };
+  }
 
   public void OnDialogClosed()
   {
