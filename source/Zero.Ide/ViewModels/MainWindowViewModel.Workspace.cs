@@ -250,7 +250,7 @@ public partial class MainWindowViewModel
       }
 
       if (item.IsFolder)
-        OpenWorkspaceFolder(item.Path);
+        await OpenWorkspaceFolderAsync(item.Path);
       else
         await OpenManifestAsync(item.Path);
     }
@@ -264,11 +264,21 @@ public partial class MainWindowViewModel
     }
   }
 
-  private void OpenWorkspaceFolder(string path)
+  /// <summary>Opens a folder after confirming any changes in the current project or solution.</summary>
+  /// <param name="path">Folder selected by the picker or the recent workspace list.</param>
+  private async Task OpenWorkspaceFolderAsync(string path)
   {
     path = Path.GetFullPath(path);
     if (!Directory.Exists(path))
       throw new DirectoryNotFoundException($"The workspace folder is unavailable: {path}");
+
+    if (_manifestOpen && SolutionExplorer.Roots is [var current])
+    {
+      if (!await TryCloseManifestAsync(current))
+        return;
+
+      DockFactory.CloseWelcomePage();
+    }
 
     SolutionExplorer.LoadFolder(path);
     SetStartupProject(null, manifestOpen: false);

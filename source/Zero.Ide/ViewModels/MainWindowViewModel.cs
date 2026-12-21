@@ -862,7 +862,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   {
     var path = await _dialogs.OpenFolderAsync();
     if (path is not null)
-      OpenWorkspaceFolder(path);
+      await OpenWorkspaceFolderAsync(path);
   }
 
   private void RemoveDocument(EditorDocument document)
