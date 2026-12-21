@@ -148,8 +148,8 @@ public class BuildTests
       dialogs.Setup(d => d.OpenFolderAsync()).ReturnsAsync(folder);
       dialogs.Setup(d => d.SaveSolutionFileAsync("workspace.zero", folder)).ReturnsAsync(CreateFile(solution).Object);
       dialogs.Setup(d => d.SaveSolutionFileAsync("Workspace.zero", folder)).ReturnsAsync(CreateFile(copy).Object);
-      var current = IdeSettings.Default with { CompilerPath = "compiler" };
-      var settings = Mock.Of<ISettingsService>(s => s.Ide == current);
+      var settings = Mock.Of<ISettingsService>(s => s.Ide == IdeSettings.Default);
+      Mock.Get(settings).Setup(s => s.ReadAddinOptions("Compiler")).Returns(new Dictionary<string, string> { ["Path"] = "compiler" });
       var compiler = new Mock<ICompilerService>(MockBehavior.Strict);
       var runner = new Mock<IProgramRunner>(MockBehavior.Strict);
       var output = Path.Combine(second, "program.exe");
@@ -439,8 +439,8 @@ public class BuildTests
             var compiler = new Mock<ICompilerService>(MockBehavior.Strict);
             var runner = new Mock<IProgramRunner>(MockBehavior.Strict);
             var dialogs = CreateDialogs(null);
-            var current = IdeSettings.Default with { CompilerPath = "compiler" };
-            var settings = Mock.Of<ISettingsService>(s => s.Ide == current);
+            var settings = Mock.Of<ISettingsService>(s => s.Ide == IdeSettings.Default);
+            Mock.Get(settings).Setup(s => s.ReadAddinOptions("Compiler")).Returns(new Dictionary<string, string> { ["Path"] = "compiler" });
             var output = Path.Combine(project.FullName, "program.exe");
 
             compiler.Setup(c => c.BuildAsync("compiler", entryPath, "Debug", false,
@@ -614,7 +614,8 @@ public class BuildTests
     var settings = new Mock<ISettingsService>();
     settings
       .SetupGet(s => s.Ide)
-      .Returns(IdeSettings.Default with { CompilerPath = "compiler", TrimTrailingWhitespaceOnSave = true });
+      .Returns(IdeSettings.Default with { TrimTrailingWhitespaceOnSave = true });
+    settings.Setup(s => s.ReadAddinOptions("Compiler")).Returns(new Dictionary<string, string> { ["Path"] = "compiler" });
 
     return new EditorViewModel(settings.Object);
   }

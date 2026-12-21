@@ -24,11 +24,12 @@
     <FileTemplate id="Zero.Ide.Nsis.Language" file="Templates/NsisLanguage.xft.xml" />
   </Extension>
 
-  <!-- Register ICompilerProvider for building projects -->
+  <!-- Register ProjectBinding for NSIS projects -->
   <Extension path="/Zero/Ide/ProjectBindings">
     <ProjectBinding id="Zero.Ide.Project.Nsis" class="Zero.Ide.Addins.Nsis.NsisProjectBinding" />
   </Extension>
 
+  <!-- Register ICompilerProvider for building projects -->
   <Extension path="/Zero/Ide/CompilerProviders">
     <CompilerProvider id="Zero.Ide.Compiler.Nsis" class="Zero.Ide.Addins.Nsis.NsisCompiler" />
   </Extension>

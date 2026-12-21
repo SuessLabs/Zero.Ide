@@ -8,7 +8,6 @@ using System.Xml;
 using System.Xml.Linq;
 using Zero.Assembly;
 using Zero.Ide.Extensibility;
-using Zero.Ide.Models;
 
 namespace Zero.Ide.Addins.ZeroCompiler;
 

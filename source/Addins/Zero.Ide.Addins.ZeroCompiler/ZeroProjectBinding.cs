@@ -15,30 +15,36 @@ public sealed class ZeroProjectBinding : IProjectBinding
   /// <summary>Zero assembly source accepted by the CLI.</summary>
   public const string Assembly = ".zasm";
 
-  /// <summary>Zero source recognized by the project model.</summary>
-  public const string Source = ".zsrc";
-
   /// <summary>Shared assembly header.</summary>
   public const string Header = ".zh";
 
-  /// <inheritdoc />
-  public string ProjectExtension => ".zproj";
-
-  /// <inheritdoc />
-  public string EntryElement => "Entry";
+  /// <summary>Zero source recognized by the project model.</summary>
+  public const string Source = ".zsrc";
 
   /// <inheritdoc />
   public string CompilerId => "Zero.Ide.Compiler.Zero";
 
   /// <inheritdoc />
-  public bool SupportsDebugging => true;
+  public string DefaultCompilerPath => ZeroCompilerOptions.FindInstalledCompiler(AppContext.BaseDirectory);
+
+  /// <inheritdoc />
+  public string EntryElement => "Entry";
+
+  /// <inheritdoc />
+  public IReadOnlyList<ProjectFileType> FileTypes { get; } =
+    [new(Assembly, true, "zero-assembly"), new(Source, Icon: "zero-source"), new(Header)];
 
   /// <inheritdoc />
   public bool IsDefault => true;
 
   /// <inheritdoc />
-  public IReadOnlyList<ProjectFileType> FileTypes { get; } =
-    [new(Assembly, true, "zero-assembly"), new(Source, Icon: "zero-source"), new(Header)];
+  public string OptionsKey => ZeroCompilerOptions.SectionKey;
+
+  /// <inheritdoc />
+  public string ProjectExtension => ".zproj";
+
+  /// <inheritdoc />
+  public bool SupportsDebugging => true;
 
   /// <inheritdoc />
   public ProjectEntry ReadEntry(XElement project)

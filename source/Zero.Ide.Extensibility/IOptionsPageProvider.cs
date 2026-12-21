@@ -21,5 +21,11 @@ public interface IOptionsPageProvider
 public sealed record IdeOption(string Key, string Label, bool IsCheckBox = false, string? Hint = null, bool IsEnabled = true)
 {
   public bool BrowseFolder { get; init; }
+  /// <summary>Gets the file picker patterns, or null to omit file selection.</summary>
+  public IReadOnlyList<string>? FilePatterns { get; init; }
+
+  /// <summary>Gets the initial value shown for an empty setting.</summary>
+  public string DefaultValue { get; init; } = string.Empty;
+
   public Uri? DownloadUri { get; init; }
 }

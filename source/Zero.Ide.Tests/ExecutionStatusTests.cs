@@ -232,7 +232,8 @@ public class ExecutionStatusTests
   private static MainWindowViewModel CreateShell(IIdeEventService events, ICompilerService compiler, IProgramRunner? runner = null)
   {
     var settings = new Mock<ISettingsService>();
-    settings.SetupGet(s => s.Ide).Returns(IdeSettings.Default with { CompilerPath = "compiler" });
+    settings.SetupGet(s => s.Ide).Returns(IdeSettings.Default);
+    settings.Setup(s => s.ReadAddinOptions("Compiler")).Returns(new Dictionary<string, string> { ["Path"] = "compiler" });
     var file = new Mock<IStorageFile>();
 
     file.SetupGet(f => f.Name).Returns("status" + ZeroProjectBinding.Assembly);

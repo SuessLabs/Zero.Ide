@@ -3,7 +3,7 @@
 
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
+using System.Threading.Tasks;
 using Prism.Commands;
 using Prism.Dialogs;
 using Zero.Ide.Addins;
@@ -18,24 +18,22 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
   internal const string CategoryKeyParameter = "category";
   private readonly Dictionary<string, AddinOptionsViewModel> _addinPages = new(StringComparer.OrdinalIgnoreCase);
   private readonly ISettingsService _settings;
+
   private string _errorMessage = string.Empty;
+  private bool _isBrowsing;
   private OptionsCategory? _selectedCategory;
   private string _statusMessage = string.Empty;
 
   /// <summary>Creates the option pages and the dialog's shared save commands.</summary>
   /// <param name="settings">The persisted IDE settings service.</param>
-  /// <param name="dialogs">The service used to browse for the compiler.</param>
   /// <param name="addins">The registry that supplies add-in pages.</param>
-  public OptionsDialogViewModel(ISettingsService settings, IEditorDialogService dialogs, AddinHost? addins = null)
+  public OptionsDialogViewModel(ISettingsService settings, AddinHost? addins = null)
   {
     _settings = settings;
-    Compiler = new CompilerOptionsViewModel(dialogs);
-    Compiler.PropertyChanged += OnCompilerPropertyChanged;
 
     List<OptionsCategory> categories =
     [
       new("environment", "Environment", General) { Children = [new("general", "General", General)] },
-      new("compiler", "Compiler", Compiler),
       new("editor", "Editor", Editor)
       {
         Children =
@@ -77,11 +75,10 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
   public DelegateCommand CmdApply { get; }
   public DelegateCommand CmdCancel { get; }
   public DelegateCommand CmdOk { get; }
-  public CompilerOptionsViewModel Compiler { get; }
   public EditorOptionsViewModel Editor { get; } = new();
   public string ErrorMessage { get => _errorMessage; private set => SetProperty(ref _errorMessage, value); }
   public GeneralOptionsViewModel General { get; } = new();
-  public bool IsBrowsing => Compiler.IsBrowsing;
+  public bool IsBrowsing { get => _isBrowsing; private set => SetProperty(ref _isBrowsing, value); }
   public string PageTitle => SelectedCategory?.Title ?? "Options";
   public DialogCloseListener RequestClose { get; }
 
@@ -110,7 +107,6 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     var settings = _settings.Ide;
     General.CheckForUpdatesOnStartup = settings.CheckForUpdatesOnStartup;
     General.IncludePrereleaseUpdates = settings.IncludePrereleaseUpdates;
-    Compiler.CompilerPath = settings.CompilerPath;
     Editor.Appearance.SelectTheme(settings.Theme);
     Editor.Appearance.FontFamily = settings.FontFamily;
     Editor.Appearance.FontSize = settings.FontSize;
@@ -137,21 +133,28 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     StatusMessage = string.Empty;
   }
 
-  /// <summary>Mirrors compiler browsing state and errors in the dialog footer.</summary>
-  /// <param name="sender">The compiler page that raised the notification.</param>
-  /// <param name="e">The property that changed.</param>
-  private void OnCompilerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+  /// <summary>Guards the dialog while a file or folder picker is open.</summary>
+  /// <param name="field">Draft option that receives the chosen local path.</param>
+  /// <param name="pick">Opens the picker and returns null on cancellation.</param>
+  internal async Task BrowseAsync(AddinOptionField field, Func<Task<string?>> pick)
   {
-    if (e.PropertyName == nameof(Compiler.IsBrowsing))
-    {
-      if (Compiler.IsBrowsing)
-        ErrorMessage = string.Empty;
+    if (IsBrowsing)
+      return;
 
-      RaisePropertyChanged(nameof(IsBrowsing));
-    }
-    else if (e.PropertyName == nameof(Compiler.BrowseError))
+    IsBrowsing = true;
+    ErrorMessage = StatusMessage = string.Empty;
+    try
     {
-      ErrorMessage = Compiler.BrowseError;
+      if (await pick() is { } path)
+        field.Value = path;
+    }
+    catch (Exception ex)
+    {
+      ErrorMessage = ex.Message;
+    }
+    finally
+    {
+      IsBrowsing = false;
     }
   }
 
@@ -183,7 +186,6 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
       {
         CheckForUpdatesOnStartup = General.CheckForUpdatesOnStartup,
         IncludePrereleaseUpdates = General.IncludePrereleaseUpdates,
-        CompilerPath = Compiler.CompilerPath.Trim(),
         Theme = Editor.Appearance.SelectedTheme.Value,
         FontFamily = Editor.Appearance.FontFamily.Trim(),
         FontSize = Editor.Appearance.FontSize,
@@ -193,6 +195,7 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
         WordWrap = Editor.Appearance.WordWrap,
         TrimTrailingWhitespaceOnSave = Editor.CodeCleanup.TrimTrailingWhitespaceOnSave,
       };
+
       if (addinOptions.Count > 0)
         _settings.Save(settings, addinOptions);
       else

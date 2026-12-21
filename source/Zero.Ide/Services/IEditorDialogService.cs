@@ -22,8 +22,6 @@ public sealed record NewFileResult(string Name, string Content, string? Path = n
 
 public interface IEditorDialogService
 {
-  Task<string?> BrowseCompilerAsync();
-
   void CloseWindow();
 
   Task<SaveChangesChoice> ConfirmSaveAsync(string fileName);

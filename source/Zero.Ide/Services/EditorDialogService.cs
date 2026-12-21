@@ -12,7 +12,6 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using Prism.Dialogs;
 using Zero.Ide.Addins;
-using Zero.Ide.Models;
 using Zero.Ide.ViewModels;
 using Zero.Ide.Views;
 
@@ -46,32 +45,6 @@ public class EditorDialogService : IEditorDialogService
   private static Window Owner =>
     (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow
     ?? throw new InvalidOperationException("The editor window is not available.");
-
-  public async Task<string?> BrowseCompilerAsync()
-  {
-    var desktop = Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
-    Window? activeWindow = null;
-    if (desktop is not null)
-      foreach (var window in desktop.Windows)
-        if (window.IsActive) activeWindow = window;
-
-    var owner = activeWindow ?? Owner;
-
-    var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-    {
-      Title = "Select Zero compiler executable",
-      AllowMultiple = false,
-      FileTypeFilter = OperatingSystem.IsWindows()
-        ? [new FilePickerFileType("Executables") { Patterns = ["*" + BuildConstants.WindowsExecutableExtension] }, FilePickerFileTypes.All]
-        : [FilePickerFileTypes.All],
-    });
-
-    if (files.Count == 0)
-      return null;
-
-    return files[0].TryGetLocalPath()
-      ?? throw new InvalidOperationException("Select a local compiler executable.");
-  }
 
   public void CloseWindow() => Owner.Close();
 

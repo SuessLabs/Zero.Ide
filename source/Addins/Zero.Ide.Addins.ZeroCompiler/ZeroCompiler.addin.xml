@@ -2,6 +2,7 @@
        version="1.0"
        name="Zero Compiler"
        category="Build Tools"
+       author="Damian Suess"
        description="Provides the Zero compiler, ZASM syntax highlighting, and ZASM IntelliSense.">
   <Runtime>
     <Import assembly="Zero.Ide.Addins.ZeroCompiler.dll" />
@@ -11,11 +12,13 @@
     <Addin id="Zero.Ide" version="1.0" />
   </Dependencies>
 
+  <!-- New Project Template -->
   <Extension path="/Zero/Ide/ProjectTemplates">
     <ProjectTemplate id="Zero.Ide.ZeroCompiler.Console" file="Templates/ZeroAsm/Console.xpt.xml" />
     <ProjectTemplate id="Zero.Ide.ZeroCompiler.Empty" file="Templates/ZeroAsm/Empty.xpt.xml" />
   </Extension>
 
+  <!-- New File Template -->
   <Extension path="/Zero/Ide/FileTemplates">
     <FileTemplate id="Zero.Ide.ZeroCompiler.Console.File" file="Templates/ZeroAsm/Console.xft.xml" />
     <FileTemplate id="Zero.Ide.ZeroCompiler.Empty.File" file="Templates/ZeroAsm/Empty.xft.xml" />
@@ -23,18 +26,27 @@
     <FileTemplate id="Zero.Ide.ZeroCompiler.Source" file="Templates/ZeroAsm/Source.xft.xml" />
   </Extension>
 
+  <!-- New Project Binding -->
   <Extension path="/Zero/Ide/ProjectBindings">
     <ProjectBinding id="Zero.Ide.Project.ZeroCompiler" class="Zero.Ide.Addins.ZeroCompiler.ZeroProjectBinding" />
   </Extension>
 
+  <!-- Options Page -->
+  <Extension path="/Zero/Ide/OptionsPages">
+    <OptionsPage id="Zero.Ide.Options.ZeroCompiler" class="Zero.Ide.Addins.ZeroCompiler.ZeroCompilerOptions" />
+  </Extension>
+
+  <!-- Register ICompilerProvider for building projects -->
   <Extension path="/Zero/Ide/CompilerProviders">
     <CompilerProvider id="Zero.Ide.Compiler.Zero" class="Zero.Ide.Addins.ZeroCompiler.ZeroCompilerProvider" />
   </Extension>
 
+  <!-- Register IntelliSense -->
   <Extension path="/Zero/Ide/TextEditorExtensions">
     <Class id="Zero.Ide.IntelliSense.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmIntelliSenseProvider" />
   </Extension>
 
+  <!-- Register Syntax Highlighting Bundles -->
   <Extension path="/Zero/Ide/Editor/Bundles">
     <Bundle id="Zero.Ide.Highlighting.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmHighlighting" />
   </Extension>

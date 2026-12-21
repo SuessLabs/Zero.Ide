@@ -312,12 +312,12 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   internal ProjectWorkspaceLoader Workspaces => _executionCoordinator?.Workspaces ?? AddinHost.Default.Workspaces;
 
-  private IProjectBinding? TargetBinding =>
-    Workspaces.Bindings.Compiler(_startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath() ?? ActiveDocument?.Editor.FileName);
-
   private bool RunProjectOnF5 => (_manifestOpen || TargetBinding is { SupportsDebugging: false }) && !IsDebugging;
 
   private DelegateCommand StartCommand => RunProjectOnF5 ? CmdBuildAndRun : CmdDebugContinue;
+
+  private IProjectBinding? TargetBinding =>
+        Workspaces.Bindings.Compiler(_startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath() ?? ActiveDocument?.Editor.FileName);
 
   public void ActivateDocument(EditorDocument document)
   {
@@ -522,13 +522,28 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       var configuration = debugAfterBuild ? BuildConstants.DebugConfiguration : BuildConfiguration;
       var mode = debugAfterBuild ? BuildExecutionMode.Debug : runAfterBuild ? BuildExecutionMode.Run : BuildExecutionMode.Build;
 
-      string CompilerPath(string? key) => key is null
-        ? (project is null ? editor!.Settings : _settings?.Ide ?? Editor.Settings).CompilerPath
-        : _settings?.ReadAddinOptions(key).GetValueOrDefault("Path") ?? string.Empty;
+      string CompilerPath(IProjectBinding binding)
+      {
+        if (binding.OptionsKey is null)
+          binding = Workspaces.Bindings.DefaultBinding;
 
-      var optionsKey = TargetBinding?.OptionsKey;
+        var settings = _settings
+          ?? editor?.SettingsService
+          ?? Editor.SettingsService;
+
+        var path = binding.OptionsKey is { } key
+          ? settings?.ReadAddinOptions(key)?.GetValueOrDefault("Path")
+          : null;
+
+        return string.IsNullOrWhiteSpace(path)
+          ? binding.DefaultCompilerPath
+          : path;
+      }
+
+      var target = TargetBinding ?? Workspaces.Bindings.DefaultBinding;
+
       var request = new EditorExecutionRequest(
-        CompilerPath(optionsKey),
+        CompilerPath(target),
         configuration,
         cleanFirst,
         mode,
@@ -543,7 +558,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
           return document.File?.TryGetLocalPath()
             ?? throw new InvalidOperationException("Building requires a saved local file.");
         }, StartDebuggerAsync: LaunchDebuggerAsync, ProjectOptions: project?.Options)
-      { OptionsKey = optionsKey, ResolveCompilerPath = CompilerPath };
+      { OptionsKey = target.OptionsKey, ResolveCompilerPath = CompilerPath };
 
       var outcome = await _executionCoordinator!.ExecuteAsync(request, update =>
       {
