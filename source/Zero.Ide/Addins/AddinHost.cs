@@ -18,29 +18,7 @@ public sealed class AddinHost : IDisposable
 
   private const string AddinsPackagesFolder = "Packages";
 
-  private const string CommandsPath = "/Zero/Ide/Commands";
-
-  private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
-
-  private const string EditorBundlesPath = "/Zero/Ide/Editor/Bundles";
-
-  private const string EditorChangesBaselinePath = "/Zero/Ide/Editor/ChangeBaselines";
-
-  private const string FileTemplatesPath = "/Zero/Ide/FileTemplates";
-
   private const string OptionsAnchorId = "Zero.Ide.Tools.Options";
-
-  private const string OptionsPagesPath = "/Zero/Ide/OptionsPages";
-
-  private const string ProjectBindingsPath = "/Zero/Ide/ProjectBindings";
-
-  private const string ProjectTemplatesPath = "/Zero/Ide/ProjectTemplates";
-
-  private const string IdeTextEditorExtensionsPath = "/Zero/Ide/TextEditorExtensions";
-
-  private const string WelcomeNewsProvidersPath = "/Zero/Ide/WelcomePage/NewsProviders";
-
-  private const string WelcomePageProvidersPath = "/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider";
 
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
   private readonly Dictionary<string, ICompilerProvider> _compilers = [];
@@ -61,7 +39,7 @@ public sealed class AddinHost : IDisposable
     _workspaces = new Lazy<ProjectWorkspaceLoader>(() =>
     {
       EnsureDefaultRegistry();
-      return new ProjectWorkspaceLoader(new ProjectBindings(ReadContributions<IProjectBinding>(ProjectBindingsPath)));
+      return new ProjectWorkspaceLoader(new ProjectBindings(ReadContributions<IProjectBinding>(AddinPath.IdeProjectBindings)));
     });
   }
 
@@ -76,7 +54,7 @@ public sealed class AddinHost : IDisposable
   {
     EnsureDefaultRegistry();
 
-    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(WelcomePageProvidersPath, typeof(TypeExtensionNode)))
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(AddinPath.IdeWelcomePageProviders, typeof(TypeExtensionNode)))
     {
       try
       {
@@ -149,7 +127,7 @@ public sealed class AddinHost : IDisposable
     if (_compilers.TryGetValue(id, out var compiler))
       return compiler;
 
-    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(CompilerProvidersPath, typeof(TypeExtensionNode)))
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(AddinPath.IdeCompilerProviders, typeof(TypeExtensionNode)))
     {
       if (node.Id == id)
         return _compilers[id] = (ICompilerProvider)node.CreateInstance();
@@ -166,7 +144,7 @@ public sealed class AddinHost : IDisposable
   public IEditorChangeBaselineProvider? GetEditorChangeBaselineProvider()
   {
     EnsureDefaultRegistry();
-    var providers = ReadContributions<IEditorChangeBaselineProvider>(EditorChangesBaselinePath);
+    var providers = ReadContributions<IEditorChangeBaselineProvider>(AddinPath.IdeEditorChangesBaseline);
     return providers.Count > 0 ? providers[0] : null;
   }
 
@@ -176,7 +154,7 @@ public sealed class AddinHost : IDisposable
     EnsureDefaultRegistry();
 
     _editorIntelliSenseProviders ??= ReadEditorExtensions<IEditorIntelliSenseProvider>(
-      IdeTextEditorExtensionsPath, static provider => provider.FileExtensions);
+      AddinPath.IdeTextEditorExtensions, static provider => provider.FileExtensions);
     return _editorIntelliSenseProviders.GetValueOrDefault(extension);
   }
 
@@ -185,7 +163,7 @@ public sealed class AddinHost : IDisposable
   {
     EnsureDefaultRegistry();
 
-    _editorSyntaxBundles ??= ReadEditorExtensions<IEditorSyntaxBundle>(EditorBundlesPath, static bundle => bundle.FileExtensions);
+    _editorSyntaxBundles ??= ReadEditorExtensions<IEditorSyntaxBundle>(AddinPath.IdeEditorBundles, static bundle => bundle.FileExtensions);
     return _editorSyntaxBundles.GetValueOrDefault(extension);
   }
 
@@ -206,7 +184,7 @@ public sealed class AddinHost : IDisposable
   public IReadOnlyList<IOptionsPageProvider> GetOptionsPages()
   {
     EnsureDefaultRegistry();
-    return ReadContributions<IOptionsPageProvider>(OptionsPagesPath);
+    return ReadContributions<IOptionsPageProvider>(AddinPath.IdeOptionsPages);
   }
 
   /// <summary>Resolves registered templates on demand, isolating malformed add-ins from other choices.</summary>
@@ -217,7 +195,7 @@ public sealed class AddinHost : IDisposable
 
     var files = ReadFileTemplates();
     var projects = new List<ProjectTemplate>();
-    ReadTemplates(ProjectTemplatesPath, node => projects.Add(ProjectTemplate.Read(node, files, Workspaces)));
+    ReadTemplates(AddinPath.IdeProjectTemplates, node => projects.Add(ProjectTemplate.Read(node, files, Workspaces)));
     return projects;
   }
 
@@ -225,7 +203,7 @@ public sealed class AddinHost : IDisposable
   public IWelcomeNewsProvider? GetWelcomeNewsProvider()
   {
     EnsureDefaultRegistry();
-    var providers = ReadContributions<IWelcomeNewsProvider>(WelcomeNewsProvidersPath);
+    var providers = ReadContributions<IWelcomeNewsProvider>(AddinPath.IdeWelcomeNewsProviders);
     return providers.Count > 0 ? providers[0] : null;
   }
 
@@ -299,7 +277,7 @@ public sealed class AddinHost : IDisposable
   private IReadOnlyList<AddinCommand> ReadCommands()
   {
     var commands = new List<AddinCommand>();
-    var nodes = _engine.GetExtensionNodes(CommandsPath);
+    var nodes = _engine.GetExtensionNodes(AddinPath.IdeCommands);
     var optionsAnchor = nodes[OptionsAnchorId];
     var beforeOptions = optionsAnchor is not null;
 
@@ -361,7 +339,7 @@ public sealed class AddinHost : IDisposable
     if (_fileTemplates is null)
     {
       var files = new Dictionary<string, FileTemplate[]>(StringComparer.Ordinal);
-      ReadTemplates(FileTemplatesPath, node => files.Add(node.Id, FileTemplate.Read(node)));
+      ReadTemplates(AddinPath.IdeFileTemplates, node => files.Add(node.Id, FileTemplate.Read(node)));
       _fileTemplates = files;
     }
 
