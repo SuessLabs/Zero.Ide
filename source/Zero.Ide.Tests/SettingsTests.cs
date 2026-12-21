@@ -17,6 +17,7 @@ using Prism.Dialogs;
 using Prism.Ioc;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.ZeroCompiler;
+using Zero.Ide.Controls;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.Themes;
@@ -408,6 +409,51 @@ public class SettingsTests
     Assert.Contains("[Future]", contents);
     Assert.Contains("Value=\"a \"\"quote\"\"; # = value\"", contents);
     Assert.Contains("FutureOption=\"enabled\"", contents);
+  }
+
+  [TestMethod]
+  public async Task GitTrackChangesOptionPersistsAndUpdatesAnOpenEditorAsync()
+  {
+    using var addins = new AddinHost();
+    addins.Discover(Path.Combine(_directory, "registry"), AppContext.BaseDirectory, Path.Combine(_directory, "packages"));
+    await HeadlessTest.RunAsync(() =>
+    {
+      var service = new IniSettingsService(_filePath);
+      using var editor = new EditorViewModel(service);
+      var editorView = new EditorView(addins) { DataContext = editor };
+      var margin = editorView.Editor.TextArea.LeftMargins.OfType<ChangeMargin>().Single();
+      var options = new OptionsDialogViewModel(service, addins);
+      options.OnDialogOpened(new DialogParameters());
+      var category = options.Categories.Single(c => c.Title == "Text Editor");
+      options.SelectedCategory = category.Children.Single(c => c.Key == "git-change-tracking");
+      var optionsView = new OptionsDialogView { DataContext = options };
+      var window = new Window { Content = new StackPanel { Children = { editorView, optionsView } }, Width = 850, Height = 720 };
+
+      try
+      {
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var checkbox = optionsView.GetVisualDescendants().OfType<CheckBox>().Single(box => box.Content is "Track Changes");
+        Assert.AreEqual(true, checkbox.IsChecked);
+        Assert.IsTrue(margin.IsVisible);
+
+        checkbox.IsChecked = false;
+        Assert.IsTrue(margin.IsVisible);
+        options.CmdApply.Execute();
+        Assert.IsFalse(margin.IsVisible);
+        Assert.AreEqual("false", new IniSettingsService(_filePath).ReadAddinOptions("git-change-tracking")["TrackChanges"]);
+
+        checkbox.IsChecked = true;
+        options.CmdApply.Execute();
+        Assert.IsTrue(margin.IsVisible);
+      }
+      finally
+      {
+        window.Close();
+      }
+    });
   }
 
   [TestMethod]

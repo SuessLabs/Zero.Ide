@@ -10,14 +10,16 @@ namespace Zero.Ide.Extensibility;
 public interface IOptionsPageProvider
 {
   IReadOnlyList<IdeOption> Fields { get; }
-  string Key { get; }
-  string Title { get; }
 
-  /// <summary>Gets the shared parent category label, or null for a top-level page.</summary>
-  string? ParentCategory => null;
+  string Key { get; }
 
   /// <summary>Gets the display order within the parent category, lowest first.</summary>
   int Order => 0;
+
+  /// <summary>Gets an existing category key or label, a new parent label, or null for a top-level page.</summary>
+  string? ParentCategory => null;
+
+  string Title { get; }
 
   /// <summary>Returns a validation message or null when the draft is valid.</summary>
   string? Validate(IReadOnlyDictionary<string, string> values) => null;

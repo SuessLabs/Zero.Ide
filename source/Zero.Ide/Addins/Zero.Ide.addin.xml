@@ -40,6 +40,10 @@
     <ExtensionNode name="Bundle" />
   </ExtensionPoint>
 
+  <ExtensionPoint path="/Zero/Ide/Editor/ChangeBaselines">
+    <ExtensionNode name="Provider" />
+  </ExtensionPoint>
+
   <ExtensionPoint path="/Zero/Ide/OptionsPages">
     <ExtensionNode name="OptionsPage" />
   </ExtensionPoint>

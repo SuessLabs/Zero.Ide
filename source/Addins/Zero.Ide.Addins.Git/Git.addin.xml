@@ -6,7 +6,16 @@
   <Dependencies>
     <Addin id="Zero.Ide" version="1.0" />
   </Dependencies>
+
   <Extension path="/Zero/Ide/Commands">
     <Command id="Zero.Ide.Git.ShowStatus" label="Git" insertbefore="Zero.Ide.Tools.Options" class="Zero.Ide.Addins.Git.ShowGitCommand" />
+  </Extension>
+
+  <Extension path="/Zero/Ide/Editor/ChangeBaselines">
+    <Provider id="Zero.Ide.Git.EditorChangeBaseline" class="Zero.Ide.Addins.Git.GitEditorChangeBaseline" />
+  </Extension>
+
+  <Extension path="/Zero/Ide/OptionsPages">
+    <OptionsPage id="Zero.Ide.Git.ChangeTrackingOptions" class="Zero.Ide.Addins.Git.GitEditorChangeBaseline" />
   </Extension>
 </Addin>

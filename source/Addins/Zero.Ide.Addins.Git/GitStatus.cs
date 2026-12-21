@@ -15,6 +15,31 @@ namespace Zero.Ide.Addins.Git;
 /// <summary>Reads and formats repository status using Git's stable, NUL-delimited porcelain format.</summary>
 internal static class GitStatus
 {
+  /// <summary>Finds the repository root so porcelain paths can be used from nested workspaces.</summary>
+  /// <param name="workspacePath">The open workspace directory.</param>
+  /// <param name="token">Cancels repository discovery.</param>
+  /// <returns>The absolute path of the repository root.</returns>
+  internal static async Task<string> FindRootAsync(string workspacePath, CancellationToken token)
+  {
+    var result = await RunAsync(workspacePath, ["rev-parse", "--show-toplevel"], token).ConfigureAwait(false);
+    if (result.ExitCode != 0)
+      throw new InvalidOperationException(result.Error);
+
+    return result.Output.TrimEnd('\r', '\n');
+  }
+
+  /// <summary>Creates a readable file label while keeping the underlying Git path intact.</summary>
+  /// <param name="change">The file and version represented by this entry.</param>
+  /// <returns>The displayed path and status.</returns>
+  internal static string Label(GitChange change)
+  {
+    var path = DisplayPath(change.Path);
+    if (change.OriginalPath is { } original)
+      path = $"{DisplayPath(original)} → {path}";
+
+    return $"{path} — {DescribeChange(change.Code)}";
+  }
+
   /// <summary>Reads the branch and changes from the repository containing the workspace folder.</summary>
   /// <param name="workspacePath">The absolute path of the open workspace folder.</param>
   /// <param name="cancellationToken">Cancels the Git subprocess when the request expires or is superseded.</param>
@@ -31,26 +56,15 @@ internal static class GitStatus
       : result.Error, []);
   }
 
-  /// <summary>Finds the repository root so porcelain paths can be used from nested workspaces.</summary>
-  /// <param name="workspacePath">The open workspace directory.</param>
-  /// <param name="token">Cancels repository discovery.</param>
-  /// <returns>The absolute path of the repository root.</returns>
-  internal static async Task<string> FindRootAsync(string workspacePath, CancellationToken token)
-  {
-    var result = await RunAsync(workspacePath, ["rev-parse", "--show-toplevel"], token).ConfigureAwait(false);
-    if (result.ExitCode != 0)
-      throw new InvalidOperationException(result.Error);
-
-    return result.Output.TrimEnd('\r', '\n');
-  }
-
   /// <summary>Runs Git and captures both output streams.</summary>
   /// <param name="workspacePath">The directory Git should operate in.</param>
   /// <param name="arguments">The command and its arguments, passed without shell expansion.</param>
   /// <param name="cancellationToken">Cancels a superseded or timed-out command.</param>
   /// <returns>The exit code, output, and error text from Git.</returns>
-  internal static async Task<(int ExitCode, string Output, string Error)> RunAsync(string workspacePath,
-    IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+  internal static async Task<(int ExitCode, string Output, string Error)> RunAsync(
+    string workspacePath,
+    IReadOnlyList<string> arguments,
+    CancellationToken cancellationToken)
   {
     var start = new ProcessStartInfo("git")
     {
@@ -84,6 +98,7 @@ internal static class GitStatus
 
     var output = process.StandardOutput.ReadToEndAsync();
     var error = process.StandardError.ReadToEndAsync();
+
     try
     {
       await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
@@ -102,68 +117,6 @@ internal static class GitStatus
       : message);
   }
 
-  /// <summary>Reads the branch and separates index changes from working tree changes.</summary>
-  /// <param name="output">The NUL-delimited porcelain status output.</param>
-  /// <returns>The branch heading and separate entries for each changed version of a file.</returns>
-  private static GitChanges Parse(string output)
-  {
-    var entries = output.Split('\0');
-    var header = entries[0].StartsWith("## ", StringComparison.Ordinal) ? entries[0][3..] : string.Empty;
-    var upstream = header.IndexOf("...", StringComparison.Ordinal);
-    var branch = upstream < 0 ? header : header[..upstream];
-    const string unbornPrefix = "No commits yet on ";
-    if (branch.StartsWith(unbornPrefix, StringComparison.Ordinal))
-      branch = branch[unbornPrefix.Length..] + " (no commits yet)";
-    else if (branch == "HEAD (no branch)")
-      branch = "Detached HEAD";
-
-    var changes = new List<GitChange>();
-    for (var i = 1; i < entries.Length; i++)
-    {
-      var entry = entries[i];
-      if (entry.Length < 3)
-        continue;
-
-      var index = entry[0];
-      var worktree = entry[1];
-      var path = entry[3..];
-      var original = (index is 'R' or 'C' || worktree is 'R' or 'C') && i + 1 < entries.Length ? entries[++i] : null;
-      if (index == '?' && worktree == '?')
-        changes.Add(new GitChange(path, null, false, '?'));
-      else if (index == 'U' || worktree == 'U' || entry[..2] is "AA" or "DD")
-        changes.Add(new GitChange(path, null, false, 'U'));
-      else
-      {
-        if (index != ' ')
-          changes.Add(new GitChange(path, index is 'R' or 'C' ? original : null, true, index));
-        if (worktree != ' ')
-          changes.Add(new GitChange(path, worktree is 'R' or 'C' ? original : null, false, worktree));
-      }
-    }
-
-    return new GitChanges(changes.Count == 0 ? $"Branch: {branch}\nWorking tree is clean." : $"Branch: {branch}", changes);
-  }
-
-  /// <summary>Creates a readable file label while keeping the underlying Git path intact.</summary>
-  /// <param name="change">The file and version represented by this entry.</param>
-  /// <returns>The displayed path and status.</returns>
-  internal static string Label(GitChange change)
-  {
-    var path = DisplayPath(change.Path);
-    if (change.OriginalPath is { } original)
-      path = $"{DisplayPath(original)} → {path}";
-
-    return $"{path} — {DescribeChange(change.Code)}";
-  }
-
-  /// <summary>Keeps filenames containing line breaks or tabs on one display line.</summary>
-  /// <param name="path">The unquoted path reported by Git.</param>
-  /// <returns>The path with control whitespace escaped for display.</returns>
-  private static string DisplayPath(string path) =>
-    path.Replace("\r", "\\r", StringComparison.Ordinal)
-        .Replace("\n", "\\n", StringComparison.Ordinal)
-        .Replace("\t", "\\t", StringComparison.Ordinal);
-
   /// <summary>Translates a Git change code into a label for the panel.</summary>
   /// <param name="code">The index or working-tree change code.</param>
   /// <returns>The description of that change.</returns>
@@ -179,6 +132,64 @@ internal static class GitStatus
     'U' => "Conflict",
     _ => code.ToString(),
   };
+
+  /// <summary>Keeps filenames containing line breaks or tabs on one display line.</summary>
+  /// <param name="path">The unquoted path reported by Git.</param>
+  /// <returns>The path with control whitespace escaped for display.</returns>
+  private static string DisplayPath(string path) =>
+    path.Replace("\r", "\\r", StringComparison.Ordinal)
+        .Replace("\n", "\\n", StringComparison.Ordinal)
+        .Replace("\t", "\\t", StringComparison.Ordinal);
+
+  /// <summary>Reads the branch and separates index changes from working tree changes.</summary>
+  /// <param name="output">The NUL-delimited porcelain status output.</param>
+  /// <returns>The branch heading and separate entries for each changed version of a file.</returns>
+  private static GitChanges Parse(string output)
+  {
+    const string UnbornPrefix = "No commits yet on ";
+
+    var entries = output.Split('\0');
+    var header = entries[0].StartsWith("## ", StringComparison.Ordinal) ? entries[0][3..] : string.Empty;
+    var upstream = header.IndexOf("...", StringComparison.Ordinal);
+    var branch = upstream < 0 ? header : header[..upstream];
+
+    if (branch.StartsWith(UnbornPrefix, StringComparison.Ordinal))
+      branch = branch[UnbornPrefix.Length..] + " (no commits yet)";
+    else if (branch == "HEAD (no branch)")
+      branch = "Detached HEAD";
+
+    var changes = new List<GitChange>();
+    for (var i = 1; i < entries.Length; i++)
+    {
+      var entry = entries[i];
+      if (entry.Length < 3)
+        continue;
+
+      var index = entry[0];
+      var worktree = entry[1];
+      var path = entry[3..];
+
+      var original = (index is 'R' or 'C' || worktree is 'R' or 'C') && i + 1 < entries.Length
+        ? entries[++i]
+        : null;
+
+      if (index == '?' && worktree == '?')
+        changes.Add(new GitChange(path, null, false, '?'));
+      else if (index == 'U' || worktree == 'U' || entry[..2] is "AA" or "DD")
+        changes.Add(new GitChange(path, null, false, 'U'));
+      else
+      {
+        if (index != ' ')
+          changes.Add(new GitChange(path, index is 'R' or 'C' ? original : null, true, index));
+        if (worktree != ' ')
+          changes.Add(new GitChange(path, worktree is 'R' or 'C' ? original : null, false, worktree));
+      }
+    }
+
+    return new GitChanges(changes.Count == 0
+      ? $"Branch: {branch}\nWorking tree is clean."
+      : $"Branch: {branch}", changes);
+  }
 }
 
 /// <summary>Contains the Git panel heading and the repository changes.</summary>
