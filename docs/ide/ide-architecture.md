@@ -2,7 +2,9 @@
 title: IDE Architecture and Extensibility
 ---
 
-# IDE architecture and extensibility
+# IDE Architecture and Extensibility
+
+## Introduction
 
 Zero IDE's extensibility add-in model follows:
 
@@ -25,6 +27,17 @@ The IDE implements the SDK, add-in discovery, Tools commands, the docked build
 monitor, and a compiler provider extension point. The remaining extension points
 describe planned work.
 
+### Milestone 2
+
+3rd-party SDK support, stronger add-in support, intellisense, signed executables, and more.
+
+### Milestone vNext
+
+The future milestone aims for the following features, but have not been placed yet.
+
+* Load 3rd-Party project/solution files
+  * [SLNX](https://learn.microsoft.com/en-us/visualstudio/extensibility/internals/solution-dot-slnx-file?view=visualstudio)
+
 ## Project structure
 
 The standalone checkout uses `source/Zero.Ide.slnx`. Compiler and debugger
@@ -35,48 +48,32 @@ The IDE version and its PR merge automation belong to this repository.
 ```text
 source/
   Zero.Ide/                       # Shell and application workflows
+    Addins/                       # Lite.Addins host integration
   Zero.Ide.Extensibility/         # Public interfaces, events, and DTOs
-  Zero.Ide.Addins/                # Lite.Addins host integration
   Addins/
     Zero.Ide.Addins.Sample/
     Zero.Ide.Addins.ZeroCompiler/
     Zero.Ide.Addins.Git/
 ```
 
-Keep Lite.Addins-specific registration and extension-node classes in
-`Zero.Ide.Addins`. This keeps the public SDK independent of the discovery engine.
+The `Zero.Ide/Addins` folder holds the shell's Lite.Addins registration,
+extension nodes, and root manifest. The public SDK is independent of the
+discovery engine.
 Public contracts and their associated event payloads and DTOs should reside in
 `Zero.Ide.Extensibility`, allowing add-ins to reference the SDK without depending
 on the IDE executable or its internal view models.
 
+## Zero Project and Solution Files
+
+[Solution and Project Files](ide-solution-and-project-files.md)
 
 ## Add-ins
 
-### IDE Extension Points
+[Zero IDE Add-ins](ide-addins.md)
 
-| Extension path                | Nodes              | Description                                                                                                      |
-| ----------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `/Zero/Ide/Commands`          | `Command`          | Commands, menu placement, shortcuts, and icons.                                                                  |
-| `/Zero/Ide/ToolWindows`       |                    | Docked panels such as Git or diagnostics.                                                                        |
-| `/Zero/Ide/Documents`         |                    | Editors and viewers for additional file types.                                                                   |
-| `/Zero/Ide/CompilerProviders` | `CompilerProvider` | Custom compiler provider (_i.e. Zero, GCC, etc._). Compilation and artifact cleanup through `ICompilerProvider`. |
-| `/Zero/Ide/OptionsPages`      |                    | Pages beneath Tools > Options.                                                                                   |
+## Stored Data
 
-### `/Zero/Ide/Commands` (Command)
-
-Commands, menu placement, shortcuts, and icons.
-
-### `/Zero/Ide/CompilerProviders` (CompilerProvider)
-
-* Extension: `/Zero/Ide/CompilerProviders`
-
-The interface `ICompilerService` resolves the bundled Zero provider from
-`/Zero/Ide/CompilerProviders` using the extension ID `Zero.Ide.Compiler.Zero`.
-The provider invokes the executable configured in **Tools > Options > Compiler**
-and manages the existing `.zeroide` artifacts, including debugger maps.
-The IDE keeps responsibility for saving files, publishing toolbar status, and
-launching or debugging the output. Provider selection is fixed to Zero in this
-milestone.
+See, [Cached Files](ide-cached-files.md) for more information about data created and stored.
 
 ## First Milestone
 
@@ -103,7 +100,6 @@ and build completion callbacks on the UI thread through `IIdeExtensionContext`.
 | Prism                                                               | Host dependency injection and view models.           |
 | [Lite.StateMachine](https://github.com/SuessLabs/Lite.StateMachine) | Build and debug workflow orchestration.              |
 | [Lite.EventIPC](https://github.com/SuessLabs/Lite.EventIpc)         | Notifications between the host and extensions.       |
-
 
 ## Performance and lifecycle
 
@@ -142,4 +138,3 @@ Zero compiler support ships as the default add-in.
 * Enter a commit message and click **Commit** to commit staged files. A successful commit clears the message.
 * The panel refreshes after staging, unstaging, or committing, when the workspace changes, or when the command is used again.
 * The add-in uses the Git executable on the system PATH.
-

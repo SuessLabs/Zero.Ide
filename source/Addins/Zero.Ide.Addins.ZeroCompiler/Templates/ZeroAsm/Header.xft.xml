@@ -1,0 +1,10 @@
+<Template>
+  <TemplateConfiguration>
+    <Name>Assembly header</Name>
+    <Category>ZASM</Category>
+    <Description>Creates a blank .zh file.</Description>
+  </TemplateConfiguration>
+  <TemplateFiles>
+    <File name="${Name}.zh" />
+  </TemplateFiles>
+</Template>

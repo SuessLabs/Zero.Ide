@@ -21,7 +21,7 @@ another compiler checkout, set the MSBuild `ZeroCompilerSourceRoot` property
 to that checkout's `source` directory.
 
 When running the IDE during development, select your Zero CLI executable in
-**Tools > Options > Compiler**.
+**Tools > Options > Compilers > Zero Compiler**.
 
 ## Package the IDE
 

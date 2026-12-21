@@ -49,9 +49,9 @@
     <KeyBinding Command="{Binding CmdSave}" Gesture="{x:Static shortcuts:EditorKeyGestures.Save}" />
     <KeyBinding Command="{Binding CmdSaveAs}" Gesture="{x:Static shortcuts:EditorKeyGestures.SaveAs}" />
     <KeyBinding Command="{Binding CmdSaveAll}" Gesture="{x:Static shortcuts:EditorKeyGestures.SaveAll}" />
-
     <KeyBinding Command="{Binding CmdCloseDocument}" Gesture="{x:Static shortcuts:EditorKeyGestures.CloseDocument}" />
-    <KeyBinding Command="{Binding CmdDebugContinue}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileBuildAndRun}" />
+
+    <KeyBinding Command="{Binding CmdStart}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileBuildAndRun}" />
     <KeyBinding Command="{Binding CmdBuild}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileBuild}" />
     <KeyBinding Command="{Binding CmdRebuild}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileRebuild}" />
 
@@ -64,14 +64,16 @@
 
     <!-- Dock Top - Menu area -->
     <Menu DockPanel.Dock="Top">
+      <!-- File Menu -->
       <MenuItem Header="_File">
         <MenuItem Command="{Binding CmdNew}"
-                  Header="_New"
+                  Header="_New..."
                   InputGesture="Ctrl+N">
           <MenuItem.Icon>
             <Path Classes="menu-icon" Data="{StaticResource IconNewFile}" />
           </MenuItem.Icon>
         </MenuItem>
+        <MenuItem Command="{Binding CmdNewProject}" Header="New _Project..." />
         <MenuItem Command="{Binding CmdOpen}"
                   Header="_Open"
                   InputGesture="Ctrl+O">
@@ -93,6 +95,21 @@
         <MenuItem Command="{Binding CmdSaveAll}"
                   Header="Save A_ll"
                   InputGesture="Ctrl+Alt+S" />
+        <MenuItem Command="{Binding CmdSaveFolderAsSolution}"
+                  Header="Save as Solution..."
+                  IsVisible="{Binding SolutionExplorer.CanSaveFolderAsSolution}" />
+        <MenuItem Command="{Binding CmdSaveSelectedManifest}"
+                  Header="{Binding SolutionExplorer.SaveManifestHeader}"
+                  IsVisible="{Binding SolutionExplorer.IsManifestSelected}" />
+        <MenuItem Command="{Binding CmdSaveSolutionAs}"
+                  Header="{Binding SolutionExplorer.SaveSolutionAsHeader}"
+                  IsVisible="{Binding SolutionExplorer.IsSolutionSelected}" />
+        <MenuItem Command="{Binding CmdCloseFolder}"
+                  Header="Close Folder"
+                  IsVisible="{Binding SolutionExplorer.IsFolderOpen}" />
+        <MenuItem Command="{Binding CmdCloseSolution}"
+                  Header="{Binding SolutionExplorer.CloseManifestHeader}"
+                  IsVisible="{Binding SolutionExplorer.CanCloseManifest}" />
         <MenuItem Command="{Binding CmdCloseDocument}"
                   Header="_Close"
                   InputGesture="Ctrl+W" />
@@ -102,6 +119,7 @@
         <MenuItem Command="{Binding CmdExit}" Header="E_xit" />
       </MenuItem>
 
+      <!-- Edit Menu -->
       <MenuItem Header="_Edit" IsEnabled="{Binding !IsBusy}">
         <MenuItem Command="{Binding Editor.CmdUndo}"
                   Header="_Undo"
@@ -131,14 +149,19 @@
                   InputGesture="Ctrl+V" />
       </MenuItem>
 
+      <!-- View Menu -->
       <MenuItem Header="_View">
         <MenuItem Command="{Binding CmdShowSolutionExplorer}" Header="_Solutions Explorer" />
+        <MenuItem x:Name="WelcomePageMenuItem"
+                  Click="OnWelcomePageClick"
+                  Header="_Welcome Page" />
       </MenuItem>
 
+      <!-- Build Menu -->
       <MenuItem Header="_Build">
         <MenuItem Command="{Binding CmdDebugContinue}"
                   Header="Start / _Continue Debugging"
-                  InputGesture="F5" />
+                  InputGesture="{Binding DebugContinueGesture}" />
         <MenuItem Command="{Binding CmdDebugPlayPause}" Header="Play / Pause Debugging" />
         <MenuItem Command="{Binding CmdDebugStepOver}"
                   Header="Step _Over"
@@ -149,7 +172,9 @@
         <MenuItem Command="{Binding CmdDebugStop}"
                   Header="Stop Debugging"
                   InputGesture="Shift+F5" />
-        <MenuItem Command="{Binding CmdBuildAndRun}" Header="Run Without Debugging" />
+        <MenuItem Command="{Binding CmdBuildAndRun}"
+                  Header="Run Without Debugging"
+                  InputGesture="{Binding ProjectRunGesture}" />
         <Separator />
         <MenuItem Command="{Binding CmdBuild}"
                   Header="_Build"
@@ -163,10 +188,10 @@
         <MenuItem Command="{Binding CmdBuildOutput}" Header="Build _Output..." />
       </MenuItem>
 
+      <!-- Tools Menu -->
       <MenuItem x:Name="ToolsMenu" Header="_Tools">
         <MenuItem Click="OnAddinManagerClickAsync" Header="_Add-in Manager" />
         <Separator />
-        <MenuItem Command="{Binding CmdOptions}" Header="_Options..." />
         <MenuItem Header="_Themes">
           <MenuItem Command="{Binding CmdThemeSystem}"
                     GroupName="IdeTheme"
@@ -190,8 +215,12 @@
                     IsChecked="{Binding IsCoolSlateTheme, Mode=OneWay}"
                     ToggleType="Radio" />
         </MenuItem>
+        <MenuItem x:Name="ToolsOptionsItem"
+                  Command="{Binding CmdOptions}"
+                  Header="_Options..." />
       </MenuItem>
 
+      <!-- Help Menu -->
       <MenuItem Header="_Help">
         <MenuItem Command="{Binding CmdCheckForUpdates}" Header="Check for _Updates..." />
         <Separator />

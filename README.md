@@ -40,17 +40,17 @@ Open `source/Zero.Ide.slnx` in Visual Studio. After pulling a dependency update,
 
 The bundled Zero provider references the compiler and debugger through the pinned `libs/ZeroCompiler` submodule. Lite.Addins is pinned independently at `libs/Lite.Addins`. Local overrides can set the MSBuild `ZeroCompilerSourceRoot` property to another compiler checkout's `source` directory.
 
-During development, select the Zero CLI executable in Tools > Options > Compiler. `./publish.ps1 -Runtime win-x64` builds self-contained IDE and native CLI payloads and their Windows installers. `-StageOnly` creates payloads without installer tools. The portable release places `ide` and `bin` beside one another for automatic compiler discovery.
+During development, select the Zero CLI executable in Tools > Options > Compilers > Zero Compiler. `./publish.ps1 -Runtime win-x64` builds self-contained IDE and native CLI payloads and their Windows installers. `-StageOnly` creates payloads without installer tools. The portable release places `ide` and `bin` beside one another for automatic compiler discovery.
 
 ## Automation
 
 Pull requests and pushes to `develop` and `master` build and run the IDE tests on Windows and Linux. Tests include the rendered headless UI, Git integration, compiler provider, and debugger behavior. PR version automation and installer update checks are also tested.
 
-Merged PRs into `develop` increment the fourth IDE version component. Merged PRs into `master` increment the third component, reset the fourth, create an annotated `v<version>` tag, and publish Windows installers and a portable archive. Repeated runs reuse the PR's version commit. Compiler and debugger versions come from the pinned compiler checkout.
+After the Windows and Linux checks pass for a merged PR, the release workflow commits the new IDE version, creates an annotated `v<version>` tag, and publishes the Windows installers and portable archive. Merges into `develop` increment the fourth version component and publish a GitHub prerelease. Merges into `master` increment the third component, reset the fourth, and publish a stable release. Repeated runs reuse the PR's version commit and tag. Compiler and debugger versions come from the pinned compiler checkout.
 
-Actions uses the repository token with write access to contents. A `VERSION_TOKEN` secret is optional for repositories whose branch rules require another identity to push version commits. Repository rules must permit the versioning identity to push to the release branches. Versioning runs only on PR merges.
+The branch rules require pull requests on `develop` and `master`. Set the Actions secret `VERSION_TOKEN` to a repository-scoped credential with Contents write access whose identity can bypass that rule. GitHub Releases are published with the workflow's repository token. Versioning runs only on verified PR merges.
 
-The repository is currently private. The updater requires release assets accessible through its unauthenticated GitHub requests. It will become usable for published public releases when the repository or a release distribution endpoint is public.
+The updater checks stable releases by default. To receive development builds, enable **Include pre-release updates** under **Tools > Options > Environment > General**.
 
 ## Repository extraction
 

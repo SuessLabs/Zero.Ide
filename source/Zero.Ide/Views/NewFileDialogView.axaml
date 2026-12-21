@@ -1,0 +1,125 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:templates="using:Zero.Ide.Templates"
+             xmlns:views="using:Zero.Ide.Views"
+             xmlns:vm="using:Zero.Ide.ViewModels"
+             x:Class="Zero.Ide.Views.NewFileDialogView"
+             x:DataType="vm:NewFileDialogViewModel"
+             Background="{DynamicResource IdeChromeBrush}">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource IdeSecondaryBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Margin" Value="10,0,0,10" />
+    </Style>
+    <Style Selector="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+  </UserControl.Styles>
+  <Grid IsEnabled="{Binding !IsBusy}" RowDefinitions="Auto,*,Auto,Auto">
+    <TextBlock Text="Choose a template for your new file"
+               Margin="24,18"
+               FontSize="24"
+               FontWeight="SemiBold" />
+    <Border Grid.Row="1"
+            Background="{DynamicResource IdePanelBrush}"
+            BorderBrush="{DynamicResource IdeBorderBrush}"
+            BorderThickness="0,1">
+      <Grid ColumnDefinitions="1*,1.8*,1.25*">
+        <DockPanel Margin="12,18,12,10">
+          <TextBlock Text="CATEGORIES"
+                     Classes="section"
+                     DockPanel.Dock="Top" />
+          <ListBox ItemsSource="{Binding Categories}" SelectedItem="{Binding Category, Mode=TwoWay}" />
+        </DockPanel>
+        <Border Grid.Column="1"
+                Padding="12,18,12,10"
+                Background="{DynamicResource IdeEditorBrush}">
+          <DockPanel>
+            <TextBlock Text="TEMPLATES"
+                       Classes="section"
+                       DockPanel.Dock="Top" />
+            <ListBox ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate, Mode=TwoWay}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="templates:FileTemplate">
+                  <Grid Margin="0,3"
+                        ColumnDefinitions="Auto,*,Auto"
+                        ColumnSpacing="10">
+                    <Image Width="18"
+                           Height="18"
+                           Source="{Binding Extension, Converter={x:Static views:SolutionExplorerView.FileIcon}}" />
+                    <TextBlock Text="{Binding Title}"
+                               Grid.Column="1"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Extension}"
+                               Grid.Column="2"
+                               Foreground="{DynamicResource IdeSecondaryBrush}" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </Border>
+        <StackPanel Grid.Column="2"
+                    Margin="20,28"
+                    Spacing="12">
+          <Image Width="48"
+                 Height="48"
+                 Margin="0,0,0,10"
+                 Source="{Binding SelectedTemplate.Extension, Converter={x:Static views:SolutionExplorerView.FileIcon}}" />
+          <TextBlock Text="{Binding SelectedTemplate.Title}"
+                     FontSize="17"
+                     FontWeight="SemiBold"
+                     TextWrapping="Wrap" />
+          <TextBlock Text="{Binding SelectedTemplate.Description}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="2"
+          Margin="22,16,22,0"
+          ColumnDefinitions="Auto,*,Auto"
+          ColumnSpacing="12"
+          RowDefinitions="Auto,Auto,Auto">
+      <TextBlock Text="Name" VerticalAlignment="Center" />
+      <TextBox Text="{Binding Name}"
+               Grid.Column="1"
+               AutomationProperties.Name="File name"
+               Watermark="File name" />
+      <CheckBox Content="{Binding ProjectLabel}"
+                Grid.Column="2"
+                IsChecked="{Binding AddToProject}"
+                IsVisible="{Binding HasProject}" />
+      <TextBlock Text="{Binding Destination}"
+                 Grid.Row="1"
+                 Grid.Column="1"
+                 Grid.ColumnSpan="2"
+                 Margin="0,6,0,0"
+                 Foreground="{DynamicResource IdeSecondaryBrush}"
+                 TextTrimming="CharacterEllipsis"
+                 ToolTip.Tip="{Binding Destination}" />
+      <TextBlock Text="{Binding Error}"
+                 Grid.Row="2"
+                 Grid.ColumnSpan="3"
+                 Foreground="IndianRed"
+                 IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 TextWrapping="Wrap" />
+    </Grid>
+    <StackPanel Grid.Row="3"
+                Margin="20,14"
+                HorizontalAlignment="Right"
+                Orientation="Horizontal"
+                Spacing="10">
+      <Button Content="Cancel"
+              MinWidth="88"
+              Command="{Binding CmdCancel}"
+              IsCancel="True" />
+      <Button Content="Create"
+              MinWidth="88"
+              Classes="accent"
+              Command="{Binding CmdCreate}"
+              IsDefault="True" />
+    </StackPanel>
+  </Grid>
+</UserControl>

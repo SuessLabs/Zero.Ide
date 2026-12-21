@@ -1,0 +1,11 @@
+<Template>
+  <TemplateConfiguration>
+    <Name>Installer language file</Name>
+    <Category>NSIS</Category>
+    <Description>Creates a blank .nsl file.</Description>
+  </TemplateConfiguration>
+
+  <TemplateFiles>
+    <File name="${Name}.nsl" />
+  </TemplateFiles>
+</Template>

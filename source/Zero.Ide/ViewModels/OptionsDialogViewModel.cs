@@ -6,79 +6,100 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Prism.Commands;
 using Prism.Dialogs;
-using Zero.Ide.Models;
+using Zero.Ide.Addins;
+using Zero.Ide.Extensibility;
 using Zero.Ide.Services;
-using Zero.Ide.Themes;
+using Zero.Ide.ViewModels.Options;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Owns the Options dialog's draft pages and saves their settings together.</summary>
 public class OptionsDialogViewModel : ViewModelBase, IDialogAware
 {
-  private readonly IEditorDialogService _dialogs;
+  internal const string CategoryKeyParameter = "category";
+  private readonly Dictionary<string, AddinOptionsViewModel> _addinPages = new(StringComparer.OrdinalIgnoreCase);
   private readonly ISettingsService _settings;
-  private string _compilerPath = string.Empty;
-  private bool _convertTabsToSpaces;
+
   private string _errorMessage = string.Empty;
-  private string _fontFamily = string.Empty;
-  private double _fontSize;
-  private int _indentationSize;
   private bool _isBrowsing;
   private OptionsCategory? _selectedCategory;
-  private ThemeChoice _selectedTheme = IdeThemes.Choices[0];
-  private bool _showLineNumbers;
   private string _statusMessage = string.Empty;
-  private bool _trimTrailingWhitespaceOnSave;
-  private bool _wordWrap;
 
-  public OptionsDialogViewModel(ISettingsService settings, IEditorDialogService dialogs)
+  /// <summary>Creates the option pages and the dialog's shared save commands.</summary>
+  /// <param name="settings">The persisted IDE settings service.</param>
+  /// <param name="addins">The registry that supplies add-in pages.</param>
+  public OptionsDialogViewModel(ISettingsService settings, AddinHost? addins = null)
   {
     _settings = settings;
-    _dialogs = dialogs;
 
-    Categories =
+    List<OptionsCategory> categories =
     [
-      new("compiler", "Compiler"),
-      new("editor", "Editor")
-      {
-        Children = [new("appearance", "Appearance"), new("indentation", "Indentation"), new("cleanup", "Code Cleanup")],
-      },
+      new("environment", "Environment", General) { Children = [new("general", "General", General)] },
+      OptionsCategory.Overview("editor", "Editor",
+      [
+        new("appearance", "Appearance", Editor.Appearance),
+        new("indentation", "Indentation", Editor.Indentation),
+        new("cleanup", "Code Cleanup", Editor.CodeCleanup),
+      ]),
     ];
 
-    SelectedCategory = Categories[0];
-  }
+    try
+    {
+      if (addins is not null)
+      {
+        var groups = new Dictionary<string, List<IOptionsPageProvider>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var provider in addins.GetOptionsPages())
+        {
+          var parent = provider.ParentCategory?.Trim() ?? string.Empty;
+          if (!groups.TryGetValue(parent, out var providers))
+            groups.Add(parent, providers = []);
 
-  public IReadOnlyList<OptionsCategory> Categories { get; }
+          providers.Add(provider);
+        }
 
-  public DelegateCommand CmdApply => new DelegateCommand(
-    () => Save(),
-    () => !IsBrowsing)
-    .ObservesProperty(() => IsBrowsing);
+        foreach (var group in groups)
+        {
+          var pages = new List<OptionsCategory>();
+          if (group.Key.Length > 0)
+            group.Value.Sort((a, b) => a.Order.CompareTo(b.Order));
 
-  public AsyncDelegateCommand CmdBrowseCompiler => new AsyncDelegateCommand(
-    BrowseCompilerAsync,
-    () => !IsBrowsing)
-    .ObservesProperty(() => IsBrowsing);
+          foreach (var provider in group.Value)
+          {
+            var page = new AddinOptionsViewModel(provider);
+            if (_addinPages.TryAdd(provider.Key, page))
+              pages.Add(new OptionsCategory(provider.Key, provider.Title, page));
+          }
 
-  public DelegateCommand CmdCancel => new DelegateCommand(
-    () => RequestClose.Invoke(ButtonResult.Cancel),
-    () => !IsBrowsing)
-    .ObservesProperty(() => IsBrowsing);
+          if (string.IsNullOrWhiteSpace(group.Key))
+            categories.AddRange(pages);
+          else if (pages.Count > 0)
+            categories.Add(OptionsCategory.Overview(group.Key, group.Key, pages));
+        }
+      }
+    }
+    catch (Exception ex)
+    {
+      System.Diagnostics.Trace.TraceError($"Could not load add-in Options pages: {ex}");
+    }
 
-  public DelegateCommand CmdOk => new DelegateCommand(
-    () =>
+    Categories = categories;
+    SelectedCategory = Categories[0].Children[0];
+    CmdApply = new DelegateCommand(() => Save(), CanCloseDialog).ObservesProperty(() => IsBrowsing);
+    CmdCancel = new DelegateCommand(() => RequestClose.Invoke(ButtonResult.Cancel), CanCloseDialog).ObservesProperty(() => IsBrowsing);
+    CmdOk = new DelegateCommand(() =>
     {
       if (Save())
         RequestClose.Invoke(ButtonResult.OK);
-    },
-    () => !IsBrowsing)
-    .ObservesProperty(() => IsBrowsing);
+    }, CanCloseDialog).ObservesProperty(() => IsBrowsing);
+  }
 
-  public string CompilerPath { get => _compilerPath; set => SetProperty(ref _compilerPath, value); }
-  public bool ConvertTabsToSpaces { get => _convertTabsToSpaces; set => SetProperty(ref _convertTabsToSpaces, value); }
+  public IReadOnlyList<OptionsCategory> Categories { get; }
+  public DelegateCommand CmdApply { get; }
+  public DelegateCommand CmdCancel { get; }
+  public DelegateCommand CmdOk { get; }
+  public EditorOptionsViewModel Editor { get; } = new();
   public string ErrorMessage { get => _errorMessage; private set => SetProperty(ref _errorMessage, value); }
-  public string FontFamily { get => _fontFamily; set => SetProperty(ref _fontFamily, value); }
-  public double FontSize { get => _fontSize; set => SetProperty(ref _fontSize, value); }
-  public int IndentationSize { get => _indentationSize; set => SetProperty(ref _indentationSize, value); }
+  public GeneralOptionsViewModel General { get; } = new();
   public bool IsBrowsing { get => _isBrowsing; private set => SetProperty(ref _isBrowsing, value); }
   public string PageTitle => SelectedCategory?.Title ?? "Options";
   public DialogCloseListener RequestClose { get; }
@@ -88,26 +109,14 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     get => _selectedCategory;
     set
     {
-      if (!SetProperty(ref _selectedCategory, value)) return;
-      RaisePropertyChanged(nameof(PageTitle));
-      RaisePropertyChanged(nameof(ShowCompiler));
-      RaisePropertyChanged(nameof(ShowAppearance));
-      RaisePropertyChanged(nameof(ShowIndentation));
-      RaisePropertyChanged(nameof(ShowCodeCleanup));
+      if (SetProperty(ref _selectedCategory, value))
+        RaisePropertyChanged(nameof(PageTitle));
     }
   }
 
-  public ThemeChoice SelectedTheme { get => _selectedTheme; set => SetProperty(ref _selectedTheme, value); }
   public string SettingsFilePath => _settings.FilePath;
-  public bool ShowAppearance => SelectedCategory?.Key is "editor" or "appearance";
-  public bool ShowCodeCleanup => SelectedCategory?.Key is "editor" or "cleanup";
-  public bool ShowCompiler => SelectedCategory?.Key == "compiler";
-  public bool ShowIndentation => SelectedCategory?.Key is "editor" or "indentation";
-  public bool ShowLineNumbers { get => _showLineNumbers; set => SetProperty(ref _showLineNumbers, value); }
+
   public string StatusMessage { get => _statusMessage; private set => SetProperty(ref _statusMessage, value); }
-  public IReadOnlyList<ThemeChoice> Themes => IdeThemes.Choices;
-  public bool TrimTrailingWhitespaceOnSave { get => _trimTrailingWhitespaceOnSave; set => SetProperty(ref _trimTrailingWhitespaceOnSave, value); }
-  public bool WordWrap { get => _wordWrap; set => SetProperty(ref _wordWrap, value); }
 
   public bool CanCloseDialog() => !IsBrowsing;
 
@@ -117,41 +126,66 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
 
   public void OnDialogOpened(IDialogParameters parameters)
   {
-    var settings = _settings.Current;
-    CompilerPath = settings.CompilerPath;
-    ThemeChoice? selectedTheme = null;
-    foreach (var choice in Themes)
-    {
-      if (choice.Value != settings.Theme)
-        continue;
+    var settings = _settings.Ide;
+    General.CheckForUpdatesOnStartup = settings.CheckForUpdatesOnStartup;
+    General.IncludePrereleaseUpdates = settings.IncludePrereleaseUpdates;
+    Editor.Appearance.SelectTheme(settings.Theme);
+    Editor.Appearance.FontFamily = settings.FontFamily;
+    Editor.Appearance.FontSize = settings.FontSize;
+    Editor.Appearance.ShowLineNumbers = settings.ShowLineNumbers;
+    Editor.Appearance.WordWrap = settings.WordWrap;
+    Editor.Indentation.IndentationSize = settings.IndentationSize;
+    Editor.Indentation.ConvertTabsToSpaces = settings.ConvertTabsToSpaces;
+    Editor.CodeCleanup.TrimTrailingWhitespaceOnSave = settings.TrimTrailingWhitespaceOnSave;
 
-      selectedTheme = choice;
-      break;
-    }
+    foreach (var page in _addinPages)
+      page.Value.Load(_settings.ReadAddinOptions(page.Key));
 
-    SelectedTheme = selectedTheme ?? throw new InvalidOperationException("The selected theme is unavailable.");
-    FontFamily = settings.FontFamily;
-    FontSize = settings.FontSize;
-    IndentationSize = settings.IndentationSize;
-    ConvertTabsToSpaces = settings.ConvertTabsToSpaces;
-    ShowLineNumbers = settings.ShowLineNumbers;
-    WordWrap = settings.WordWrap;
-    TrimTrailingWhitespaceOnSave = settings.TrimTrailingWhitespaceOnSave;
-    SelectedCategory = Categories[0];
+    SelectedCategory = Categories[0].Children[0];
+    var categoryKey = parameters.GetValue<string>(CategoryKeyParameter);
+
+    if (!string.IsNullOrWhiteSpace(categoryKey))
+      SelectCategory(categoryKey);
+
     ErrorMessage = _settings.LoadError ?? string.Empty;
     StatusMessage = string.Empty;
   }
 
-  private async Task BrowseCompilerAsync()
+  /// <summary>Selects a page by its stable settings key, including pages under shared categories.</summary>
+  /// <param name="key">Key requested by a shortcut or a page reporting a validation error.</param>
+  private void SelectCategory(string key)
   {
-    IsBrowsing = true;
-    ErrorMessage = string.Empty;
+    foreach (var category in Categories)
+    {
+      if (category.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+      {
+        SelectedCategory = category;
+        return;
+      }
 
+      foreach (var child in category.Children)
+        if (child.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+        {
+          SelectedCategory = child;
+          return;
+        }
+    }
+  }
+
+  /// <summary>Guards the dialog while a file or folder picker is open.</summary>
+  /// <param name="field">Draft option that receives the chosen local path.</param>
+  /// <param name="pick">Opens the picker and returns null on cancellation.</param>
+  internal async Task BrowseAsync(AddinOptionField field, Func<Task<string?>> pick)
+  {
+    if (IsBrowsing)
+      return;
+
+    IsBrowsing = true;
+    ErrorMessage = StatusMessage = string.Empty;
     try
     {
-      var path = await _dialogs.BrowseCompilerAsync();
-      if (path is not null)
-        CompilerPath = path;
+      if (await pick() is { } path)
+        field.Value = path;
     }
     catch (Exception ex)
     {
@@ -163,24 +197,46 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     }
   }
 
+  /// <summary>Validates and persists all draft pages as a single settings update.</summary>
+  /// <returns>Whether the settings service accepted the update.</returns>
   private bool Save()
   {
     ErrorMessage = string.Empty;
     StatusMessage = string.Empty;
     try
     {
-      _settings.Save(new IdeSettings
+      var addinOptions = new Dictionary<string, IReadOnlyDictionary<string, string>>();
+      foreach (var page in _addinPages)
       {
-        CompilerPath = CompilerPath.Trim(),
-        Theme = SelectedTheme.Value,
-        FontFamily = FontFamily.Trim(),
-        FontSize = FontSize,
-        IndentationSize = IndentationSize,
-        ConvertTabsToSpaces = ConvertTabsToSpaces,
-        ShowLineNumbers = ShowLineNumbers,
-        WordWrap = WordWrap,
-        TrimTrailingWhitespaceOnSave = TrimTrailingWhitespaceOnSave,
-      });
+        var values = page.Value.GetValues();
+        if (page.Value.Validate(values) is { } error)
+        {
+          ErrorMessage = error;
+          SelectCategory(page.Key);
+          return false;
+        }
+
+        addinOptions.Add(page.Key, values);
+      }
+
+      var settings = _settings.Ide with
+      {
+        CheckForUpdatesOnStartup = General.CheckForUpdatesOnStartup,
+        IncludePrereleaseUpdates = General.IncludePrereleaseUpdates,
+        Theme = Editor.Appearance.SelectedTheme.Value,
+        FontFamily = Editor.Appearance.FontFamily.Trim(),
+        FontSize = Editor.Appearance.FontSize,
+        IndentationSize = Editor.Indentation.IndentationSize,
+        ConvertTabsToSpaces = Editor.Indentation.ConvertTabsToSpaces,
+        ShowLineNumbers = Editor.Appearance.ShowLineNumbers,
+        WordWrap = Editor.Appearance.WordWrap,
+        TrimTrailingWhitespaceOnSave = Editor.CodeCleanup.TrimTrailingWhitespaceOnSave,
+      };
+
+      if (addinOptions.Count > 0)
+        _settings.Save(settings, addinOptions);
+      else
+        _settings.Save(settings);
 
       StatusMessage = "Settings saved.";
       return true;

@@ -1,0 +1,16 @@
+<Template>
+  <TemplateConfiguration>
+    <Name>Installer source</Name>
+    <LanguageName>NSIS</LanguageName>
+    <Description>Creates an NSIS script for a Windows installer.</Description>
+  </TemplateConfiguration>
+
+  <TemplateFiles>
+    <File name="${ProjectName}.nsi"><![CDATA[OutFile "Setup.exe"
+RequestExecutionLevel user
+Section
+  DetailPrint "Welcome"
+SectionEnd
+]]></File>
+  </TemplateFiles>
+</Template>

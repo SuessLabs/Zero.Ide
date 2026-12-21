@@ -115,19 +115,13 @@ workflow, saving documents, invoking a compiler, or starting a debugger:
 dotnet run --project source/Zero.Ide.Diagrams/Zero.Ide.Diagrams.csproj -c Release -- docs/images/ide-execution
 ```
 
-Render the DOT files with a local Graphviz installation, for example:
+Add `--svg` to also render the three SVG diagrams:
 
 ```powershell
-dot -Tsvg docs/images/ide-execution/run.dot -o docs/images/ide-execution/run.svg
+dotnet run --project source/Zero.Ide.Diagrams/Zero.Ide.Diagrams.csproj -c Release -- docs/images/ide-execution --svg
 ```
 
-To reproduce the committed SVG styling without a system Graphviz installation,
-use the optional Graphviz WebAssembly renderer (requires Node.js and npm):
-
-```powershell
-npm install --prefix output/ide-diagram-tools --no-save --ignore-scripts --no-audit --no-fund @viz-js/viz@3.31.0
-node source/Zero.Ide.Diagrams/render.mjs output/ide-diagram-tools/node_modules/@viz-js/viz/dist/viz.js docs/images/ide-execution
-```
-
-The renderer changes presentation only. State names, edges, and transition
-results come directly from Lite.StateMachine's exported DOT.
+The diagram tool renders SVGs in C# with the Graphviz engine bundled in
+`Lite.StateMachine.DotGraph`. The NuGet package supplies the renderer and its
+runtime dependencies. The tool applies the documentation styling to the SVGs
+and exports the original state machine DOT alongside them.

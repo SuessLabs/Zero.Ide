@@ -19,8 +19,7 @@ internal sealed class AddinContext(EditorDockFactory dock, IIdeEventService even
   private readonly Dictionary<string, AddinTextPanel> _panels = new(StringComparer.Ordinal);
 
   /// <inheritdoc />
-  public IIdeTreePanel ShowTreePanel(string id, string title) =>
-    (AddinTreePanel)ShowPanel(id, title, static () => new AddinTreePanel());
+  public string? WorkspacePath => getWorkspacePath?.Invoke();
 
   /// <inheritdoc />
   public void ShowDiff(string id, string title, IdeDiff diff)
@@ -29,19 +28,36 @@ internal sealed class AddinContext(EditorDockFactory dock, IIdeEventService even
     dock.ShowAddinDiff(id, title, diff);
   }
 
-  /// <inheritdoc />
-  public string? WorkspacePath => getWorkspacePath?.Invoke();
-
-  /// <inheritdoc />
-  public IDisposable SubscribeToWorkspaceChanges(Action handler) =>
-    SubscribeOnUiThread<WorkspaceOpenedEvent>(_ => handler());
-
   /// <summary>Shows a panel or restores the existing panel with this identifier.</summary>
   /// <param name="id">The stable add-in panel identifier.</param>
   /// <param name="title">The display title for the dock tab.</param>
   /// <returns>The displayed panel.</returns>
   public IIdeTextPanel ShowTextPanel(string id, string title) =>
     ShowPanel(id, title, static () => new AddinTextPanel());
+
+  /// <inheritdoc />
+  public IIdeTreePanel ShowTreePanel(string id, string title) =>
+    (AddinTreePanel)ShowPanel(id, title, static () => new AddinTreePanel());
+
+  /// <summary>Maps compiler completion messages to public SDK events on the UI thread.</summary>
+  /// <param name="handler">The add-in callback for completed compiler attempts.</param>
+  /// <returns>A token that detaches the callback and skips already queued UI updates.</returns>
+  public IDisposable SubscribeToBuilds(Action<IdeBuildCompletedEvent> handler) =>
+    SubscribeOnUiThread<BuildCompletedEvent>(build =>
+      handler(new IdeBuildCompletedEvent(build.ExecutionId, build.SourcePath, build.Configuration,
+        build.Succeeded, build.ErrorMessage ?? build.Compilation?.Output ?? string.Empty)));
+
+  /// <inheritdoc />
+  public IDisposable SubscribeToWorkspaceChanges(Action handler)
+  {
+    var opened = SubscribeOnUiThread<WorkspaceOpenedEvent>(_ => handler());
+    var closed = SubscribeOnUiThread<WorkspaceClosedEvent>(_ => handler());
+    return new UiSubscription(() =>
+    {
+      opened.Dispose();
+      closed.Dispose();
+    });
+  }
 
   /// <summary>Creates or restores the panel associated with an extension identifier.</summary>
   /// <param name="id">The panel identifier.</param>
@@ -65,14 +81,6 @@ internal sealed class AddinContext(EditorDockFactory dock, IIdeEventService even
     dock.ShowAddinPanel(panel);
     return panel;
   }
-
-  /// <summary>Maps compiler completion messages to public SDK events on the UI thread.</summary>
-  /// <param name="handler">The add-in callback for completed compiler attempts.</param>
-  /// <returns>A token that detaches the callback and skips already queued UI updates.</returns>
-  public IDisposable SubscribeToBuilds(Action<IdeBuildCompletedEvent> handler) =>
-    SubscribeOnUiThread<BuildCompletedEvent>(build =>
-      handler(new IdeBuildCompletedEvent(build.ExecutionId, build.SourcePath, build.Configuration,
-        build.Succeeded, build.ErrorMessage ?? build.Compilation?.Output ?? string.Empty)));
 
   /// <summary>Delivers an IDE event on the UI thread while its subscription is active.</summary>
   /// <typeparam name="TEvent">The IDE event to subscribe to.</typeparam>

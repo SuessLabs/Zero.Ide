@@ -1,0 +1,11 @@
+<Template>
+  <TemplateConfiguration>
+    <Name>Installer header</Name>
+    <Category>NSIS</Category>
+    <Description>Creates a blank .nsh file.</Description>
+  </TemplateConfiguration>
+
+  <TemplateFiles>
+    <File name="${Name}.nsh" />
+  </TemplateFiles>
+</Template>

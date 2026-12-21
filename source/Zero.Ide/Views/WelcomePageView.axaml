@@ -1,0 +1,149 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dock="using:Zero.Ide.Docking"
+             xmlns:sdk="using:Zero.Ide.Extensibility"
+             xmlns:services="using:Zero.Ide.Services"
+             xmlns:views="using:Zero.Ide.Views"
+             x:Class="Zero.Ide.Views.WelcomePageView"
+             x:DataType="dock:WelcomePageDocument">
+  <ScrollViewer Background="{DynamicResource IdeEditorBrush}" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel MaxWidth="1080"
+                Margin="20,32,20,24"
+                Spacing="22">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
+        <Border Width="52"
+                Height="52"
+                VerticalAlignment="Top"
+                Background="{DynamicResource IdeChromeBrush}"
+                CornerRadius="10">
+          <Image Width="34"
+                 Height="34"
+                 Source="avares://Zero.Ide/Assets/zero-logo.ico" />
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="8">
+          <TextBlock Text="{Binding Page.Heading}"
+                     AutomationProperties.HeadingLevel="1"
+                     FontSize="28"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource IdeTextBrush}"
+                     TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Page.Introduction}"
+                     FontSize="14"
+                     Foreground="{DynamicResource IdeSecondaryBrush}"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+        <Grid.Styles>
+          <Style Selector="Border.welcome-column">
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="Background" Value="{DynamicResource IdePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource IdeBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+          </Style>
+          <Style Selector="TextBlock.welcome-heading">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource IdeTextBrush}" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="2" />
+          </Style>
+        </Grid.Styles>
+        <Border Classes="welcome-column">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Solutions" Classes="welcome-heading" />
+            <WrapPanel>
+              <Button Content="New Project..."
+                      x:Name="NewProjectButton"
+                      Margin="0,0,6,4"
+                      Command="{Binding NewProject}" />
+              <Button Content="Open..."
+                      x:Name="OpenProjectButton"
+                      Margin="0,0,0,4"
+                      Command="{Binding OpenProject}" />
+            </WrapPanel>
+            <ItemsControl x:Name="RecentWorkspaceList" ItemsSource="{Binding Recent}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="services:RecentWorkspace">
+                  <Button Margin="0,0,0,4"
+                          Padding="8,6"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Stretch"
+                          AutomationProperties.Name="{Binding Path}"
+                          Command="{Binding $parent[views:WelcomePageView].((dock:WelcomePageDocument)DataContext).OpenRecent}"
+                          CommandParameter="{Binding}"
+                          ToolTip.Tip="{Binding Path}">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding Name}"
+                                 FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Path}"
+                                 FontSize="11"
+                                 Foreground="{DynamicResource IdeSecondaryBrush}"
+                                 TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- Column-1: News -->
+        <Border Grid.Column="1" Classes="welcome-column">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Text="Zero News"
+                         VerticalAlignment="Center"
+                         Classes="welcome-heading" />
+              <Button Content="⚙"
+                      x:Name="NewsSettingsButton"
+                      Grid.Column="1"
+                      Padding="6,2"
+                      AutomationProperties.Name="Welcome Page settings"
+                      Command="{Binding NewsSettings}"
+                      FontSize="17"
+                      IsEnabled="{Binding HasNewsProvider}" />
+            </Grid>
+            <TextBlock Text="{Binding NewsStatus}"
+                       Foreground="{DynamicResource IdeSecondaryBrush}"
+                       IsVisible="{Binding HasNewsStatus}"
+                       TextWrapping="Wrap" />
+            <ScrollViewer Height="400">
+              <ItemsControl ItemsSource="{Binding Articles}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="sdk:IdeNewsArticle">
+                    <Button Margin="0,0,0,4"
+                            Padding="8,6"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Click="OnNewsArticleClickAsync"
+                            ToolTip.Tip="{Binding Link}">
+                      <TextBlock Text="{Binding Title}"
+                                 MaxLines="3"
+                                 TextTrimming="CharacterEllipsis"
+                                 TextWrapping="Wrap" />
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+
+        <!-- Column-2: Tips -->
+        <Border Grid.Column="2" Classes="welcome-column">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Tips" Classes="welcome-heading" />
+            <TextBlock Text="Coming soon..."
+                       Foreground="{DynamicResource IdeSecondaryBrush}"
+                       TextWrapping="Wrap" />
+            <Button Content="Next Tip &gt;"
+                    HorizontalAlignment="Left"
+                    IsEnabled="False" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

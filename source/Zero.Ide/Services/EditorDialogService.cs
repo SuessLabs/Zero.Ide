@@ -2,16 +2,17 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
-using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using Prism.Dialogs;
-using Zero.Ide.Models;
+using Zero.Ide.Addins;
+using Zero.Ide.ViewModels;
 using Zero.Ide.Views;
 
 namespace Zero.Ide.Services;
@@ -31,42 +32,19 @@ public class EditorDialogService : IEditorDialogService
 
   public const string TitleKey = "title";
 
+  private readonly AddinHost _addins;
+
   private readonly IDialogService _dialogService;
 
-  public EditorDialogService(IDialogService dialogService)
+  public EditorDialogService(IDialogService dialogService, AddinHost? addins = null)
   {
     _dialogService = dialogService;
+    _addins = addins ?? AddinHost.Default;
   }
 
   private static Window Owner =>
     (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow
     ?? throw new InvalidOperationException("The editor window is not available.");
-
-  public async Task<string?> BrowseCompilerAsync()
-  {
-    var desktop = Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
-    Window? activeWindow = null;
-    if (desktop is not null)
-      foreach (var window in desktop.Windows)
-        if (window.IsActive) activeWindow = window;
-
-    var owner = activeWindow ?? Owner;
-
-    var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-    {
-      Title = "Select Zero compiler executable",
-      AllowMultiple = false,
-      FileTypeFilter = OperatingSystem.IsWindows()
-        ? [new FilePickerFileType("Executables") { Patterns = ["*" + BuildConstants.WindowsExecutableExtension] }, FilePickerFileTypes.All]
-        : [FilePickerFileTypes.All],
-    });
-
-    if (files.Count == 0)
-      return null;
-
-    return files[0].TryGetLocalPath()
-      ?? throw new InvalidOperationException("Select a local compiler executable.");
-  }
 
   public void CloseWindow() => Owner.Close();
 
@@ -106,18 +84,9 @@ public class EditorDialogService : IEditorDialogService
   public async Task<IReadOnlyList<IStorageFile>> OpenFilesAsync() =>
     await Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
     {
-      Title = "Open source file",
+      Title = "Open solution, project, or source file",
       AllowMultiple = true,
-      FileTypeFilter = [new FilePickerFileType("Zero source")
-      {
-        Patterns =
-        [
-          SourceFileExtensions.AssemblyPattern,
-          SourceFileExtensions.SourcePattern,
-          SourceFileExtensions.HeaderPattern,
-          SourceFileExtensions.ZeroPattern,
-        ],
-      }, FilePickerFileTypes.All],
+      FileTypeFilter = FileFilters(includeProjects: true),
     });
 
   public async Task<string?> OpenFolderAsync()
@@ -133,6 +102,20 @@ public class EditorDialogService : IEditorDialogService
 
     return folders[0].TryGetLocalPath()
       ?? throw new InvalidOperationException("Select a local workspace folder.");
+  }
+
+  public async Task<IStorageFile?> OpenProjectOrSolutionAsync()
+  {
+    var files = await Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+    {
+      Title = "Open solution or project",
+      FileTypeFilter = [new FilePickerFileType("Solutions and projects")
+      {
+        Patterns = _addins.Workspaces.ManifestPatterns,
+      }],
+    });
+
+    return files.Count > 0 ? files[0] : null;
   }
 
   /// <summary>Prompts for a new filename using the shared Prism editor dialog.</summary>
@@ -153,30 +136,37 @@ public class EditorDialogService : IEditorDialogService
   }
 
   public Task<IStorageFile?> SaveFileAsync(string suggestedName) =>
-      Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-      {
-        Title = "Save source file",
-        SuggestedFileName = suggestedName == "Untitled" ? "Untitled" + SourceFileExtensions.Assembly : suggestedName,
-        ShowOverwritePrompt = true,
-        FileTypeChoices =
-        [
-          new FilePickerFileType("Zero assembly")
+        Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-          Patterns = [SourceFileExtensions.AssemblyPattern]
-        },
-        new FilePickerFileType("Zero source") { Patterns = [SourceFileExtensions.SourcePattern] },
-        FilePickerFileTypes.All,
-        ],
-      });
+          Title = "Save source file",
+          SuggestedFileName = suggestedName,
+          ShowOverwritePrompt = true,
+          FileTypeChoices = FileFilters(includeProjects: false),
+        });
+
+  /// <inheritdoc />
+  public async Task<IStorageFile?> SaveSolutionFileAsync(string suggestedName, string directory)
+  {
+    var storage = Owner.StorageProvider;
+    return await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+    {
+      Title = "Save solution",
+      SuggestedFileName = suggestedName,
+      SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(directory),
+      DefaultExtension = ProjectWorkspaceLoader.SolutionExtension.TrimStart('.'),
+      ShowOverwritePrompt = true,
+      FileTypeChoices = [new FilePickerFileType("Zero solution") { Patterns = ["*" + ProjectWorkspaceLoader.SolutionExtension] }],
+    });
+  }
 
   public async Task ShowAboutAsync() =>
-      await _dialogService.ShowDialogAsync(
-        nameof(AboutDialogView),
-        new DialogParameters
-        {
+          await _dialogService.ShowDialogAsync(
+            nameof(AboutDialogView),
+            new DialogParameters
+            {
           { KnownDialogParameters.WindowName, nameof(AboutDialogWindow) },
           { KnownDialogParameters.ShowNonModal, false },
-        });
+            });
 
   /// <summary>Opens the native file manager and selects the file on Windows and macOS, or opens its containing folder on Linux.</summary>
   /// <param name="path">The fully qualified path of an existing local file.</param>
@@ -206,14 +196,79 @@ public class EditorDialogService : IEditorDialogService
   }
 
   public async Task ShowMessageAsync(string title, string message) =>
-      await ShowDialogAsync(title, message, false);
+          await ShowDialogAsync(title, message, false);
 
-  public async Task ShowOptionsAsync() =>
-    await _dialogService.ShowDialogAsync(nameof(OptionsDialogView), new DialogParameters
+  /// <inheritdoc />
+  public async Task<NewFileResult?> ShowNewFileAsync(string? projectPath, string? solutionPath, string suggestedName)
+  {
+    var result = await _dialogService.ShowDialogAsync(nameof(NewFileDialogView), new DialogParameters
     {
-      { KnownDialogParameters.WindowName, nameof(OptionsDialogWindow) },
+      { KnownDialogParameters.WindowName, nameof(NewFileDialogWindow) },
+      { KnownDialogParameters.ShowNonModal, false },
+      { NewFileDialogViewModel.ProjectKey, projectPath ?? string.Empty },
+      { NewFileDialogViewModel.SolutionKey, solutionPath ?? string.Empty },
+      { FileNameKey, suggestedName },
+    });
+
+    return result.Result == ButtonResult.OK ? result.Parameters.GetValue<NewFileResult>(NewFileDialogViewModel.ResultKey) : null;
+  }
+
+  /// <inheritdoc />
+  public async Task<string?> ShowNewProjectAsync()
+  {
+    var result = await _dialogService.ShowDialogAsync(nameof(NewProjectDialogView), new DialogParameters
+    {
+      { KnownDialogParameters.WindowName, nameof(NewProjectDialogWindow) },
       { KnownDialogParameters.ShowNonModal, false },
     });
+
+    return result.Result == ButtonResult.OK ? result.Parameters.GetValue<string>(NewProjectDialogViewModel.SolutionPathKey) : null;
+  }
+
+  public Task ShowOptionsAsync() => ShowOptionsAsync(string.Empty);
+
+  public async Task ShowOptionsAsync(string categoryKey) =>
+      await _dialogService.ShowDialogAsync(nameof(OptionsDialogView), new DialogParameters
+      {
+      { KnownDialogParameters.WindowName, nameof(OptionsDialogWindow) },
+      { KnownDialogParameters.ShowNonModal, false },
+      { OptionsDialogViewModel.CategoryKeyParameter, categoryKey },
+      });
+
+  /// <summary>Uses file templates to expose installed file types in both native pickers.</summary>
+  /// <param name="includeProjects">Whether to include the workspace formats accepted by Open.</param>
+  private IReadOnlyList<FilePickerFileType> FileFilters(bool includeProjects)
+  {
+    var patterns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var types = new List<FilePickerFileType>();
+    if (includeProjects)
+    {
+      patterns.UnionWith(_addins.Workspaces.ManifestPatterns);
+    }
+
+    foreach (var extension in _addins.Workspaces.Bindings.SourceExtensions)
+      AddExtension(extension);
+    foreach (var template in _addins.GetFileTemplates())
+      AddExtension(template.Extension);
+
+    void AddExtension(string extension)
+    {
+      if (extension.Length > 0 && patterns.Add("*" + extension))
+        types.Add(new FilePickerFileType(extension) { Patterns = ["*" + extension] });
+    }
+
+    if (includeProjects)
+    {
+      types.Insert(0, new FilePickerFileType("Supported files") { Patterns = [.. patterns] });
+      types.Add(FilePickerFileTypes.All);
+    }
+    else
+    {
+      types.Insert(0, FilePickerFileTypes.All);
+    }
+
+    return types;
+  }
 
   private Task<IDialogResult> ShowDialogAsync(string title, string message, bool confirmSave) =>
     _dialogService.ShowDialogAsync(nameof(EditorDialogView), new DialogParameters

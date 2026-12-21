@@ -1,0 +1,10 @@
+<Template>
+  <TemplateConfiguration>
+    <Name>Zero source</Name>
+    <Category>Zero</Category>
+    <Description>Creates a blank .zsrc file.</Description>
+  </TemplateConfiguration>
+  <TemplateFiles>
+    <File name="${Name}.zsrc" />
+  </TemplateFiles>
+</Template>

@@ -15,6 +15,8 @@ using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
+using Zero.Ide.Addins.ZeroCompiler;
+
 namespace Zero.Ide.Tests;
 
 /// <summary>Verifies compiler and application toolbar status is delivered through Lite.EventIPC and follows actual process completion.</summary>
@@ -178,7 +180,7 @@ public class ExecutionStatusTests
       Assert.Inconclusive("A supported Windows or Linux execution host is required.");
 
     var root = Directory.CreateTempSubdirectory("zero-run-status-").FullName;
-    var source = Path.Combine(root, "program" + SourceFileExtensions.Assembly);
+    var source = Path.Combine(root, "program" + ZeroProjectBinding.Assembly);
     string? output = null;
 
     try
@@ -230,11 +232,12 @@ public class ExecutionStatusTests
   private static MainWindowViewModel CreateShell(IIdeEventService events, ICompilerService compiler, IProgramRunner? runner = null)
   {
     var settings = new Mock<ISettingsService>();
-    settings.SetupGet(s => s.Current).Returns(IdeSettings.Default with { CompilerPath = "compiler" });
+    settings.SetupGet(s => s.Ide).Returns(IdeSettings.Default);
+    settings.Setup(s => s.ReadAddinOptions("Compiler")).Returns(new Dictionary<string, string> { ["Path"] = "compiler" });
     var file = new Mock<IStorageFile>();
 
-    file.SetupGet(f => f.Name).Returns("status" + SourceFileExtensions.Assembly);
-    file.SetupGet(f => f.Path).Returns(new Uri(Path.Combine(Path.GetTempPath(), "status" + SourceFileExtensions.Assembly)));
+    file.SetupGet(f => f.Name).Returns("status" + ZeroProjectBinding.Assembly);
+    file.SetupGet(f => f.Path).Returns(new Uri(Path.Combine(Path.GetTempPath(), "status" + ZeroProjectBinding.Assembly)));
     file.Setup(f => f.OpenWriteAsync()).ReturnsAsync(() => (Stream)new MemoryStream());
 
     var dialogs = new Mock<IEditorDialogService>();

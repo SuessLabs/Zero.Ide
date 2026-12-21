@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zero.Ide.ViewModels.Options"
+             x:Class="Zero.Ide.Views.Options.CodeCleanupOptionsView"
+             x:DataType="vm:CodeCleanupOptionsViewModel">
+  <StackPanel Spacing="12">
+    <CheckBox Content="Trim Trailing Whitespace" IsChecked="{Binding TrimTrailingWhitespaceOnSave, Mode=TwoWay}" />
+    <TextBlock Text="Remove spaces and tabs from the end of each line when saving."
+               FontSize="12"
+               Opacity="0.7"
+               TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>

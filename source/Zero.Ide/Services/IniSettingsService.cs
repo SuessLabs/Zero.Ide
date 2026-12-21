@@ -12,24 +12,36 @@ namespace Zero.Ide.Services;
 
 public sealed class IniSettingsService : ISettingsService
 {
+  // TODO: Use UserProfileService to determine the settings file path instead of hardcoding it.
   public IniSettingsService() : this(Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Zero", "Zero.Ide", "settings.ini"))
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+    "ZeroIDE",
+    "settings.ini"))
   {
   }
 
   public IniSettingsService(string filePath)
   {
+    ////public IniSettingsService(UserProfileService userProfile)
+    ////{
+    ////  ////var cfg = userProfile.ConfigDir;
+    ////  string filePath = Path.Combine(
+    ////    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+    ////    "ZeroIDE",
+    ////    "settings.ini");
+
     FilePath = Path.GetFullPath(filePath);
+
     try
     {
       var values = ReadValues();
       var defaults = IdeSettings.Default;
-      var compilerPath = Get(values, "Compiler", "Path", defaults.CompilerPath);
 
-      Current = new IdeSettings
+      Ide = new IdeSettings
       {
+        CheckForUpdatesOnStartup = ReadBoolean(Get(values, "Environment", "CheckForUpdatesOnStartup", ""), defaults.CheckForUpdatesOnStartup),
+        IncludePrereleaseUpdates = ReadBoolean(Get(values, "Environment", "IncludePrereleaseUpdates", ""), defaults.IncludePrereleaseUpdates),
         Theme = ReadTheme(Get(values, "Appearance", "Theme", "")),
-        CompilerPath = string.IsNullOrWhiteSpace(compilerPath) ? defaults.CompilerPath : compilerPath,
         FontFamily = ReadFontFamily(Get(values, "Editor", "FontFamily", defaults.FontFamily)),
         FontSize = ReadNumber(Get(values, "Editor", "FontSize", ""), defaults.FontSize, 8, 48),
         IndentationSize = ReadInteger(Get(values, "Editor", "IndentationSize", ""), defaults.IndentationSize),
@@ -41,26 +53,49 @@ public sealed class IniSettingsService : ISettingsService
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
     {
-      Current = IdeSettings.Default;
+      Ide = IdeSettings.Default;
       LoadError = $"Settings could not be loaded. Defaults are in use. {ex.Message}";
     }
   }
 
   public event EventHandler? SettingsChanged;
 
-  public IdeSettings Current { get; private set; }
-
   public string FilePath { get; }
+
+  public IdeSettings Ide { get; private set; }
 
   public string? LoadError { get; private set; }
 
-  public void Save(IdeSettings settings)
+  public IReadOnlyDictionary<string, string> ReadAddinOptions(string key)
+  {
+    try
+    {
+      var sections = ReadValues();
+      if (sections.TryGetValue("Addin." + key, out var values))
+        return values;
+
+      // Profiles created before the compiler page moved to the add-in used [Compiler].
+      if (key.Equals("Compiler", StringComparison.OrdinalIgnoreCase) && sections.TryGetValue(key, out var legacy))
+        return legacy;
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+      System.Diagnostics.Trace.TraceWarning($"Could not load add-in options for '{key}': {ex.Message}");
+    }
+
+    return new Dictionary<string, string>();
+  }
+
+  public void Save(IdeSettings settings) => Save(settings, new Dictionary<string, IReadOnlyDictionary<string, string>>());
+
+  public void Save(IdeSettings settings, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> addinOptions)
   {
     settings.Validate();
     // Re-read so settings owned by future versions or plugins are retained.
     var values = ReadValues();
 
-    Set(values, "Compiler", "Path", settings.CompilerPath);
+    Set(values, "Environment", "CheckForUpdatesOnStartup", settings.CheckForUpdatesOnStartup.ToString().ToLowerInvariant());
+    Set(values, "Environment", "IncludePrereleaseUpdates", settings.IncludePrereleaseUpdates.ToString().ToLowerInvariant());
     Set(values, "Appearance", "Theme", settings.Theme.ToString());
     Set(values, "Editor", "FontFamily", settings.FontFamily);
     Set(values, "Editor", "FontSize", settings.FontSize.ToString(CultureInfo.InvariantCulture));
@@ -69,6 +104,10 @@ public sealed class IniSettingsService : ISettingsService
     Set(values, "Editor", "ShowLineNumbers", settings.ShowLineNumbers.ToString().ToLowerInvariant());
     Set(values, "Editor", "WordWrap", settings.WordWrap.ToString().ToLowerInvariant());
     Set(values, "CodeCleanup", "TrimTrailingWhitespaceOnSave", settings.TrimTrailingWhitespaceOnSave.ToString().ToLowerInvariant());
+
+    foreach (var page in addinOptions)
+      foreach (var field in page.Value)
+        Set(values, "Addin." + page.Key, field.Key, field.Value);
 
     Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
     var temporaryPath = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -103,7 +142,7 @@ public sealed class IniSettingsService : ISettingsService
         File.Delete(temporaryPath);
     }
 
-    Current = settings;
+    Ide = settings;
     LoadError = null;
     SettingsChanged?.Invoke(this, EventArgs.Empty);
   }

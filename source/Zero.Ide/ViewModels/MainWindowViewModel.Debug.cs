@@ -37,7 +37,12 @@ public partial class MainWindowViewModel
     ? "M6,3 L10,3 10,21 6,21 Z M14,3 L18,3 18,21 14,21 Z"
     : "M7,3 L21,12 7,21 Z");
 
-  public string DebugPlayLabel => IsDebugRunning ? "Pause debugging" : IsDebugging ? "Continue debugging (F5)" : "Start debugging (F5)";
+  public string DebugPlayLabel => IsDebugRunning ? "Pause debugging" :
+    IsDebugging
+    ? "Continue debugging (F5)"
+    : (RunProjectOnF5
+      ? "Start debugging"
+      : "Start debugging (F5)");
 
   public bool IsDebugging => _debugSnapshot.State is DebugState.Starting or DebugState.Running or DebugState.Paused;
 
@@ -144,9 +149,10 @@ public partial class MainWindowViewModel
 
     CmdDebugContinue = DebugCommand(DebugContinueAsync,
       () => _debugSession is not null &&
-            HasActiveDocument &&
+            HasBuildTarget && TargetBinding is not { SupportsDebugging: false } &&
             !IsDebugRunning &&
-            _debugSnapshot.State != DebugState.Starting);
+            _debugSnapshot.State != DebugState.Starting)
+      .ObservesProperty(() => HasBuildTarget);
 
     CmdDebugPlayPause = DebugCommand(
       async () =>
@@ -157,8 +163,9 @@ public partial class MainWindowViewModel
           await DebugContinueAsync();
       },
       () => _debugSession is not null &&
-            HasActiveDocument &&
-            _debugSnapshot.State != DebugState.Starting);
+            HasBuildTarget && TargetBinding is not { SupportsDebugging: false } &&
+            _debugSnapshot.State != DebugState.Starting)
+      .ObservesProperty(() => HasBuildTarget);
 
     CmdDebugStepOver = DebugCommand(
       () =>
@@ -183,7 +190,7 @@ public partial class MainWindowViewModel
   {
     var mapPath = executable + DebugMap.Extension;
     if (!File.Exists(mapPath))
-      throw new InvalidOperationException("The compiler did not produce debug information. Rebuild/update the Zero CLI selected in Tools > Options > Compiler; it must support --debug.");
+      throw new InvalidOperationException("The compiler did not produce debug information. Rebuild/update the Zero CLI selected in Tools > Options > Compilers > Zero Compiler; it must support --debug.");
 
     _debugMap = DebugMap.Load(mapPath);
 
@@ -229,7 +236,7 @@ public partial class MainWindowViewModel
 
     RaisePropertyChanged(nameof(IsDebugging));
     RaisePropertyChanged(nameof(IsDebugRunning));
-    RaisePropertyChanged(nameof(DebugPlayLabel));
+    RaiseStartGesturesChanged();
     RaisePropertyChanged(nameof(DebugPlayIcon));
 
     CmdDebugContinue.RaiseCanExecuteChanged();

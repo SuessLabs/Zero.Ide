@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using Zero.Ide.Models;
 
 namespace Zero.Ide.Services;
@@ -10,11 +11,19 @@ public interface ISettingsService
 {
   event EventHandler? SettingsChanged;
 
-  IdeSettings Current { get; }
-
+  /// <summary>Gets the settings file path.</summary>
   string FilePath { get; }
 
+  /// <summary>Gets IDE-related settings.</summary>
+  IdeSettings Ide { get; }
+
+  /// <summary>Gets any load error message.</summary>
   string? LoadError { get; }
 
+  IReadOnlyDictionary<string, string> ReadAddinOptions(string key) => new Dictionary<string, string>();
+
   void Save(IdeSettings settings);
+
+  void Save(IdeSettings settings, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> addinOptions) =>
+    Save(settings);
 }

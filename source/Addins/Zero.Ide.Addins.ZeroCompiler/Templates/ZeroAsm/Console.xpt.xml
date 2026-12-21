@@ -1,0 +1,24 @@
+<Template>
+  <TemplateConfiguration>
+    <Name>Console Project</Name>
+    <Category>Zero Assembly</Category>
+    <LanguageName>ZASM</LanguageName>
+    <Description>Prints Hello Zero! in a Windows console.</Description>
+  </TemplateConfiguration>
+
+  <Solution name="${SolutionName}" directory=".">
+    <Options>
+      <StartupProject>${ProjectName}</StartupProject>
+    </Options>
+
+    <Project name="${ProjectName}" directory="." type="zproj">
+      <Options>
+        <Entry Path="${ProjectName}.zasm" />
+      </Options>
+
+      <Files>
+        <FileTemplateReference TemplateID="Zero.Ide.ZeroCompiler.Console.File" />
+      </Files>
+    </Project>
+  </Solution>
+</Template>

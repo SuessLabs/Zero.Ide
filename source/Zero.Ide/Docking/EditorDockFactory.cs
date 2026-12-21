@@ -1,6 +1,7 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Avalonia.Input;
@@ -69,8 +70,8 @@ public sealed class EditorDockFactory : Factory
     if (_owner.IsBusy)
       return;
 
-    if (dockable is AddinDiffDocument diff)
-      RemoveDiff(diff);
+    if (dockable is AddinDiffDocument or WelcomePageDocument)
+      RemoveReadOnlyDocument(dockable);
     else
       base.CloseDockable(dockable);
   }
@@ -161,10 +162,8 @@ public sealed class EditorDockFactory : Factory
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
     }
-    else if (dockable is AddinDiffDocument diff)
-    {
-      _owner.ActivateDiff(diff);
-    }
+    else if (dockable is AddinDiffDocument or WelcomePageDocument)
+      _owner.ActivateReadOnlyDocument(dockable);
   }
 
   public override void OnFocusedDockableChanged(IDockable? dockable)
@@ -175,10 +174,8 @@ public sealed class EditorDockFactory : Factory
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
     }
-    else if (dockable is AddinDiffDocument diff)
-    {
-      _owner.ActivateDiff(diff);
-    }
+    else if (dockable is AddinDiffDocument or WelcomePageDocument)
+      _owner.ActivateReadOnlyDocument(dockable);
   }
 
   public override bool OnWindowClosing(IDockWindow? window)
@@ -201,14 +198,6 @@ public sealed class EditorDockFactory : Factory
   }
 
   public void RemoveDocument(EditorDocument document) => base.CloseDockable(document);
-
-  /// <summary>Removes a comparison tab and updates the active editor selection.</summary>
-  /// <param name="diff">The read-only comparison to close.</param>
-  internal void RemoveDiff(AddinDiffDocument diff)
-  {
-    base.CloseDockable(diff);
-    _owner.OnDiffClosed(diff);
-  }
 
   public void SetDebuggerVisible(bool visible)
   {
@@ -265,25 +254,24 @@ public sealed class EditorDockFactory : Factory
     SetActiveDockable(_owner.SolutionExplorer);
   }
 
-  /// <summary>Shows or restores an add-in panel and selects it in the dock layout.</summary>
-  /// <param name="panel">The host-owned panel for the add-in.</param>
-  internal void ShowAddinPanel(AddinTextPanel panel)
-  {
-    if (panel.Owner is IRootDock root && root.HiddenDockables?.Contains(panel) == true)
-      RestoreDockable(panel);
-
-    if (panel.Owner is not IDock owner || owner.VisibleDockables?.Contains(panel) != true)
-      AddDockable(_explorerDock, panel);
-
-    SetActiveDockable(panel);
-    if (panel.Owner is IDock dock)
-      SetFocusedDockable(dock, panel);
-  }
-
   public void UpdateWindowTitle(EditorDocument document)
   {
     if (FindRoot(document, _ => true)?.Window is { } window)
       window.Title = $"{document.DisplayTitle} — Zero IDE";
+  }
+
+  /// <summary>Removes only the Welcome Page during a successful workspace open operation.</summary>
+  internal void CloseWelcomePage()
+  {
+    if (FindWelcomePage() is { } page)
+      RemoveReadOnlyDocument(page);
+  }
+
+  /// <summary>Removes a read-only tab and updates the active editor selection.</summary>
+  internal void RemoveReadOnlyDocument(IDockable document)
+  {
+    base.CloseDockable(document);
+    _owner.OnReadOnlyDocumentClosed(document);
   }
 
   /// <summary>Shows a read-only diff in the document dock and reuses the tab for the same comparison.</summary>
@@ -312,29 +300,58 @@ public sealed class EditorDockFactory : Factory
     SetFocusedDockable(_documents, document);
   }
 
-  /// <summary>Closes a set of source and comparison tabs after any required save confirmations succeed.</summary>
-  /// <param name="items">The visible dock items at the start of the close operation.</param>
-  /// <param name="start">The first item index to close.</param>
-  /// <param name="end">The exclusive end index.</param>
-  /// <param name="exclude">The item to leave open for Close Other Tabs.</param>
-  private async Task CloseDocumentsInRangeAsync(IList<IDockable> items, int start, int end, IDockable? exclude = null)
+  /// <summary>Shows or restores an add-in panel and selects it in the dock layout.</summary>
+  /// <param name="panel">The host-owned panel for the add-in.</param>
+  internal void ShowAddinPanel(AddinTextPanel panel)
   {
-    var documents = new List<EditorDocument>();
-    var diffs = new List<AddinDiffDocument>();
-    for (int i = start; i < end; i++)
-    {
-      if (ReferenceEquals(items[i], exclude))
-        continue;
+    if (panel.Owner is IRootDock root && root.HiddenDockables?.Contains(panel) == true)
+      RestoreDockable(panel);
 
-      if (items[i] is EditorDocument document)
-        documents.Add(document);
-      else if (items[i] is AddinDiffDocument diff)
-        diffs.Add(diff);
+    if (panel.Owner is not IDock owner || owner.VisibleDockables?.Contains(panel) != true)
+      AddDockable(_explorerDock, panel);
+
+    SetActiveDockable(panel);
+    if (panel.Owner is IDock dock)
+      SetFocusedDockable(dock, panel);
+  }
+
+  /// <summary>Opens the Welcome Page or activates its existing tab.</summary>
+  internal void ShowWelcomePage(Func<IdeWelcomePage> createPage, Func<IWelcomeNewsProvider?> getNewsProvider)
+  {
+    if (FindWelcomePage() is { Owner: IDock dock } existing)
+    {
+      SetActiveDockable(existing);
+      SetFocusedDockable(dock, existing);
+      return;
     }
 
-    if (await _owner.CloseDocumentsAsync(documents))
-      foreach (var diff in diffs)
-        RemoveDiff(diff);
+    var document = new WelcomePageDocument(_owner, createPage(), getNewsProvider())
+    {
+      Id = "Zero.Ide.WelcomePage",
+      Title = "Welcome Page",
+      CanClose = true,
+      CanFloat = false,
+      CanPin = false,
+    };
+
+    AddDockable(_documents, document);
+    SetActiveDockable(document);
+    SetFocusedDockable(_documents, document);
+  }
+
+  private static IEnumerable<IDockable> Descendants(IDockable? dockable)
+  {
+    if (dockable is null)
+      yield break;
+
+    yield return dockable;
+
+    if (dockable is not IDock dock || dock.VisibleDockables is null)
+      yield break;
+
+    foreach (var child in dock.VisibleDockables)
+      foreach (var descendant in Descendants(child))
+        yield return descendant;
   }
 
   private static IDockable? FirstContent(IList<IDockable>? items)
@@ -356,19 +373,29 @@ public sealed class EditorDockFactory : Factory
     return false;
   }
 
-  private static IEnumerable<IDockable> Descendants(IDockable? dockable)
+  /// <summary>Closes document tabs after any required save confirmations succeed.</summary>
+  /// <param name="items">The visible dock items at the start of the close operation.</param>
+  /// <param name="start">The first item index to close.</param>
+  /// <param name="end">The exclusive end index.</param>
+  /// <param name="exclude">The item to leave open for Close Other Tabs.</param>
+  private async Task CloseDocumentsInRangeAsync(IList<IDockable> items, int start, int end, IDockable? exclude = null)
   {
-    if (dockable is null)
-      yield break;
+    var documents = new List<EditorDocument>();
+    var readOnlyDocuments = new List<IDockable>();
+    for (int i = start; i < end; i++)
+    {
+      if (ReferenceEquals(items[i], exclude))
+        continue;
 
-    yield return dockable;
+      if (items[i] is EditorDocument document)
+        documents.Add(document);
+      else if (items[i] is AddinDiffDocument or WelcomePageDocument)
+        readOnlyDocuments.Add(items[i]);
+    }
 
-    if (dockable is not IDock dock || dock.VisibleDockables is null)
-      yield break;
-
-    foreach (var child in dock.VisibleDockables)
-      foreach (var descendant in Descendants(child))
-        yield return descendant;
+    if (await _owner.CloseDocumentsAsync(documents))
+      foreach (var document in readOnlyDocuments)
+        RemoveReadOnlyDocument(document);
   }
 
   private async Task CloseWindowAsync(IDockWindow window, EditorDocument[] documents)
@@ -411,12 +438,22 @@ public sealed class EditorDockFactory : Factory
 
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuild, Command = _owner.CmdBuild });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileRebuild, Command = _owner.CmdRebuild });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuildAndRun, Command = _owner.CmdDebugContinue });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuildAndRun, Command = _owner.CmdStart });
 
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepOver, Command = _owner.CmdDebugStepOver });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugToggleBreakpoint, Command = _owner.CmdToggleBreakpoint });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStopDebugging, Command = _owner.CmdDebugStop });
 
     return window;
+  }
+
+  /// <summary>Locates the Welcome Page even when the user has moved it into another dock.</summary>
+  private WelcomePageDocument? FindWelcomePage()
+  {
+    foreach (var item in Descendants(_owner.Layout))
+      if (item is WelcomePageDocument page)
+        return page;
+
+    return null;
   }
 }

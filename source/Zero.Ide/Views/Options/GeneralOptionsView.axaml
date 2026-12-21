@@ -1,0 +1,10 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zero.Ide.ViewModels.Options"
+             x:Class="Zero.Ide.Views.Options.GeneralOptionsView"
+             x:DataType="vm:GeneralOptionsViewModel">
+  <StackPanel Spacing="8">
+    <CheckBox Content="Check for updates on startup" IsChecked="{Binding CheckForUpdatesOnStartup, Mode=TwoWay}" />
+    <CheckBox Content="Include pre-release updates" IsChecked="{Binding IncludePrereleaseUpdates, Mode=TwoWay}" />
+  </StackPanel>
+</UserControl>

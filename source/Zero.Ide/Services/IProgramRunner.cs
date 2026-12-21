@@ -6,4 +6,6 @@ namespace Zero.Ide.Services;
 public interface IProgramRunner
 {
   void Run(string executablePath, string workingDirectory);
+
+  void RunInstaller(string executablePath, string workingDirectory) => Run(executablePath, workingDirectory);
 }

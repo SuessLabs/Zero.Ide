@@ -7,6 +7,7 @@ using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Zero.Ide.Addins;
+using Zero.Ide.Extensibility;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
@@ -18,6 +19,36 @@ public partial class MainWindow
 
   /// <summary>Gets or sets the application-owned registry shared with the compiler service.</summary>
   internal AddinHost? Addins { get; set; }
+
+  private IdeWelcomePage CreateWelcomePage()
+  {
+    try
+    {
+      if (Addins?.CreateWelcomePage() is { } page)
+        return page;
+    }
+    catch (Exception ex)
+    {
+      Trace.TraceError(ex.ToString());
+    }
+
+    return new IdeWelcomePage(
+      "Welcome to Zero IDE",
+      "Write it. Build it. Develop at ground Zero!");
+  }
+
+  private IWelcomeNewsProvider? GetWelcomeNewsProvider()
+  {
+    try
+    {
+      return Addins?.GetWelcomeNewsProvider();
+    }
+    catch (Exception ex)
+    {
+      Trace.TraceError(ex.ToString());
+      return null;
+    }
+  }
 
   /// <summary>Loads Tools menu metadata from the IDE installation and the user's add-in directory.</summary>
   private void InitializeAddins()
@@ -41,7 +72,12 @@ public partial class MainWindow
           catch (Exception ex) { Trace.TraceError(ex.ToString()); }
         };
 
-        ToolsMenu.Items.Add(item);
+        // Insert menu items either before or at the end
+        if (command.BeforeOptions)
+          ToolsMenu.Items.Insert(ToolsMenu.Items.IndexOf(ToolsOptionsItem), item);
+        else
+          ToolsMenu.Items.Add(item);
+
         _addinMenuItems.Add(item);
       }
     }
@@ -58,6 +94,8 @@ public partial class MainWindow
       await new AddinManagerWindow(host).ShowDialog(this);
   }
 
+  private void OnWelcomePageClick(object? sender, RoutedEventArgs e) => ShowWelcomePage();
+
   /// <summary>Removes contributed menu items before their command instances are disposed.</summary>
   private void RemoveAddinMenuItems()
   {
@@ -65,5 +103,11 @@ public partial class MainWindow
       ToolsMenu.Items.Remove(item);
 
     _addinMenuItems.Clear();
+  }
+
+  private void ShowWelcomePage()
+  {
+    if (DataContext is MainWindowViewModel shell)
+      shell.DockFactory.ShowWelcomePage(CreateWelcomePage, GetWelcomeNewsProvider);
   }
 }

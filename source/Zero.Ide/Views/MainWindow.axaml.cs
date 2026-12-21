@@ -2,66 +2,107 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Zero.Ide.Models;
+using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
-namespace Zero.Ide.Views
+namespace Zero.Ide.Views;
+
+public partial class MainWindow : Window
 {
-  public partial class MainWindow : Window
+  private bool _allowClose;
+  private bool _confirmingClose;
+
+  public MainWindow()
   {
-    private bool _allowClose;
-    private bool _confirmingClose;
-
-    public MainWindow()
-    {
-      InitializeComponent();
-      Closing += OnClosingAsync;
+    InitializeComponent();
+    Closing += OnClosingAsync;
 #if DEBUG
-      this.AttachDevTools();
+    this.AttachDevTools();
 #endif
+  }
+
+  /// <summary>Gets or sets the file path supplied at application startup.</summary>
+  internal string? StartupFilePath { get; set; }
+
+  protected override void OnClosed(EventArgs e)
+  {
+    RemoveAddinMenuItems();
+
+    if (DataContext is MainWindowViewModel viewModel)
+    {
+      viewModel.WelcomePageRequested -= ShowWelcomePage;
+      viewModel.DockFactory.CloseFloatingWindows();
+      viewModel.Dispose();
     }
 
-    protected override void OnClosed(EventArgs e)
+    base.OnClosed(e);
+  }
+
+  /// <summary>Loads add-in contributions and queues file opening and the update check after rendering.</summary>
+  /// <param name="e">The window open notification.</param>
+  protected override void OnOpened(EventArgs e)
+  {
+    // On startup show only the Welcome Page and remove the placeholder "Untitled" document
+    if (DataContext is MainWindowViewModel shell)
     {
-      RemoveAddinMenuItems();
+      shell.WelcomePageRequested += ShowWelcomePage;
 
-      if (DataContext is MainWindowViewModel viewModel)
+      if (Addins is not null)
       {
-        viewModel.DockFactory.CloseFloatingWindows();
-        viewModel.Dispose();
+        ShowWelcomePage();
+        shell.RemoveStartupPlaceholder();
       }
-
-      base.OnClosed(e);
     }
 
-    /// <summary>Discovers Tools menu contributions once when the window opens.</summary>
-    /// <param name="e">The window open notification.</param>
-    protected override void OnOpened(EventArgs e)
-    {
-      base.OnOpened(e);
-      InitializeAddins();
-    }
+    base.OnOpened(e);
+    InitializeAddins();
 
-    private async void OnClosingAsync(object? sender, WindowClosingEventArgs e)
+    var path = StartupFilePath;
+    StartupFilePath = null;
+    Dispatcher.UIThread.Post(async () =>
     {
-      if (_allowClose || DataContext is not MainWindowViewModel viewModel) return;
-      e.Cancel = true;
-      if (_confirmingClose) return;
-      _confirmingClose = true;
-      try
+      if (!IsVisible || DataContext is not MainWindowViewModel viewModel)
+        return;
+
+      if (path is not null &&
+          (viewModel.Workspaces.IsManifest(path) || viewModel.Workspaces.Bindings.FileType(Path.GetExtension(path)) != null))
       {
-        if (await viewModel.CanCloseAsync())
-        {
-          _allowClose = true;
-          Dispatcher.UIThread.Post(Close);
-        }
+        await viewModel.OpenWorkspaceFileAsync(path);
       }
-      finally
+
+      if (IsVisible)
+        await viewModel.CheckForUpdatesOnStartupAsync();
+    }, DispatcherPriority.Background);
+  }
+
+  private async void OnClosingAsync(object? sender, WindowClosingEventArgs e)
+  {
+    if (_allowClose || DataContext is not MainWindowViewModel viewModel)
+      return;
+
+    e.Cancel = true;
+
+    if (_confirmingClose)
+      return;
+
+    _confirmingClose = true;
+
+    try
+    {
+      if (await viewModel.CanCloseAsync())
       {
-        _confirmingClose = false;
+        _allowClose = true;
+        Dispatcher.UIThread.Post(Close);
       }
+    }
+    finally
+    {
+      _confirmingClose = false;
     }
   }
 }

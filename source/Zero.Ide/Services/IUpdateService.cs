@@ -14,7 +14,10 @@ public interface IUpdateService
 {
   bool IsSupported { get; }
   string CurrentVersion { get; }
-  Task<IdeUpdate?> CheckAsync();
+  /// <summary>Checks for a newer IDE installer in the selected release channel.</summary>
+  /// <param name="includePrereleases">Whether to consider published prereleases as well as stable releases.</param>
+  /// <returns>The available update, or null when the installed version is current.</returns>
+  Task<IdeUpdate?> CheckAsync(bool includePrereleases = false);
   Task<DownloadedUpdate> DownloadAsync(IdeUpdate update);
   void LaunchInstaller(DownloadedUpdate update);
 }

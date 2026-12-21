@@ -1,0 +1,13 @@
+{
+  "folders": [
+    {
+      "path": "."
+    }
+  ],
+  "settings": {
+    "markdown.extension.italic.indicator": "_",
+    "markdown.extension.toc.unorderedList.marker": "*",
+    "editor.tabSize": 2,
+    "editor.formatOnSave": true
+  }
+}

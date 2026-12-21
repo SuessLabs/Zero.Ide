@@ -7,6 +7,6 @@
     <Addin id="Zero.Ide" version="1.0" />
   </Dependencies>
   <Extension path="/Zero/Ide/Commands">
-    <Command id="Zero.Ide.Git.ShowStatus" label="Git" class="Zero.Ide.Addins.Git.ShowGitCommand" />
+    <Command id="Zero.Ide.Git.ShowStatus" label="Git" insertbefore="Zero.Ide.Tools.Options" class="Zero.Ide.Addins.Git.ShowGitCommand" />
   </Extension>
 </Addin>

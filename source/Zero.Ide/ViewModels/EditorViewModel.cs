@@ -78,7 +78,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
     }
   }
 
-  public IdeSettings Settings => _settingsService?.Current ?? IdeSettings.Default;
+  public IdeSettings Settings => _settingsService?.Ide ?? IdeSettings.Default;
 
   public string Text
   {
@@ -90,6 +90,10 @@ public class EditorViewModel : ViewModelBase, IDisposable
         Document.Text = text;
     }
   }
+
+  internal Func<string?>? ReadProjectEntryText { get; set; }
+
+  internal ISettingsService? SettingsService => _settingsService;
 
   public void AttachEditorActions(IEditorActions actions)
   {

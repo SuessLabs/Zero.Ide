@@ -7,7 +7,9 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Lite.StateMachine;
+using Zero.Ide.Addins;
 using Zero.Ide.Events;
+using Zero.Ide.Extensibility;
 using Zero.Ide.Models;
 
 namespace Zero.Ide.Services;
@@ -17,7 +19,7 @@ public enum BuildExecutionMode
 {
   Build,
   Run,
-  Debug
+  Debug,
 }
 
 /// <summary>Build execution state machine states.</summary>
@@ -36,19 +38,28 @@ public enum BuildExecutionStage
 }
 
 /// <summary>Describes one save, build, and optional launch workflow.</summary>
-/// <param name="CompilerPath">The configured Zero CLI executable path, validated by the compiler service before compilation.</param>
+/// <param name="CompilerPath">The configured compiler path for the initial build target.</param>
 /// <param name="Configuration">The requested Debug or Release configuration; debug mode overrides this with Debug.</param>
 /// <param name="CleanFirst">Whether the compiler service should remove existing output before building.</param>
 /// <param name="Mode">Whether to build only, build and run, or build and start debugging.</param>
 /// <param name="SaveSourceAsync">The callback that saves the active document and returns its absolute path, or null when saving is canceled.</param>
 /// <param name="StartDebuggerAsync">The callback receiving the compiled executable path and source path to start debugging; required only in debug mode.</param>
+/// <param name="ProjectOptions">The project settings for a workspace build, if applicable.</param>
 public sealed record EditorExecutionRequest(
   string CompilerPath,
   string Configuration,
   bool CleanFirst,
   BuildExecutionMode Mode,
   Func<Task<string?>> SaveSourceAsync,
-  Func<string, string, Task>? StartDebuggerAsync = null);
+  Func<string, string, Task>? StartDebuggerAsync = null,
+  ProjectBuildOptions? ProjectOptions = null)
+{
+  /// <summary>Gets the settings section for compiler validation before the document is saved.</summary>
+  internal string? OptionsKey { get; init; }
+
+  /// <summary>Resolves the compiler again if Save As changed the file type.</summary>
+  internal Func<IProjectBinding, string>? ResolveCompilerPath { get; init; }
+}
 
 /// <summary>Reports workflow progress or its terminal outcome together with available compilation diagnostics.</summary>
 /// <param name="Stage">The current workflow stage or terminal outcome.</param>
@@ -69,6 +80,8 @@ public sealed class EditorExecutionCoordinator(
   IIdeEventService? events = null)
 {
   private int _executing;
+
+  internal ProjectWorkspaceLoader Workspaces => (compiler as CompilerService)?.Workspaces ?? AddinHost.Default.Workspaces;
 
   /// <summary>Exports the registered workflow for the requested mode as Graphviz DOT without executing any states.</summary>
   /// <param name="mode">The build, run, or debug workflow whose transitions should be exported.</param>
@@ -110,7 +123,7 @@ public sealed class EditorExecutionCoordinator(
 
     try
     {
-      var run = new ExecutionRun(request, compiler, runner, report, SynchronizationContext.Current, events);
+      var run = new ExecutionRun(request, compiler, runner, report, SynchronizationContext.Current, events, Workspaces.Bindings);
 
       // Build state instances for each execution stage.
       var states = new Dictionary<Type, IState<BuildExecutionStage>>
@@ -189,19 +202,23 @@ public sealed class EditorExecutionCoordinator(
   /// <param name="report">The callback receiving stage progress and terminal results.</param>
   /// <param name="uiContext">The caller's captured synchronization context, or null to execute without context marshaling.</param>
   /// <param name="events">The optional event publisher used to notify subscribers about this execution.</param>
+  /// <param name="bindings">Input formats and compiler capabilities in the current registry.</param>
   private sealed class ExecutionRun(
     EditorExecutionRequest request,
     ICompilerService compiler,
     IProgramRunner? runner,
     Action<EditorExecutionUpdate> report,
     SynchronizationContext? uiContext,
-    IIdeEventService? events)
+    IIdeEventService? events,
+    ProjectBindings bindings)
   {
     private readonly string _configuration = request.Mode == BuildExecutionMode.Debug ? BuildConstants.DebugConfiguration : request.Configuration;
     private readonly Guid _executionId = Guid.NewGuid();
-    private CompilerResult? _compilation;
-    private string? _sourcePath;
 
+    private IProjectBinding? _binding;
+    private CompilerResult? _compilation;
+    private string _compilerPath = request.CompilerPath;
+    private string? _sourcePath;
     public Exception? Error { get; set; }
 
     public EditorExecutionUpdate Update { get; private set; } = new(BuildExecutionStage.ValidateCompiler);
@@ -236,8 +253,7 @@ public sealed class EditorExecutionCoordinator(
       switch (stage)
       {
         case BuildExecutionStage.ValidateCompiler:
-          if (string.IsNullOrWhiteSpace(request.CompilerPath))
-            throw new InvalidOperationException("Select the Zero CLI executable in Tools > Options > Compiler before building.");
+          ValidatePath();
 
           if (!BuildConstants.IsSupportedConfiguration(_configuration))
             throw new ArgumentException("Choose Debug or Release.");
@@ -253,10 +269,17 @@ public sealed class EditorExecutionCoordinator(
 
         case BuildExecutionStage.ValidateSource:
           if (!Path.IsPathFullyQualified(_sourcePath!))
-            throw new InvalidOperationException($"Building requires a local {SourceFileExtensions.Assembly} file.");
+            throw new InvalidOperationException("Building requires a saved local file.");
 
-          if (!string.Equals(Path.GetExtension(_sourcePath), SourceFileExtensions.Assembly, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"Only {SourceFileExtensions.Assembly} source files can be built.");
+          _binding = bindings.RequireCompiler(_sourcePath!);
+          if (request.Mode == BuildExecutionMode.Debug && !_binding.SupportsDebugging)
+            throw new InvalidOperationException("This compiler does not support debugging. Use Build or Run.");
+
+          if (_binding.OptionsKey != request.OptionsKey && request.ResolveCompilerPath != null)
+          {
+            _compilerPath = request.ResolveCompilerPath(_binding);
+            ValidatePath();
+          }
 
           break;
 
@@ -266,7 +289,9 @@ public sealed class EditorExecutionCoordinator(
 
           try
           {
-            _compilation = await compiler.BuildAsync(request.CompilerPath, _sourcePath!, _configuration, request.CleanFirst);
+            _compilation = request.ProjectOptions is { } options
+              ? await compiler.BuildAsync(_compilerPath, _sourcePath!, _configuration, request.CleanFirst, options)
+              : await compiler.BuildAsync(_compilerPath, _sourcePath!, _configuration, request.CleanFirst);
           }
           catch (Exception ex)
           {
@@ -285,6 +310,10 @@ public sealed class EditorExecutionCoordinator(
         case BuildExecutionStage.Launch:
           if (request.Mode == BuildExecutionMode.Debug)
             await (request.StartDebuggerAsync ?? throw new InvalidOperationException("The debugger is unavailable."))(_compilation!.OutputPath, _sourcePath!);
+
+          else if (_binding!.RunsInstaller)
+            (runner ?? throw new InvalidOperationException("The installer runner is unavailable.")).RunInstaller(
+              _compilation!.OutputPath, Path.GetDirectoryName(_compilation.OutputPath)!);
           else
             (runner ?? throw new InvalidOperationException("The program runner is unavailable.")).Run(_compilation!.OutputPath, Path.GetDirectoryName(_sourcePath)!);
           break;
@@ -302,6 +331,13 @@ public sealed class EditorExecutionCoordinator(
 
       // Inform system of a build execution-state change
       events?.Publish(new ExecutionStateChangedEvent(_executionId, request.Mode, _configuration, stage, _sourcePath, Error?.Message));
+    }
+
+    /// <summary>Checks the configured path before invoking a compiler.</summary>
+    private void ValidatePath()
+    {
+      if (string.IsNullOrWhiteSpace(_compilerPath))
+        throw new InvalidOperationException("Select the compiler path in Tools > Options > Compilers before building.");
     }
   }
 

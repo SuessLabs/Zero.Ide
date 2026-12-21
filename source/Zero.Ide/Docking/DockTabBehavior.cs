@@ -29,6 +29,8 @@ internal static class DockTabBehavior
         document.Factory?.CloseDockable(document);
       else if (tab.DataContext is AddinDiffDocument diff)
         diff.Factory?.CloseDockable(diff);
+      else if (tab.DataContext is WelcomePageDocument welcome)
+        welcome.Factory?.CloseDockable(welcome);
     }, RoutingStrategies.Tunnel);
   }
 }

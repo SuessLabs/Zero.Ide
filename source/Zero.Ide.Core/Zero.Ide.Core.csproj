@@ -1,0 +1,5 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\libs\Lite.Addins\Lite.Addins\Lite.Addins.csproj" />
+  </ItemGroup>
+</Project>

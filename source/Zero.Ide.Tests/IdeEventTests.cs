@@ -15,6 +15,8 @@ using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
+using Zero.Ide.Addins.ZeroCompiler;
+
 namespace Zero.Ide.Tests;
 
 /// <summary>Verifies event delivery isolation and notifications emitted by execution, workspace, and debugger workflows.</summary>
@@ -40,7 +42,7 @@ public class IdeEventTests
   }
 
   /// <summary>Gets the absolute assembly source path used by mock compilation requests.</summary>
-  private static string SourcePath => Path.Combine(Path.GetTempPath(), "event-program" + SourceFileExtensions.Assembly);
+  private static string SourcePath => Path.Combine(Path.GetTempPath(), "event-program" + ZeroProjectBinding.Assembly);
 
   /// <summary>Verifies that a blocked subscriber cannot delay state-machine completion or another subscriber's notifications.</summary>
   [TestMethod]

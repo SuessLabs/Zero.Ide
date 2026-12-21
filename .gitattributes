@@ -2,6 +2,9 @@
 # Git automatically detects binary files and leaves their contents unchanged.
 * text=auto eol=lf
 
+*.cs text eol=lf
+*.axaml text eol=lf
+
 # Windows command scripts require CRLF line endings.
 *.bat text eol=crlf
 *.cmd text eol=crlf

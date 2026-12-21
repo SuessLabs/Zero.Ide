@@ -1,12 +1,22 @@
-<Addin id="Zero.Ide.Addins.Sample" version="1.0" name="Build Monitor"
-       category="Build Tools" description="Track build activity for the current workspace.">
+<Addin id="Zero.Ide.Addins.Sample"
+       version="1.0"
+       name="Build Monitor"
+       category="Build Tools"
+       description="Track build activity for the current workspace.">
   <Runtime>
     <Import assembly="Zero.Ide.Addins.Sample.dll" />
   </Runtime>
+  
   <Dependencies>
     <Addin id="Zero.Ide" version="1.0" />
   </Dependencies>
+
   <Extension path="/Zero/Ide/Commands">
-    <Command id="Zero.Ide.Sample.ShowBuildMonitor" label="Build Monitor" class="Zero.Ide.Addins.Sample.ShowBuildMonitorCommand" />
+    <Command id="Zero.Ide.Sample.ShowBuildMonitor" label="Build Monitor" insertbefore="Zero.Ide.Tools.Options" class="Zero.Ide.Addins.Sample.ShowBuildMonitorCommand" />
+  </Extension>
+
+  <!-- Example for overriding Welcome Page -->
+  <Extension path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
+    <Type id="Zero.Ide.WelcomePage.Zasm" class="Zero.Ide.Addins.Sample.WelcomePageProvider" />
   </Extension>
 </Addin>

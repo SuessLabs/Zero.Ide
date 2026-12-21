@@ -1,0 +1,93 @@
+// Copyright Xeno Innovations, Inc. 2026
+// See the LICENSE file in the project root for more information.
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using Zero.Ide.Extensibility;
+
+namespace Zero.Ide.Services;
+
+/// <summary>Indexes project and source suffixes once per add-in registry, independently of file templates.</summary>
+internal sealed class ProjectBindings
+{
+  private readonly Dictionary<string, IProjectBinding> _projects = new(StringComparer.OrdinalIgnoreCase);
+  private readonly Dictionary<string, IProjectBinding> _compilers = new(StringComparer.OrdinalIgnoreCase);
+  private readonly Dictionary<string, ProjectFileType> _files = new(StringComparer.OrdinalIgnoreCase);
+  private readonly IProjectBinding? _default;
+
+  /// <summary>Registers valid bindings in extension order without allowing later contributions to hijack a suffix.</summary>
+  /// <param name="bindings">Enabled project bindings supplied by Lite.Addins.</param>
+  internal ProjectBindings(IEnumerable<IProjectBinding> bindings)
+  {
+    foreach (var binding in bindings)
+    {
+      try
+      {
+        var extension = binding.ProjectExtension;
+        var types = new List<ProjectFileType>(binding.FileTypes);
+        var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Validate(extension);
+        if (_files.ContainsKey(extension))
+          throw new InvalidDataException($"A source type already uses {extension}.");
+        foreach (var file in types)
+        {
+          Validate(file.Extension);
+          if (file.Buildable && _compilers.ContainsKey(file.Extension))
+            throw new InvalidDataException($"Compiler already registered for {file.Extension}.");
+        }
+
+        if (string.IsNullOrWhiteSpace(binding.CompilerId) || string.IsNullOrWhiteSpace(binding.EntryElement))
+          throw new InvalidDataException("A compiler ID and entry element are required.");
+
+        var isDefault = binding.IsDefault;
+        _projects.Add(extension, binding);
+        if (isDefault)
+          _default ??= binding;
+
+        foreach (var file in types)
+        {
+          _files.TryAdd(file.Extension, file);
+          if (file.Buildable)
+            _compilers.Add(file.Extension, binding);
+        }
+
+        /// <summary>Rejects conflicting and malformed extension keys before publishing a binding.</summary>
+        /// <param name="suffix">Project or source suffix supplied by the add-in.</param>
+        void Validate(string suffix)
+        {
+          if (suffix.Length < 2 || suffix[0] != '.' || suffix.IndexOfAny(['/', '\\', '*', '?', ':', ' ']) >= 0 ||
+              suffix.IndexOf('.', 1) >= 0 || suffix.Equals(ProjectWorkspaceLoader.SolutionExtension, StringComparison.OrdinalIgnoreCase) ||
+              !claimed.Add(suffix) || _projects.ContainsKey(suffix))
+            throw new InvalidDataException($"Invalid or conflicting extension '{suffix}'.");
+        }
+      }
+      catch (Exception ex)
+      {
+        Trace.TraceError($"Cannot register project binding {binding.GetType().FullName}: {ex}");
+      }
+    }
+  }
+
+  internal IProjectBinding DefaultBinding => _default ?? throw new InvalidOperationException("Enable a default project binding before building.");
+  internal IEnumerable<string> ProjectExtensions => _projects.Keys;
+  internal IEnumerable<string> SourceExtensions => _files.Keys;
+
+  /// <summary>Finds the binding that reads a project manifest.</summary>
+  /// <param name="extension">Project suffix with its leading dot.</param>
+  internal IProjectBinding? Project(string extension) => _projects.GetValueOrDefault(extension);
+
+  /// <summary>Finds metadata for an editor file, including non-buildable headers.</summary>
+  /// <param name="extension">Source suffix with its leading dot.</param>
+  internal ProjectFileType? FileType(string extension) => _files.GetValueOrDefault(extension);
+
+  /// <summary>Finds a compiler by the actual saved path or the proposed editor filename.</summary>
+  /// <param name="path">Source path, or null before a document has been selected.</param>
+  internal IProjectBinding? Compiler(string? path) => _compilers.GetValueOrDefault(Path.GetExtension(path) ?? "");
+
+  /// <summary>Rejects unsupported input before invoking any compiler or cleanup operation.</summary>
+  /// <param name="path">Local source file selected for the operation.</param>
+  internal IProjectBinding RequireCompiler(string path) => Compiler(path) ??
+    throw new InvalidOperationException($"No compiler is registered for '{Path.GetExtension(path)}'. Enable a compatible compiler add-in.");
+}

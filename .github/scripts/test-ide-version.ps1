@@ -34,9 +34,16 @@ try {
 
   $development = Update-ZeroVersion -Branch develop -PullRequest 1 -Directory $checkout
   Assert-Equal $development.version '0.2.2.7'
+  Assert-Equal ((Invoke-VersionGit $checkout @('rev-parse', 'v0.2.2.7^{commit}')).Output) $development.commit
+  Assert-Equal ((Invoke-VersionGit $remote @('rev-parse', 'v0.2.2.7^{commit}')).Output) $development.commit
   $repeated = Update-ZeroVersion -Branch develop -PullRequest 1 -Directory $checkout
   Assert-Equal $repeated.commit $development.commit
   Assert-Equal $repeated.reused $true
+  git -C $checkout push origin --delete 'v0.2.2.7'
+  git -C $checkout tag -d 'v0.2.2.7'
+  $legacy = Update-ZeroVersion -Branch develop -PullRequest 1 -Directory $checkout
+  Assert-Equal $legacy.commit $development.commit
+  Assert-Equal ((Invoke-VersionGit $remote @('rev-parse', 'v0.2.2.7^{commit}')).Output) $development.commit
   $release = Update-ZeroVersion -Branch master -PullRequest 2 -Directory $checkout
   Assert-Equal $release.version '0.2.3.0'
   Assert-Equal ((Invoke-VersionGit $checkout @('rev-parse', 'v0.2.3.0^{commit}')).Output) $release.commit
