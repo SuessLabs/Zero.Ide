@@ -148,7 +148,7 @@ public partial class MainWindowViewModel
   private async Task CloseSolutionAsync()
   {
     var root = SolutionExplorer.Roots[0];
-    if (!await TryCloseManifestAsync(root))
+    if (!await TryCloseWorkspaceAsync(root))
       return;
 
     WelcomePageRequested?.Invoke();
@@ -210,10 +210,7 @@ public partial class MainWindowViewModel
     // Validate the destination before prompting. Refreshing the same manifest keeps its tabs.
     var workspace = await Task.Run(() => Workspaces.Load(path));
 
-    if (_manifestOpen &&
-        SolutionExplorer.Roots is [var current] &&
-        !SameSource(current.Path, path) &&
-        !await TryCloseManifestAsync(current))
+    if (WorkspaceToReplace(path) is { } current && !await TryCloseWorkspaceAsync(current))
       return false;
 
     ShowManifest(path, workspace);
@@ -264,7 +261,7 @@ public partial class MainWindowViewModel
     }
   }
 
-  /// <summary>Opens a folder after confirming any changes in the current project or solution.</summary>
+  /// <summary>Opens a folder after confirming changes in the current workspace.</summary>
   /// <param name="path">Folder selected by the picker or the recent workspace list.</param>
   private async Task OpenWorkspaceFolderAsync(string path)
   {
@@ -272,9 +269,9 @@ public partial class MainWindowViewModel
     if (!Directory.Exists(path))
       throw new DirectoryNotFoundException($"The workspace folder is unavailable: {path}");
 
-    if (_manifestOpen && SolutionExplorer.Roots is [var current])
+    if (WorkspaceToReplace(path) is { } current)
     {
-      if (!await TryCloseManifestAsync(current))
+      if (!await TryCloseWorkspaceAsync(current))
         return;
 
       DockFactory.CloseWelcomePage();
@@ -501,9 +498,9 @@ public partial class MainWindowViewModel
   }
 
   /// <summary>Closes the loaded workspace and its tabs without changing the destination page.</summary>
-  /// <param name="root">The current manifest root, independent of the selected tree item.</param>
+  /// <param name="root">The open folder, project or solution root, independent of the selected tree item.</param>
   /// <returns>False if a save prompt or file picker was canceled.</returns>
-  private async Task<bool> TryCloseManifestAsync(WorkspaceNode root)
+  private async Task<bool> TryCloseWorkspaceAsync(WorkspaceNode root)
   {
     var documents = new List<EditorDocument>();
 
@@ -520,5 +517,17 @@ public partial class MainWindowViewModel
     _events?.Publish(new WorkspaceClosedEvent());
 
     return true;
+  }
+
+  /// <summary>Returns the outgoing workspace root, skipping initial opens and refreshes of the same path.</summary>
+  /// <param name="destination">Validated folder or manifest path to open.</param>
+  private WorkspaceNode? WorkspaceToReplace(string destination)
+  {
+    if (SolutionExplorer.Roots is not [var root])
+      return null;
+
+    return SameSource(Path.TrimEndingDirectorySeparator(root.Path), Path.TrimEndingDirectorySeparator(destination))
+      ? null
+      : root;
   }
 }
