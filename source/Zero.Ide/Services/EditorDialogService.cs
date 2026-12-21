@@ -33,14 +33,14 @@ public class EditorDialogService : IEditorDialogService
 
   public const string TitleKey = "title";
 
-  private readonly AddinHost? _addins;
+  private readonly AddinHost _addins;
 
   private readonly IDialogService _dialogService;
 
   public EditorDialogService(IDialogService dialogService, AddinHost? addins = null)
   {
     _dialogService = dialogService;
-    _addins = addins;
+    _addins = addins ?? AddinHost.Default;
   }
 
   private static Window Owner =>
@@ -138,7 +138,7 @@ public class EditorDialogService : IEditorDialogService
       Title = "Open solution or project",
       FileTypeFilter = [new FilePickerFileType("Solutions and projects")
       {
-        Patterns = [SourceFileExtensions.ZeroPattern, SourceFileExtensions.ProjectPattern, "*" + SourceFileExtensions.NsisProject],
+        Patterns = _addins.Workspaces.ManifestPatterns,
       }],
     });
 
@@ -180,9 +180,9 @@ public class EditorDialogService : IEditorDialogService
       Title = "Save solution",
       SuggestedFileName = suggestedName,
       SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(directory),
-      DefaultExtension = SourceFileExtensions.Zero.TrimStart('.'),
+      DefaultExtension = ProjectWorkspaceLoader.SolutionExtension.TrimStart('.'),
       ShowOverwritePrompt = true,
-      FileTypeChoices = [new FilePickerFileType("Zero solution") { Patterns = [SourceFileExtensions.ZeroPattern] }],
+      FileTypeChoices = [new FilePickerFileType("Zero solution") { Patterns = ["*" + ProjectWorkspaceLoader.SolutionExtension] }],
     });
   }
 
@@ -270,17 +270,18 @@ public class EditorDialogService : IEditorDialogService
     var types = new List<FilePickerFileType>();
     if (includeProjects)
     {
-      patterns.Add(SourceFileExtensions.ZeroPattern);
-      patterns.Add(SourceFileExtensions.ProjectPattern);
-      patterns.Add("*" + SourceFileExtensions.NsisProject);
+      patterns.UnionWith(_addins.Workspaces.ManifestPatterns);
     }
 
-    foreach (var template in _addins?.GetFileTemplates() ?? [])
-    {
-      if (template.Extension.Length == 0 || !patterns.Add("*" + template.Extension))
-        continue;
+    foreach (var extension in _addins.Workspaces.Bindings.SourceExtensions)
+      AddExtension(extension);
+    foreach (var template in _addins.GetFileTemplates())
+      AddExtension(template.Extension);
 
-      types.Add(new FilePickerFileType(template.Extension) { Patterns = ["*" + template.Extension] });
+    void AddExtension(string extension)
+    {
+      if (extension.Length > 0 && patterns.Add("*" + extension))
+        types.Add(new FilePickerFileType(extension) { Patterns = ["*" + extension] });
     }
 
     if (includeProjects)

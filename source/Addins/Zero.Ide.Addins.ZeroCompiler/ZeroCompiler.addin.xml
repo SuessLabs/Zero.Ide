@@ -23,6 +23,10 @@
     <FileTemplate id="Zero.Ide.ZeroCompiler.Source" file="Templates/ZeroAsm/Source.xft.xml" />
   </Extension>
 
+  <Extension path="/Zero/Ide/ProjectBindings">
+    <ProjectBinding id="Zero.Ide.Project.ZeroCompiler" class="Zero.Ide.Addins.ZeroCompiler.ZeroProjectBinding" />
+  </Extension>
+
   <Extension path="/Zero/Ide/CompilerProviders">
     <CompilerProvider id="Zero.Ide.Compiler.Zero" class="Zero.Ide.Addins.ZeroCompiler.ZeroCompilerProvider" />
   </Extension>

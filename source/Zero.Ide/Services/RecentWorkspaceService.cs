@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Zero.Ide.Addins;
 
 namespace Zero.Ide.Services;
 
@@ -44,7 +45,7 @@ public sealed class RecentWorkspaceService
       foreach (var item in JsonSerializer.Deserialize<RecentWorkspace[]>(File.ReadAllText(_filePath)) ?? [])
       {
         if (item?.Path is not { Length: > 0 } path || !Path.IsPathFullyQualified(path) ||
-            (!item.IsFolder && !ProjectWorkspaceLoader.IsManifest(path)) || !seen.Add(path))
+            (!item.IsFolder && !AddinHost.Default.Workspaces.IsManifest(path)) || !seen.Add(path))
           continue;
 
         _items.Add(item);

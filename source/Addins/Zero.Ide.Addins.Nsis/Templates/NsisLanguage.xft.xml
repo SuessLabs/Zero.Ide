@@ -1,8 +1,8 @@
 <Template>
   <TemplateConfiguration>
-    <_Name>Installer language file</_Name>
+    <Name>Installer language file</Name>
     <Category>NSIS</Category>
-    <_Description>Creates a blank .nsl file.</_Description>
+    <Description>Creates a blank .nsl file.</Description>
   </TemplateConfiguration>
 
   <TemplateFiles>

@@ -25,6 +25,10 @@
   </Extension>
 
   <!-- Register ICompilerProvider for building projects -->
+  <Extension path="/Zero/Ide/ProjectBindings">
+    <ProjectBinding id="Zero.Ide.Project.Nsis" class="Zero.Ide.Addins.Nsis.NsisProjectBinding" />
+  </Extension>
+
   <Extension path="/Zero/Ide/CompilerProviders">
     <CompilerProvider id="Zero.Ide.Compiler.Nsis" class="Zero.Ide.Addins.Nsis.NsisCompiler" />
   </Extension>

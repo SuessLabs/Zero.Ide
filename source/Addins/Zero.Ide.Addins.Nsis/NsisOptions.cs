@@ -11,7 +11,10 @@ public sealed class NsisOptions : IOptionsPageProvider
 {
   public IReadOnlyList<IdeOption> Fields { get; } =
   [
-    new IdeOption("Path", "NSIS Path", Hint: "Select the folder containing makensis.exe.")
+    new IdeOption(
+      "Path",
+      "NSIS Path",
+      Hint: "Select the folder containing makensis.exe.")
     {
       BrowseFolder = true,
       DownloadUri = new Uri("https://nsis.sourceforge.io/Download"),

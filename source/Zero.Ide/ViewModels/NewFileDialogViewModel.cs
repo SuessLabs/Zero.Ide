@@ -21,6 +21,7 @@ public sealed class NewFileDialogViewModel : ViewModelBase, IDialogAware
   internal const string ResultKey = "newFile";
   private const string All = "All templates";
   private readonly IReadOnlyList<FileTemplate> _files;
+  private readonly ProjectWorkspaceLoader _workspaces;
   private string? _category;
   private FileTemplate? _selected;
   private string _project = "";
@@ -34,6 +35,7 @@ public sealed class NewFileDialogViewModel : ViewModelBase, IDialogAware
   /// <param name="host">Active IDE add-in registry.</param>
   public NewFileDialogViewModel(AddinHost host)
   {
+    _workspaces = host.Workspaces;
     _files = host.GetFileTemplates();
     var categories = new List<string>();
     foreach (var file in _files)
@@ -128,7 +130,7 @@ public sealed class NewFileDialogViewModel : ViewModelBase, IDialogAware
         TemplatePath.Validate(Name, singleName: true);
         var name = Name.EndsWith(file.Extension, StringComparison.OrdinalIgnoreCase) ? Name : Name + file.Extension;
         FileName = TemplatePath.Validate(name, singleName: true);
-        if (ProjectWorkspaceLoader.IsManifest(name))
+        if (_workspaces.IsManifest(name))
           Error = "Use New Project for workspace files.";
       }
     }
@@ -161,7 +163,7 @@ public sealed class NewFileDialogViewModel : ViewModelBase, IDialogAware
       CmdCancel.RaiseCanExecuteChanged();
       try
       {
-        path = await Task.Run(() => ProjectWorkspaceLoader.AddProjectFile(_project, name, text));
+        path = await Task.Run(() => _workspaces.AddProjectFile(_project, name, text));
       }
       catch (Exception ex)
       {

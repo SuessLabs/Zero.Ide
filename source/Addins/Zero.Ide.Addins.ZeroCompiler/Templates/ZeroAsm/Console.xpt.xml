@@ -1,9 +1,9 @@
 <Template>
   <TemplateConfiguration>
-    <_Name>Console Project</_Name>
+    <Name>Console Project</Name>
     <Category>Zero Assembly</Category>
     <LanguageName>ZASM</LanguageName>
-    <_Description>Prints Hello Zero! in a Windows console.</_Description>
+    <Description>Prints Hello Zero! in a Windows console.</Description>
   </TemplateConfiguration>
 
   <Solution name="${SolutionName}" directory=".">

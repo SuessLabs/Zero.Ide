@@ -35,7 +35,6 @@ public partial class MainWindow
     return new IdeWelcomePage(
       "Welcome to Zero IDE",
       "Write it. Build it. Develop at ground Zero!");
-      ////"Open a .zero solution or a .zproj project to build and debug from the IDE.");
   }
 
   private IWelcomeNewsProvider? GetWelcomeNewsProvider()

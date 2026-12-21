@@ -89,7 +89,7 @@ public class AddinIntegrationTests
     Assert.IsFalse(host.GetFileTemplates().Any(t => t.Id == "Example.Main"));
     var template = host.GetProjectTemplates().Single(t => t.Id == "Example.App");
     var plan = ProjectPlan.Prepare(template, directory.Path, "Sample & Co", "Demo", false);
-    var project = ProjectWorkspaceLoader.Load(plan.Create()).StartupProject!;
+    var project = host.Workspaces.Load(plan.Create()).StartupProject!;
     Assert.AreEqual("Demo", File.ReadAllText(project.Files.Single()));
     Assert.Contains("Demo in Sample & Co", File.ReadAllText(project.EntryPath));
     Assert.ThrowsExactly<InvalidDataException>(() => TemplatePath.Validate("src/../../escape"));
@@ -159,9 +159,9 @@ public class AddinIntegrationTests
         var added = result!.Parameters.GetValue<NewFileResult>(NewFileDialogViewModel.ResultKey);
         Assert.AreEqual(path, added.Path);
         Assert.AreEqual(draft.Content, File.ReadAllText(path));
-        Assert.AreEqual(path, ProjectWorkspaceLoader.Load(target).StartupProject!.Files.Single());
-        Assert.AreEqual(first, ProjectWorkspaceLoader.Load(solution).StartupProject!.Path);
-        Assert.IsEmpty(ProjectWorkspaceLoader.Load(first).StartupProject!.Files);
+        Assert.AreEqual(path, host.Workspaces.Load(target).StartupProject!.Files.Single());
+        Assert.AreEqual(first, host.Workspaces.Load(solution).StartupProject!.Path);
+        Assert.IsEmpty(host.Workspaces.Load(first).StartupProject!.Files);
         var original = File.ReadAllText(target);
         await model.CmdCreate.Execute(null);
         Assert.Contains("already part", model.Error);
@@ -213,7 +213,7 @@ public class AddinIntegrationTests
       var nested = template == console;
       var plan = ProjectPlan.Prepare(template, directory.Path, template.Name, "My App", nested);
       var path = plan.Create();
-      var workspace = ProjectWorkspaceLoader.Load(path);
+      var workspace = host.Workspaces.Load(path);
       Assert.IsNotNull(workspace.StartupProject);
       Assert.IsTrue(File.Exists(workspace.StartupProject.EntryPath));
       Assert.AreEqual(Path.Combine(plan.DirectoryPath, nested ? "My App" : "", "My App" + template.FileExtension),
@@ -266,7 +266,7 @@ public class AddinIntegrationTests
         Assert.AreEqual(ButtonResult.OK, result.Result);
         var solutionPath = result.Parameters.GetValue<string>(NewProjectDialogViewModel.SolutionPathKey);
         Assert.AreEqual(Path.Combine(directory.Path, "My Solution", "My Solution.zero"), solutionPath);
-        var workspace = ProjectWorkspaceLoader.Load(solutionPath);
+        var workspace = host.Workspaces.Load(solutionPath);
         Assert.AreEqual(Path.Combine(directory.Path, "My Solution", "App.zasm"), workspace.StartupProject!.EntryPath);
       }
       finally

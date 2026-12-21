@@ -1,0 +1,71 @@
+// Copyright Xeno Innovations, Inc. 2026
+// See the LICENSE file in the project root for more information.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Xml.Linq;
+using Zero.Ide.Extensibility;
+
+namespace Zero.Ide.Addins.ZeroCompiler;
+
+/// <summary>Registers the Zero project format, compiler inputs and assembly debugger support.</summary>
+public sealed class ZeroProjectBinding : IProjectBinding
+{
+  /// <summary>Zero assembly source accepted by the CLI.</summary>
+  public const string Assembly = ".zasm";
+
+  /// <summary>Zero source recognized by the project model.</summary>
+  public const string Source = ".zsrc";
+
+  /// <summary>Shared assembly header.</summary>
+  public const string Header = ".zh";
+
+  /// <inheritdoc />
+  public string ProjectExtension => ".zproj";
+
+  /// <inheritdoc />
+  public string EntryElement => "Entry";
+
+  /// <inheritdoc />
+  public string CompilerId => "Zero.Ide.Compiler.Zero";
+
+  /// <inheritdoc />
+  public bool SupportsDebugging => true;
+
+  /// <inheritdoc />
+  public bool IsDefault => true;
+
+  /// <inheritdoc />
+  public IReadOnlyList<ProjectFileType> FileTypes { get; } =
+    [new(Assembly, true, "zero-assembly"), new(Source, Icon: "zero-source"), new(Header)];
+
+  /// <inheritdoc />
+  public ProjectEntry ReadEntry(XElement project)
+  {
+    using var entries = project.Elements(EntryElement).GetEnumerator();
+    if (!entries.MoveNext())
+      throw new InvalidDataException("A Zero project must declare one Entry element.");
+
+    var entry = entries.Current;
+    if (entries.MoveNext())
+      throw new InvalidDataException("A Zero project must declare only one Entry element.");
+
+    var source = RequiredPath(entry);
+    if (Path.GetExtension(source).ToLowerInvariant() is not (Assembly or Source))
+      throw new InvalidDataException($"Entry Path must refer to a {Assembly} or {Source} file.");
+
+    List<string> includes = [];
+    foreach (var include in project.Elements("IncludeDirectory"))
+      includes.Add(RequiredPath(include));
+
+    var point = ((string?)entry.Attribute("Point"))?.Trim();
+    return new ProjectEntry(source, string.IsNullOrEmpty(point) ? null : point, includes);
+  }
+
+  /// <summary>Reads a required, nonempty path.</summary>
+  /// <param name="element">The entry or include declaration.</param>
+  private static string RequiredPath(XElement element) =>
+    ((string?)element.Attribute("Path"))?.Trim() is { Length: > 0 } path
+      ? path : throw new InvalidDataException($"{element.Name} requires a Path attribute.");
+}

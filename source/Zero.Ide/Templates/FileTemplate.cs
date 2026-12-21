@@ -45,9 +45,9 @@ public sealed record FileTemplate(string Name, string Content)
       files.Add(new FileTemplate(name, node.Content(file))
       {
         Id = node.Id,
-        Title = (string?)config?.Element("_Name") ?? (string?)config?.Element("Name") ?? node.Id,
+        Title = (string?)config?.Element("Name") ?? (string?)config?.Element("_Name") ?? node.Id,
         Category = (string?)config?.Element("Category") ?? (string?)config?.Element("LanguageName") ?? "Other",
-        Description = (string?)config?.Element("_Description") ?? (string?)config?.Element("Description") ?? "",
+        Description = (string?)config?.Element("Description") ?? (string?)config?.Element("_Description") ?? "",
       });
     }
 

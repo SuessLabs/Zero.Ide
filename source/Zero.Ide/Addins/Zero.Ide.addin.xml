@@ -24,6 +24,10 @@
     <FileTemplate id="Zero.Ide.Text" file="Templates/Text.xft.xml" />
   </Extension>
 
+  <ExtensionPoint path="/Zero/Ide/ProjectBindings">
+    <ExtensionNode name="ProjectBinding" />
+  </ExtensionPoint>
+
   <ExtensionPoint path="/Zero/Ide/CompilerProviders">
     <ExtensionNode name="CompilerProvider" />
   </ExtensionPoint>

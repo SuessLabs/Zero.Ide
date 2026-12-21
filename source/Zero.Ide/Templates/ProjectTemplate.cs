@@ -4,33 +4,38 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Xml.Linq;
-using Zero.Ide.Models;
+using Zero.Ide.Services;
 
 namespace Zero.Ide.Templates;
 
 /// <summary>Describes one add-in project choice and its unexpanded output files.</summary>
 public sealed class ProjectTemplate
 {
-  public string? Category { get; init; }
+  private ProjectTemplate(ProjectWorkspaceLoader workspaces) => Workspaces = workspaces;
+
+  internal ProjectWorkspaceLoader Workspaces { get; }
+
+  public required string Category { get; init; }
 
   public string? Description { get; init; }
 
-  public string? FileExtension { get; init; }
+  public required string FileExtension { get; init; }
 
-  public IReadOnlyList<FileTemplate>? Files { get; init; }
+  public required IReadOnlyList<FileTemplate> Files { get; init; }
 
   public string? Id { get; init; }
 
   public string? Language { get; init; }
 
-  public string? Name { get; init; }
+  public required string Name { get; init; }
 
   internal XElement Options { get; init; } = new("Options");
 
   /// <summary>Resolves the project definition and its reusable file templates from the registry.</summary>
   /// <param name="node">The project template declaration.</param>
   /// <param name="templates">File templates indexed by extension ID.</param>
-  internal static ProjectTemplate Read(TemplateNode node, IReadOnlyDictionary<string, FileTemplate[]> templates)
+  /// <param name="workspaces">Workspace formats registered alongside this template.</param>
+  internal static ProjectTemplate Read(TemplateNode node, IReadOnlyDictionary<string, FileTemplate[]> templates, ProjectWorkspaceLoader workspaces)
   {
     var root = node.Read();
     var config = root.Element("TemplateConfiguration") ?? throw new InvalidDataException("Missing TemplateConfiguration.");
@@ -42,9 +47,9 @@ public sealed class ProjectTemplate
     var project = projects[0];
     var extension = (string?)project.Attribute("type") is { } type
       ? "." + type.TrimStart('.').ToLowerInvariant()
-      : SourceFileExtensions.Project;
+      : workspaces.Bindings.DefaultBinding.ProjectExtension;
 
-    if (extension is not (SourceFileExtensions.Project or SourceFileExtensions.NsisProject))
+    if (workspaces.Bindings.Project(extension) is null)
       throw new InvalidDataException($"Unsupported project type {extension}.");
 
     List<FileTemplate> files = [];
@@ -63,13 +68,13 @@ public sealed class ProjectTemplate
     if (files.Count == 0 || files.Exists(file => string.IsNullOrWhiteSpace(file.Name)))
       throw new InvalidDataException("Provide at least one named file.");
 
-    return new ProjectTemplate
+    return new ProjectTemplate(workspaces)
     {
       Id = node.Id,
-      Name = (string?)config.Element("_Name") ?? (string?)config.Element("Name") ?? node.Id,
+      Name = (string?)config.Element("Name") ?? (string?)config.Element("_Name") ?? node.Id,
       Category = (string?)config.Element("Category") ?? "Other",
       Language = (string?)config.Element("LanguageName") ?? (string?)config.Element("Language") ?? "",
-      Description = (string?)config.Element("_Description") ?? (string?)config.Element("Description") ?? "",
+      Description = (string?)config.Element("Description") ?? (string?)config.Element("_Description") ?? "",
       FileExtension = extension,
       Options = project.Element("Options") ?? new XElement("Options"),
       Files = files,

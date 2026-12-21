@@ -46,10 +46,10 @@ Use unique, stable IDs. To contribute only a standalone file type, keep the `Fil
 ```xml
 <Template>
   <TemplateConfiguration>
-    <_Name>Assembly module</_Name>
+    <Name>Assembly module</Name>
     <Category>Examples</Category>
     <LanguageName>ZASM</LanguageName>
-    <_Description>Creates a named assembly module with an entry label.</_Description>
+    <Description>Creates a named assembly module with an entry label.</Description>
   </TemplateConfiguration>
 
   <TemplateFiles>
@@ -71,10 +71,10 @@ For an empty file, use a self-closing element such as `<File name="${Name}.note"
 ```xml
 <Template>
   <TemplateConfiguration>
-    <_Name>Example Project</_Name>
+    <Name>Example Project</Name>
     <Category>Examples</Category>
     <LanguageName>ZASM</LanguageName>
-    <_Description>Creates a Zero assembly project with a readme.</_Description>
+    <Description>Creates a Zero assembly project with a readme.</Description>
   </TemplateConfiguration>
 
   <Solution name="${SolutionName}" directory=".">
@@ -126,15 +126,17 @@ Project additions create one file in the project directory. Existing files and p
 
 * When a project is opened directly, New File uses its project name for `${SolutionName}`.
 * In project output paths and option attributes, `${Name}` and `${ProjectName}` use the project name. `${SolutionName}` uses the solution name. `${FileName}` is a content variable.
-* `_Name` and `_Description` also accept the spellings `Name` and `Description`. File categories fall back to `LanguageName`, then `Other`.
+* Use `Name` and `Description`. Older templates can use `_Name` and `_Description`, which originated as translation markers. The plain spelling wins if both are present. File categories fall back to `LanguageName`, then `Other`.
 * Use one `Project` inside `Solution` or `Combine`. Wizard settings control names and directory layout. Use `type="zproj"` with `Entry` or `type="nsisproj"` with `Startup`. The first generated file is the default entry when omitted. Option elements are written to the project manifest.
 * Use relative paths with forward slashes in templates. The New File name field accepts a single filename. Absolute paths and parent traversal are rejected.
 
 ## File extensions and language support
 
-A new text suffix such as `.note` can be offered by a file template without changing `SourceFileExtensions.cs`. Syntax highlighting, completion and compilation are separate capabilities. See [IDE extension points](ide-addins.md) for `/Zero/Ide/Editor/Bundles`, `/Zero/Ide/TextEditorExtensions` and `/Zero/Ide/CompilerProviders`. Project loading and entry validation still understand the [supported workspace formats](ide-solution-and-project-files.md). A template alone does not register a compiler, a new project format or a Windows file association.
+A file template can offer a new text suffix such as `.note` in New File, Open and Save. The [project binding](ide-addins.md#project-bindings) registers a project format, its recognized source files and its compiler. Syntax highlighting, completion and Windows file associations remain separate. A file template alone does not make a source file buildable.
 
-The design follows MonoDevelop's [template model](https://www.monodevelop.com/developers/articles/creating-a-simple-project-template/) and [project model](https://www.monodevelop.com/developers/articles/how-to-extend-the-project-model/). Zero uses its own extension paths and Lite.Addins. Multi-project templates, custom project bindings and scripted post-creation actions are outside the current format.
+The wizard matches the project `type` to the registered project suffix, ignoring case and an optional leading dot. If you omit `type`, the wizard uses the default binding. When a binding is unavailable, templates that require it are skipped. The host owns the `.zero` solution format. See [solution and project files](ide-solution-and-project-files.md) for the bundled formats.
+
+The design follows MonoDevelop's [template model](https://www.monodevelop.com/developers/articles/creating-a-simple-project-template/) and [project model](https://www.monodevelop.com/developers/articles/how-to-extend-the-project-model/). Zero uses its own extension paths and Lite.Addins. Multi-project templates and scripted post-creation actions are outside the current format.
 
 ## Package templates with a compiled add-in
 

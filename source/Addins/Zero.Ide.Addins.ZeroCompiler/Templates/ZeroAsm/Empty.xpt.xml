@@ -1,9 +1,9 @@
 <Template>
   <TemplateConfiguration>
-    <_Name>Empty Project</_Name>
+    <Name>Empty Project</Name>
     <Category>Zero Assembly</Category>
     <LanguageName>ZASM</LanguageName>
-    <_Description>Starts with a minimal assembly entry point.</_Description>
+    <Description>Starts with a minimal assembly entry point.</Description>
   </TemplateConfiguration>
 
   <Solution name="${SolutionName}" directory=".">

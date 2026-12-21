@@ -44,7 +44,7 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
 
     Directory.CreateDirectory(Path.GetDirectoryName(outputBasePath)!);
     var stagingPath = outputBasePath + "." + Guid.NewGuid().ToString("N") + StagingExtension;
-    var entryPath = options?.EntryPoint is null ? null : stagingPath + SourceFileExtensions.Assembly;
+    var entryPath = options?.EntryPoint is null ? null : stagingPath + ZeroProjectBinding.Assembly;
     var published = false;
 
     var startInfo = new ProcessStartInfo(compilerPath)
@@ -146,8 +146,8 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
 
     sourcePath = Path.GetFullPath(sourcePath);
 
-    if (!string.Equals(Path.GetExtension(sourcePath), SourceFileExtensions.Assembly, StringComparison.OrdinalIgnoreCase))
-      throw new ArgumentException($"Only {SourceFileExtensions.Assembly} source files can be built.");
+    if (!string.Equals(Path.GetExtension(sourcePath), ZeroProjectBinding.Assembly, StringComparison.OrdinalIgnoreCase))
+      throw new ArgumentException($"Only {ZeroProjectBinding.Assembly} source files can be built.");
 
     return Path.Combine(
       Path.GetDirectoryName(sourcePath)!,

@@ -1,8 +1,8 @@
 <Template>
   <TemplateConfiguration>
-    <_Name>Installer header</_Name>
+    <Name>Installer header</Name>
     <Category>NSIS</Category>
-    <_Description>Creates a blank .nsh file.</_Description>
+    <Description>Creates a blank .nsh file.</Description>
   </TemplateConfiguration>
 
   <TemplateFiles>

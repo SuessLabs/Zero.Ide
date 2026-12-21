@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Xml.Linq;
-using Zero.Ide.Models;
 using Zero.Ide.Services;
 
 namespace Zero.Ide.Templates;
@@ -16,7 +15,8 @@ namespace Zero.Ide.Templates;
 /// <param name="SolutionFile">Solution filename within the directory.</param>
 /// <param name="Files">Generated text indexed by solution-relative path.</param>
 /// <param name="UseGit">Whether to initialize a repository before publishing the directory.</param>
-internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IReadOnlyDictionary<string, string> Files, bool UseGit)
+/// <param name="Workspaces">Registered workspace formats used to validate staged output.</param>
+internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IReadOnlyDictionary<string, string> Files, bool UseGit, ProjectWorkspaceLoader Workspaces)
 {
   /// <summary>Expands a single-project template into a validated solution without writing to disk.</summary>
   /// <param name="template">The selected add-in contribution.</param>
@@ -36,7 +36,7 @@ internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IR
     TemplatePath.Validate(project, true);
 
     var destination = Path.Combine(Path.GetFullPath(location), solution);
-    var solutionFile = solution + SourceFileExtensions.Zero;
+    var solutionFile = solution + ProjectWorkspaceLoader.SolutionExtension;
     var prefix = nested ? project + "/" : "";
     var projectFile = TemplatePath.Validate(prefix + project + template.FileExtension);
     var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -49,10 +49,9 @@ internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IR
         attribute.Value = TemplatePath.Validate(attribute.Value);
     }
 
-    var entryName = template.FileExtension
-      .Equals(SourceFileExtensions.NsisProject, StringComparison.OrdinalIgnoreCase)
-      ? "Startup"
-      : "Entry";
+    var binding = template.Workspaces.Bindings.Project(template.FileExtension)
+      ?? throw new InvalidDataException($"Unsupported project type {template.FileExtension}.");
+    var entryName = binding.EntryElement;
 
     var entry = root.Element(entryName);
     if (entry is null)
@@ -61,7 +60,7 @@ internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IR
       root.AddFirst(entry);
     }
 
-    var entryPath = TemplatePath.Validate((string?)entry.Attribute("Path") ?? "");
+    var entryPath = TemplatePath.Validate(binding.ReadEntry(root).Path);
     var hasEntry = false;
 
     foreach (var file in template.Files)
@@ -92,7 +91,7 @@ internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IR
     if (git && ignore)
       files.TryAdd(".gitignore", ".zeroide/\nbin/\nobj/\n");
 
-    return new ProjectPlan(destination, solutionFile, files, git);
+    return new ProjectPlan(destination, solutionFile, files, git, template.Workspaces);
 
     string Expand(string value) => value
       .Replace("${Name}", project, StringComparison.Ordinal)
@@ -118,7 +117,7 @@ internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IR
         File.WriteAllText(path, text);
       }
 
-      ProjectWorkspaceLoader.Load(Path.Combine(staging, SolutionFile));
+      Workspaces.Load(Path.Combine(staging, SolutionFile));
       if (UseGit)
       {
         using var git = Process.Start(new ProcessStartInfo("git", "init --quiet")

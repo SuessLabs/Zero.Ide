@@ -10,14 +10,14 @@ using Zero.Ide.Templates;
 
 namespace Zero.Ide.Services;
 
-internal static partial class ProjectWorkspaceLoader
+internal sealed partial class ProjectWorkspaceLoader
 {
   /// <summary>Creates a sibling file and records it in the project without replacing existing files or the startup entry.</summary>
   /// <param name="projectPath">Local project manifest selected in Solution Explorer.</param>
   /// <param name="name">Filename including its extension, without directory components.</param>
   /// <param name="content">Expanded template text.</param>
   /// <returns>The absolute path of the newly added file.</returns>
-  internal static string AddProjectFile(string projectPath, string name, string content)
+  internal string AddProjectFile(string projectPath, string name, string content)
   {
     TemplatePath.Validate(name, singleName: true);
     if (!IsProject(projectPath) || IsManifest(name))
@@ -56,11 +56,11 @@ internal static partial class ProjectWorkspaceLoader
     }
   }
 
-  /// <summary>Creates a solution from Zero projects and loose Zero sources in a folder workspace.</summary>
+  /// <summary>Creates a solution from registered projects and loose source files in a folder workspace.</summary>
   /// <param name="folder">The open folder to scan.</param>
   /// <param name="destination">The solution file to write.</param>
   /// <returns>The generated solution workspace.</returns>
-  internal static ProjectWorkspace SaveFolderAsSolution(string folder, string destination)
+  internal ProjectWorkspace SaveFolderAsSolution(string folder, string destination)
   {
     var root = new XElement("Solution");
     List<string> projects = [];
@@ -96,9 +96,7 @@ internal static partial class ProjectWorkspaceLoader
       {
         foreach (var file in files)
         {
-          if (HasExtension(file.Name, SourceFileExtensions.Assembly) ||
-              HasExtension(file.Name, SourceFileExtensions.Source) ||
-              HasExtension(file.Name, SourceFileExtensions.Header))
+          if (Bindings.FileType(file.Extension) != null)
             sources.Add(file.FullName);
         }
       }
@@ -114,7 +112,7 @@ internal static partial class ProjectWorkspaceLoader
   /// <summary>Validates and saves a project manifest.</summary>
   /// <param name="path">The project file to save.</param>
   /// <returns>The saved project's build settings.</returns>
-  internal static ZeroProject SaveProject(string path)
+  internal ZeroProject SaveProject(string path)
   {
     var root = ReadRoot(path, "Project");
     var project = ReadProject(path, root);
@@ -126,7 +124,7 @@ internal static partial class ProjectWorkspaceLoader
   /// <param name="path">The current solution path.</param>
   /// <param name="destination">The destination path, or the same path to save in place.</param>
   /// <returns>The saved solution workspace.</returns>
-  internal static ProjectWorkspace SaveSolution(string path, string destination)
+  internal ProjectWorkspace SaveSolution(string path, string destination)
   {
     var root = ReadRoot(path, "Solution");
     if (!PathComparer.Equals(Path.GetDirectoryName(path), Path.GetDirectoryName(destination)))
@@ -151,7 +149,7 @@ internal static partial class ProjectWorkspaceLoader
   /// <param name="solutionPath">The open solution file.</param>
   /// <param name="projectPath">The absolute path of a project listed in the solution.</param>
   /// <returns>The project selected for F5.</returns>
-  internal static ZeroProject SaveStartupProject(string solutionPath, string projectPath)
+  internal ZeroProject SaveStartupProject(string solutionPath, string projectPath)
   {
     var root = ReadRoot(solutionPath, "Solution");
     var directory = Path.GetDirectoryName(solutionPath)!;

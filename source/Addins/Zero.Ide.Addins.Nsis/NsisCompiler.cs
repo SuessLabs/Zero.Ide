@@ -21,7 +21,7 @@ public sealed class NsisCompiler : ICompilerProvider
 
   public async Task<CompilerProviderResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst)
   {
-    if (!SourceFileExtensions.IsNsisScript(sourcePath) || !File.Exists(sourcePath))
+    if (!NsisProjectBinding.IsScript(sourcePath) || !File.Exists(sourcePath))
       throw new FileNotFoundException($"Cannot find NSIS startup script '{sourcePath}'.");
 
     var windows = OperatingSystem.IsWindows();

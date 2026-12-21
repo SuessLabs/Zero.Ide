@@ -17,7 +17,7 @@ public sealed class ZasmHighlighting : IEditorSyntaxBundle
 {
   /// <inheritdoc />
   public IReadOnlyList<string> FileExtensions { get; } = Array.AsReadOnly(
-    new[] { SourceFileExtensions.Assembly, SourceFileExtensions.Header });
+    new[] { ZeroProjectBinding.Assembly, ZeroProjectBinding.Header });
 
   /// <inheritdoc />
   public XmlReader OpenSyntax(bool darkTheme)

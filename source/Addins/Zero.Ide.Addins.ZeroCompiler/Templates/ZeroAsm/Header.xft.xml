@@ -1,8 +1,8 @@
 <Template>
   <TemplateConfiguration>
-    <_Name>Assembly header</_Name>
+    <Name>Assembly header</Name>
     <Category>ZASM</Category>
-    <_Description>Creates a blank .zh file.</_Description>
+    <Description>Creates a blank .zh file.</Description>
   </TemplateConfiguration>
   <TemplateFiles>
     <File name="${Name}.zh" />
