@@ -23,6 +23,10 @@
               Command="{Binding CmdOk}"
               IsDefault="{Binding IsRename}"
               IsVisible="{Binding IsRename}" />
+      <Button Content="Delete"
+              MinWidth="80"
+              Command="{Binding CmdSave}"
+              IsVisible="{Binding IsDeleteConfirmation}" />
       <Button Content="Update"
               MinWidth="80"
               Command="{Binding CmdSave}"
@@ -40,6 +44,7 @@
               MinWidth="80"
               Command="{Binding CmdCancel}"
               IsCancel="{Binding IsConfirmation}"
+              IsDefault="{Binding IsDeleteConfirmation}"
               IsVisible="{Binding IsConfirmation}" />
       <Button Content="OK"
               MinWidth="80"

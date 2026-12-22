@@ -363,20 +363,35 @@ public partial class MainWindowViewModel
     }
   }
 
-  /// <summary>Unlinks the selected file while leaving its editor and contents intact.</summary>
-  private async Task RemoveFromProjectAsync()
+  /// <summary>Unlinks the selection, optionally deleting it and closing its editor after confirmation.</summary>
+  private async Task RemoveFromProjectAsync(bool deleteFromDisk)
   {
     if (SolutionExplorer.SelectedNode is not { ProjectOwner: { } owner, IsProjectEntry: false } file)
       return;
 
-    var project = await Task.Run(() => Workspaces.RemoveProjectFile(owner.Path, file.Path));
+    var path = file.Path;
+    var open = new List<EditorDocument>();
+    if (deleteFromDisk)
+    {
+      foreach (var document in Documents)
+        if (document.File?.TryGetLocalPath() is { } local && SameSource(local, path))
+          open.Add(document);
+
+      if (!await _dialogs.ConfirmDeleteAsync(path, owner.Name, open.Exists(document => document.Editor.IsModified)))
+        return;
+    }
+
+    var project = await Task.Run(() => Workspaces.RemoveProjectFile(owner.Path, path, deleteFromDisk));
     owner.Children.Remove(file);
     SolutionExplorer.SelectedNode = owner;
 
     if (owner.IsStartupProject)
       SetStartupProject(project, manifestOpen: true);
 
-    Status = $"Removed {file.Name} from {owner.Name}";
+    foreach (var document in open)
+      RemoveDocument(document);
+
+    Status = deleteFromDisk ? $"Deleted {path}" : $"Removed {file.Name} from {owner.Name}";
   }
 
   /// <summary>Reveals a workspace file in the native file manager and reports launch failures through the editor dialog service.</summary>

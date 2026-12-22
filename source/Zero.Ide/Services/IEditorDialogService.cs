@@ -24,6 +24,8 @@ public interface IEditorDialogService
 {
   void CloseWindow();
 
+  Task<bool> ConfirmDeleteAsync(string path, string projectName, bool hasUnsavedChanges);
+
   Task<SaveChangesChoice> ConfirmSaveAsync(string fileName);
 
   Task<bool> ConfirmUpdateAsync(string currentVersion, string latestVersion);

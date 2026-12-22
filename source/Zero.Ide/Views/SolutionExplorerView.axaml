@@ -97,6 +97,16 @@
             </MenuItem.Icon>
           </MenuItem>
 
+          <MenuItem Command="{Binding CmdDeleteFile}"
+                    Header="Delete"
+                    IsEnabled="{Binding !SelectedNode.IsProjectEntry}"
+                    IsVisible="{Binding IsProjectFileSelected}"
+                    ToolTip.Tip="Remove from the project and permanently delete the file from disk.">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconDeleteFile}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
           <Separator />
 
           <MenuItem Command="{Binding CmdSetStartupProject}"

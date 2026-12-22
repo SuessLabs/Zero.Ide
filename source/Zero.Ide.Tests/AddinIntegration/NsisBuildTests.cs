@@ -84,6 +84,54 @@ public class NsisBuildTests
   });
 
   [TestMethod]
+  [DataRow(true)]
+  [DataRow(false)]
+  public async Task DeleteChangesProjectDiskAndEditorOnlyAfterConfirmationAsync(bool confirm) => await HeadlessTest.RunAsync(async () =>
+  {
+    var folder = Directory.CreateTempSubdirectory();
+    try
+    {
+      var project = Path.Combine(folder.FullName, "Example.nsisproj");
+      var source = Path.Combine(folder.FullName, "extra.nsh");
+      const string original = """<Project><Startup>main.nsi</Startup><File Path="extra.nsh"/></Project>""";
+      File.WriteAllText(project, original);
+      File.WriteAllText(source, "original");
+      var file = new Mock<IStorageFile>();
+      file.SetupGet(f => f.Name).Returns("extra.nsh");
+      file.SetupGet(f => f.Path).Returns(new Uri(source));
+      file.Setup(f => f.OpenReadAsync()).ReturnsAsync(() => (Stream)File.OpenRead(source));
+      var dialogs = CreateDialogs(null);
+      dialogs.Setup(d => d.GetLocalFileAsync(source)).ReturnsAsync(file.Object);
+      dialogs.Setup(d => d.ConfirmDeleteAsync(source, "Example.nsisproj", true)).ReturnsAsync(confirm);
+      using var shell = new MainWindowViewModel(CreateEditor(), dialogs.Object);
+      await shell.OpenWorkspaceFileAsync(project);
+      await shell.OpenWorkspaceFileAsync(source);
+      var document = shell.ActiveDocument!;
+      document.Editor.Text = "unsaved";
+      var explorer = shell.SolutionExplorer;
+      var root = explorer.Roots.Single();
+      explorer.SelectedNode = root.Children.Single(node => node.Path == source);
+      await ExecuteAsync(shell, explorer.CmdDeleteFile!);
+
+      dialogs.Verify(d => d.ConfirmDeleteAsync(source, "Example.nsisproj", true), Times.Once);
+      Assert.AreEqual(!confirm, File.Exists(source));
+      Assert.AreEqual(!confirm, shell.Documents.Contains(document));
+      Assert.AreEqual(!confirm, root.Children.Any(node => node.Path == source));
+      Assert.AreEqual(!confirm, AddinHost.Default.Workspaces.Load(project).StartupProject!.Files.Contains(source));
+      if (!confirm)
+      {
+        Assert.AreEqual(original, File.ReadAllText(project));
+        Assert.AreEqual("original", File.ReadAllText(source));
+        Assert.AreEqual("unsaved", document.Editor.Text);
+      }
+    }
+    finally
+    {
+      folder.Delete(true);
+    }
+  });
+
+  [TestMethod]
   public void NsisProjectRequiresOneStartupScript()
   {
     var fixture = Directory.CreateTempSubdirectory();
@@ -121,21 +169,21 @@ public class NsisBuildTests
       var solution = Path.Combine(fixture.FullName, "Demo.zero");
       var project = Path.Combine(fixture.FullName, "Installer.nsisproj");
       File.WriteAllText(solution, """
-      <Solution StartupProject="App.zproj">
-        <Project Path="App.zproj" />
-        <Project Path="Installer.nsisproj" />
-      </Solution>
-      """);
+    <Solution StartupProject="App.zproj">
+      <Project Path="App.zproj" />
+      <Project Path="Installer.nsisproj" />
+    </Solution>
+    """);
 
       File.WriteAllText(Path.Combine(fixture.FullName, "App.zproj"), """<Project><Entry Path="main.zasm" /></Project>""");
       File.WriteAllText(Path.Combine(fixture.FullName, "main.zasm"), "start: ret");
       File.WriteAllText(project, """
-      <Project>
-        <Startup Path="setup.nsi" />
-        <File Path="setup.nsi" />
-        <File Path="tools/Other.NSI" />
-      </Project>
-      """);
+    <Project>
+      <Startup Path="setup.nsi" />
+      <File Path="setup.nsi" />
+      <File Path="tools/Other.NSI" />
+    </Project>
+    """);
 
       using var shell = new MainWindowViewModel(CreateEditor(), CreateDialogs(null).Object);
       await shell.OpenWorkspaceFileAsync(solution);
@@ -278,15 +326,15 @@ public class NsisBuildTests
       var header = Path.Combine(folder.FullName, "common.nsh");
       File.WriteAllText(header, "!define VERSION 1");
       File.WriteAllText(solution, """
-      <Solution><Project Path="First.nsisproj"/><Project Path="Second.nsisproj"/></Solution>
-      """);
+    <Solution><Project Path="First.nsisproj"/><Project Path="Second.nsisproj"/></Solution>
+    """);
       const string manifest = """
-      <Project>
-        <Startup Path="main.nsi"/>
-        <File Path="common.nsh"/>
-        <File Path="other.nsi"/>
-      </Project>
-      """;
+    <Project>
+      <Startup Path="main.nsi"/>
+      <File Path="common.nsh"/>
+      <File Path="other.nsi"/>
+    </Project>
+    """;
       File.WriteAllText(first, manifest);
       File.WriteAllText(second, manifest);
       using var shell = new MainWindowViewModel(CreateEditor(), CreateDialogs(null).Object);

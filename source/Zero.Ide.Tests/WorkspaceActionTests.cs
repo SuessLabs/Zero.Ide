@@ -45,7 +45,8 @@ public class WorkspaceActionTests
         setStartupProject: project => { project.IsStartupProject = true; return Task.CompletedTask; },
         setStartupFile: file => { file.IsProjectEntry = true; return Task.CompletedTask; },
         addExistingFiles: new Prism.Commands.DelegateCommand(() => { }),
-        removeFromProject: new Prism.Commands.DelegateCommand(() => { }));
+        removeFromProject: new Prism.Commands.DelegateCommand(() => { }),
+        deleteFile: new Prism.Commands.DelegateCommand(() => { }));
 
       var first = new WorkspaceNode("first.zasm", false);
       var second = new WorkspaceNode("second.zasm", false);
@@ -177,6 +178,10 @@ public class WorkspaceActionTests
         var startupFile = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Set as Startup File"));
         var remove = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Remove from Project"));
 
+        var delete = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Delete"));
+        Assert.IsTrue(delete.IsVisible);
+        Assert.IsTrue(delete.IsEnabled);
+        Assert.AreSame(model.CmdDeleteFile, delete.Command);
         Assert.IsTrue(remove.IsVisible);
         Assert.IsTrue(remove.IsEnabled);
         Assert.AreSame(model.CmdRemoveFromProject, remove.Command);
@@ -189,6 +194,7 @@ public class WorkspaceActionTests
 
         Assert.AreEqual(FontWeight.Bold, scriptLabel.FontWeight);
         Assert.IsFalse(remove.IsEnabled);
+        Assert.IsFalse(delete.IsEnabled);
       }
       finally
       {

@@ -21,6 +21,8 @@ The solution files are for collections of projects and files, similar to the [Mi
 
 ### Solution with folders and file
 
+Multi-Project Solution and Folders:
+
 ```xml
 <Solution>
   <Project Path="src/MyProj/MyProj.zproj" />
@@ -33,13 +35,7 @@ The solution files are for collections of projects and files, similar to the [Mi
 </Solution>
 ```
 
-Open a `.zero`, `.zproj`, or `.nsisproj` file with **File > Open** or **Open Solution or Project** in Solution Explorer. Solution paths are relative to the `.zero` file. Other project types can appear in the tree.
-
-Right-click a project in Solution Explorer and choose **Add Existing File...** to select one or more files. The picker uses the file extensions registered by the project add-in. For NSIS, you can select `.nsi`, `.nsh`, and `.nsl` together. The IDE leaves the files in place and records each new reference as a project-relative `<File Path="..." />` element. Existing references are skipped and the startup file stays selected.
-
-Right-click a file under a project and choose **Remove from Project** to remove its reference from that project. The file stays on disk, open editor tabs stay open, and other projects keep their references. The command is disabled for the required startup file. In an NSIS project, choose **Set as Startup File** on another script first.
-
-Right-click a `.zproj` or `.nsisproj` in an open solution and choose **Set as Startup Project**. The project appears in bold and the IDE saves its relative path in the solution's `StartupProject` attribute. Without that attribute, the first supported project in declaration order is the startup project, including projects inside solution folders.
+Solution with specified Startup Project:
 
 ```xml
 <Solution StartupProject="test/MyProj.Tests/MyProj.Tests.zproj">
@@ -47,6 +43,16 @@ Right-click a `.zproj` or `.nsisproj` in an open solution and choose **Set as St
   <Project Path="test/MyProj.Tests/MyProj.Tests.zproj" />
 </Solution>
 ```
+
+### Context Menu
+
+* Open a `.zero`, `.zproj`, or `.nsisproj` file with **File > Open** or **Open Solution or Project** in Solution Explorer. Solution paths are relative to the `.zero` file. Other project types can appear in the tree.
+* Right-click a project in Solution Explorer and choose **Add Existing File...** to select one or more files. The picker uses the file extensions registered by the project add-in. For NSIS, you can select `.nsi`, `.nsh`, and `.nsl` together. The IDE leaves the files in place and records each new reference as a project-relative `<File Path="..." />` element. Existing references are skipped and the startup file stays selected.
+* Right-click a file under a project and choose **Remove from Project** to remove its reference from that project. The file stays on disk, open editor tabs stay open, and other projects keep their references. The command is disabled for the required startup file. In an NSIS project, choose **Set as Startup File** on another script first.
+* Choose **Delete** to remove the reference and permanently delete the file from disk. Check the full path in the confirmation dialog before choosing **Delete**. This closes the file's editor tab and discards any unsaved edits. Other projects keep their references to the deleted file. **Cancel** leaves the file, editor, and project unchanged. The required startup file is protected from deletion.
+* Right-click a `.zproj` or `.nsisproj` in an open solution and choose **Set as Startup Project**. The project appears in bold and the IDE saves its relative path in the solution's `StartupProject` attribute. Without that attribute, the first supported project in declaration order is the startup project, including projects inside solution folders.
+
+
 
 Open a folder and choose **File > Save as Solution...** to collect its Zero projects and loose Zero source and header files into a new solution. Select the solution in Solution Explorer to save it, save a copy, or close it from the File menu. Saving a copy to another directory keeps its references pointed at the same files. Selecting a Zero project makes its **Save** command available.
 

@@ -41,6 +41,7 @@
   <!-- Other Icons -->
   <!-- Filled silhouettes for workspace context menus; PathIcon supplies the theme foreground. -->
   <StreamGeometry x:Key="IconWorkspaceOpen">F0 M4,2 H14 L20,8 V22 H4 Z M6,4 V20 H18 V9 H13 V4 Z M15,5 V7 H17 Z M8,12 H16 V14 H8 Z M8,16 H14 V18 H8 Z</StreamGeometry>
+  <StreamGeometry x:Key="IconDeleteFile">F0 M3,5 H9 V2 H15 V5 H21 V7 H3 Z M5,9 H19 L18,22 H6 Z M8,11 H10 V20 H8 Z M14,11 H16 V20 H14 Z</StreamGeometry>
   <StreamGeometry x:Key="IconRemoveFromProject">F0 M4,2 H14 L20,8 V22 H4 Z M6,4 V20 H18 V10 H12 V4 Z M14,5 V8 H17 Z M8,14 H16 V16 H8 Z</StreamGeometry>
   <StreamGeometry x:Key="IconRename">F0 M3,17 L15,5 19,9 7,21 2,22 Z M5,18 L4,20 6,19 16,9 15,8 Z M16,4 L18,2 22,6 20,8 Z</StreamGeometry>
   <StreamGeometry x:Key="IconCodeCleanup">F0 M2,18 L10,10 17,17 12,22 H2 Z M6,17 L11,12 15,17 12,20 H9 Z M12,8 L17,3 21,7 16,12 Z M3,3 H5 V5 H7 V7 H5 V9 H3 V7 H1 V5 H3 Z M20,13 H22 V15 H24 V17 H22 V19 H20 V17 H18 V15 H20 Z</StreamGeometry>

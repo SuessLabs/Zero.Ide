@@ -130,6 +130,27 @@ public class ProjectBindingTests
     }
   }
 
+  [TestMethod]
+  public void FailedDeletionRestoresOriginalManifest()
+  {
+    var folder = Directory.CreateTempSubdirectory();
+    try
+    {
+      var loader = new ProjectWorkspaceLoader(new ProjectBindings([new ExampleBinding()]));
+      var project = Path.Combine(folder.FullName, "Demo.exampleproj");
+      var directory = folder.CreateSubdirectory("invalid.example").FullName;
+      const string original = """<Project><Main Path="main.example"/><File Path="invalid.example"/></Project>""";
+      File.WriteAllText(project, original);
+      Assert.Throws<UnauthorizedAccessException>(() => loader.RemoveProjectFile(project, directory, deleteFromDisk: true));
+      Assert.AreEqual(original, File.ReadAllText(project));
+      Assert.IsTrue(Directory.Exists(directory));
+    }
+    finally
+    {
+      folder.Delete(true);
+    }
+  }
+
   /// <summary>Supplies a file format unrelated to either bundled language.</summary>
   private sealed class ExampleBinding : IProjectBinding
   {

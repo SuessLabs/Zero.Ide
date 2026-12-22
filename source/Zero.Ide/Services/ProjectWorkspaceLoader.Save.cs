@@ -100,6 +100,76 @@ internal sealed partial class ProjectWorkspaceLoader
     return extensions;
   }
 
+  /// <summary>Removes a source reference and optionally deletes the confirmed file from disk.</summary>
+  /// <returns>The updated project with the specified source removed.</returns>
+  internal ZeroProject RemoveProjectFile(string projectPath, string sourcePath, bool deleteFromDisk = false)
+  {
+    if (deleteFromDisk && IsManifest(sourcePath))
+      throw new InvalidDataException("Cannot delete a project or solution as a source file.");
+
+    var root = ReadRoot(projectPath, XmlRootProject);
+    var project = ReadProject(projectPath, root);
+    if (PathComparer.Equals(project.EntryPath, sourcePath))
+      throw new InvalidDataException("Choose another startup file before removing the current entry.");
+
+    var directory = Path.GetDirectoryName(projectPath)!;
+    var removed = false;
+    foreach (var file in new List<XElement>(root.Elements(XmlRootFile)))
+    {
+      if (!PathComparer.Equals(ResolvePath(directory, Required(file, XmlAttrPath)), sourcePath))
+        continue;
+
+      if (file.PreviousNode is XText indent && string.IsNullOrWhiteSpace(indent.Value))
+        indent.Remove();
+
+      file.Remove();
+      removed = true;
+    }
+
+    if (!removed)
+      throw new InvalidDataException("The selected file is no longer listed in this project.");
+
+    var updated = ReadProject(projectPath, root);
+    if (!deleteFromDisk)
+    {
+      WriteManifest(projectPath, root);
+      return updated;
+    }
+
+    // Keep the original manifest until the file system accepts the deletion.
+    var backup = Path.Combine(directory, $".{Guid.NewGuid():N}.bak");
+    WriteManifest(projectPath, root, backup: backup);
+    try
+    {
+      File.Delete(sourcePath);
+    }
+    catch (Exception deletionError)
+    {
+      try
+      {
+        File.Move(backup, projectPath, overwrite: true);
+      }
+      catch (Exception restoreError)
+      {
+        throw new IOException($"Could not delete '{sourcePath}' or restore the project. The original project is at '{backup}'.",
+          new AggregateException(deletionError, restoreError));
+      }
+
+      throw;
+    }
+
+    try
+    {
+      File.Delete(backup);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+      System.Diagnostics.Trace.TraceWarning($"Could not remove project backup '{backup}': {ex.Message}");
+    }
+
+    return updated;
+  }
+
   /// <summary>Creates a solution from registered projects and loose source files in a folder workspace.</summary>
   /// <param name="folder">The open folder to scan.</param>
   /// <param name="destination">The solution file to write.</param>
@@ -189,37 +259,6 @@ internal sealed partial class ProjectWorkspaceLoader
     var workspace = LoadSolution(destination, root);
     WriteManifest(destination, root);
     return workspace;
-  }
-
-  /// <summary>Removes all references to one source without touching the source on disk.</summary>
-  /// <returns>The updated project with the specified source removed.</returns>
-  internal ZeroProject RemoveProjectFile(string projectPath, string sourcePath)
-  {
-    var root = ReadRoot(projectPath, XmlRootProject);
-    var project = ReadProject(projectPath, root);
-    if (PathComparer.Equals(project.EntryPath, sourcePath))
-      throw new InvalidDataException("Choose another startup file before removing the current entry.");
-
-    var directory = Path.GetDirectoryName(projectPath)!;
-    var removed = false;
-    foreach (var file in new List<XElement>(root.Elements(XmlRootFile)))
-    {
-      if (!PathComparer.Equals(ResolvePath(directory, Required(file, XmlAttrPath)), sourcePath))
-        continue;
-
-      if (file.PreviousNode is XText indent && string.IsNullOrWhiteSpace(indent.Value))
-        indent.Remove();
-
-      file.Remove();
-      removed = true;
-    }
-
-    if (!removed)
-      throw new InvalidDataException("The selected file is no longer listed in this project.");
-
-    var updated = ReadProject(projectPath, root);
-    WriteManifest(projectPath, root);
-    return updated;
   }
 
   /// <summary>Updates the entry while keeping every script in the project.</summary>
@@ -332,7 +371,7 @@ internal sealed partial class ProjectWorkspaceLoader
   /// <summary>Writes a manifest via a temporary file in its destination directory.</summary>
   /// <param name="path">The manifest path to replace.</param>
   /// <param name="root">The validated XML element to write.</param>
-  private static void WriteManifest(string path, XElement root, bool overwrite = true)
+  private static void WriteManifest(string path, XElement root, bool overwrite = true, string? backup = null)
   {
     var temporary = Path.Combine(Path.GetDirectoryName(path)!, $".{Guid.NewGuid():N}.tmp");
     try
@@ -348,7 +387,10 @@ internal sealed partial class ProjectWorkspaceLoader
       using (var writer = new StreamWriter(temporary))
         document.Save(writer, options);
 
-      File.Move(temporary, path, overwrite);
+      if (backup is null)
+        File.Move(temporary, path, overwrite);
+      else
+        File.Replace(temporary, path, backup);
     }
     finally
     {

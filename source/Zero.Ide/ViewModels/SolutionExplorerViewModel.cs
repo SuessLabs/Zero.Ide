@@ -32,6 +32,7 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <param name="setStartupFile">Persists a startup source in the selected file's project.</param>
   /// <param name="addExistingFiles">Links selected local files to the current project.</param>
   /// <param name="removeFromProject">Removes the selected reference from its project.</param>
+  /// <param name="deleteFile">Confirms deletion before removing a project file from disk.</param>
   public SolutionExplorerViewModel(
     DelegateCommand openFolder, Func<string, Task> openFile,
     Func<WorkspaceNode, string, Task>? renameFile = null,
@@ -42,7 +43,8 @@ public sealed class SolutionExplorerViewModel : Tool
     Func<string, bool>? isProject = null,
     Func<WorkspaceNode, Task>? setStartupFile = null,
     DelegateCommand? addExistingFiles = null,
-    DelegateCommand? removeFromProject = null)
+    DelegateCommand? removeFromProject = null,
+    DelegateCommand? deleteFile = null)
   {
     Id = "SolutionExplorer";
     Title = "Solution Explorer";
@@ -56,6 +58,7 @@ public sealed class SolutionExplorerViewModel : Tool
 
     CmdAddExistingFiles = addExistingFiles;
     CmdRemoveFromProject = removeFromProject;
+    CmdDeleteFile = deleteFile;
     CmdNewFile = newFile;
     CmdOpenFolder = openFolder;
     CmdOpenProjectOrFile = openProjectOrFile;
@@ -123,6 +126,9 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets the command that commits the inline filename through the shell's validated rename operation.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdCommitRename { get; }
 
+  /// <summary>Gets the command that removes the current item from the project.</summary>
+  public DelegateCommand? CmdDeleteFile { get; }
+
   /// <summary>Gets the shell command for adding a file to the selected project.</summary>
   public DelegateCommand? CmdNewFile { get; }
 
@@ -137,7 +143,6 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets the command that refreshes the current data.</summary>
   public AsyncDelegateCommand CmdRefresh { get; }
 
-  /// <summary>Gets the command that removes the current item from the project.</summary>
   public DelegateCommand? CmdRemoveFromProject { get; }
 
   /// <summary>Gets the command that starts inline filename editing for the selected workspace file.</summary>
