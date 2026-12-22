@@ -72,15 +72,15 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
   /// <param name="project">The project workspace node that owns the file.</param>
   /// <param name="path">The file path to represent as a workspace node.</param>
   /// <param name="isEntry">Indicates whether the file should be marked as the startup file when startup assignment is allowed.</param>
-  /// <returns>A new <see cref="WorkspaceNode"/> for the specified file path, with <c>StartupFileOwner</c> set to <paramref
-  /// name="project"/> and <c>IsStartupFile</c> set based on eligibility and <paramref name="isEntry"/>.</returns>
+  /// <returns>A file node associated with its declaring project.</returns>
   internal WorkspaceNode ProjectFileNode(WorkspaceNode project, string path, bool isEntry = false)
   {
     var eligible = Bindings.Project(Path.GetExtension(project.Path))?.CanSetStartupFile(path) == true;
     return new WorkspaceNode(path, false)
     {
-      StartupFileOwner = eligible ? project : null,
-      IsStartupFile = eligible && isEntry,
+      ProjectOwner = project,
+      CanBeStartupFile = eligible,
+      IsProjectEntry = isEntry,
     };
   }
 

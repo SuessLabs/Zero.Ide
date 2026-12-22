@@ -37,6 +37,8 @@ Open a `.zero`, `.zproj`, or `.nsisproj` file with **File > Open** or **Open Sol
 
 Right-click a project in Solution Explorer and choose **Add Existing File...** to select one or more files. The picker uses the file extensions registered by the project add-in. For NSIS, you can select `.nsi`, `.nsh`, and `.nsl` together. The IDE leaves the files in place and records each new reference as a project-relative `<File Path="..." />` element. Existing references are skipped and the startup file stays selected.
 
+Right-click a file under a project and choose **Remove from Project** to remove its reference from that project. The file stays on disk, open editor tabs stay open, and other projects keep their references. The command is disabled for the required startup file. In an NSIS project, choose **Set as Startup File** on another script first.
+
 Right-click a `.zproj` or `.nsisproj` in an open solution and choose **Set as Startup Project**. The project appears in bold and the IDE saves its relative path in the solution's `StartupProject` attribute. Without that attribute, the first supported project in declaration order is the startup project, including projects inside solution folders.
 
 ```xml

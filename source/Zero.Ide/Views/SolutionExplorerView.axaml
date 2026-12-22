@@ -87,6 +87,16 @@
             </MenuItem.Icon>
           </MenuItem>
 
+          <MenuItem Command="{Binding CmdRemoveFromProject}"
+                    Header="Remove from Project"
+                    IsEnabled="{Binding !SelectedNode.IsProjectEntry}"
+                    IsVisible="{Binding IsProjectFileSelected}"
+                    ToolTip.Tip="Remove the project reference and keep the file on disk. The startup file is required.">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconRemoveFromProject}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
           <Separator />
 
           <MenuItem Command="{Binding CmdSetStartupProject}"

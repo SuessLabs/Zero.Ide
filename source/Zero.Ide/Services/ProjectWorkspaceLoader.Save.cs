@@ -191,6 +191,37 @@ internal sealed partial class ProjectWorkspaceLoader
     return workspace;
   }
 
+  /// <summary>Removes all references to one source without touching the source on disk.</summary>
+  /// <returns>The updated project with the specified source removed.</returns>
+  internal ZeroProject RemoveProjectFile(string projectPath, string sourcePath)
+  {
+    var root = ReadRoot(projectPath, XmlRootProject);
+    var project = ReadProject(projectPath, root);
+    if (PathComparer.Equals(project.EntryPath, sourcePath))
+      throw new InvalidDataException("Choose another startup file before removing the current entry.");
+
+    var directory = Path.GetDirectoryName(projectPath)!;
+    var removed = false;
+    foreach (var file in new List<XElement>(root.Elements(XmlRootFile)))
+    {
+      if (!PathComparer.Equals(ResolvePath(directory, Required(file, XmlAttrPath)), sourcePath))
+        continue;
+
+      if (file.PreviousNode is XText indent && string.IsNullOrWhiteSpace(indent.Value))
+        indent.Remove();
+
+      file.Remove();
+      removed = true;
+    }
+
+    if (!removed)
+      throw new InvalidDataException("The selected file is no longer listed in this project.");
+
+    var updated = ReadProject(projectPath, root);
+    WriteManifest(projectPath, root);
+    return updated;
+  }
+
   /// <summary>Updates the entry while keeping every script in the project.</summary>
   /// <returns>The updated project with the new entry path.</returns>
   internal ZeroProject SaveStartupFile(string projectPath, string sourcePath)

@@ -149,7 +149,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       CmdNew,
       Workspaces.IsProject,
       SetWorkspaceStartupFileAsync,
-      CreateCommand(AddExistingFilesAsync));
+      CreateCommand(AddExistingFilesAsync),
+      CreateCommand(RemoveFromProjectAsync));
 
     CmdSaveFolderAsSolution = CreateCommand(SaveFolderAsSolutionAsync, () => SolutionExplorer.CanSaveFolderAsSolution)
       .ObservesProperty(() => SolutionExplorer.CanSaveFolderAsSolution);

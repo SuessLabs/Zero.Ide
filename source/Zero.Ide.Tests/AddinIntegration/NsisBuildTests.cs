@@ -121,21 +121,21 @@ public class NsisBuildTests
       var solution = Path.Combine(fixture.FullName, "Demo.zero");
       var project = Path.Combine(fixture.FullName, "Installer.nsisproj");
       File.WriteAllText(solution, """
-        <Solution StartupProject="App.zproj">
-          <Project Path="App.zproj" />
-          <Project Path="Installer.nsisproj" />
-        </Solution>
-        """);
+      <Solution StartupProject="App.zproj">
+        <Project Path="App.zproj" />
+        <Project Path="Installer.nsisproj" />
+      </Solution>
+      """);
 
       File.WriteAllText(Path.Combine(fixture.FullName, "App.zproj"), """<Project><Entry Path="main.zasm" /></Project>""");
       File.WriteAllText(Path.Combine(fixture.FullName, "main.zasm"), "start: ret");
       File.WriteAllText(project, """
-        <Project>
-          <Startup Path="setup.nsi" />
-          <File Path="setup.nsi" />
-          <File Path="tools/Other.NSI" />
-        </Project>
-        """);
+      <Project>
+        <Startup Path="setup.nsi" />
+        <File Path="setup.nsi" />
+        <File Path="tools/Other.NSI" />
+      </Project>
+      """);
 
       using var shell = new MainWindowViewModel(CreateEditor(), CreateDialogs(null).Object);
       await shell.OpenWorkspaceFileAsync(solution);
@@ -263,6 +263,54 @@ public class NsisBuildTests
     finally
     {
       fixture.Delete(true);
+    }
+  });
+
+  [TestMethod]
+  public async Task RemovingSharedHeaderOnlyChangesItsSelectedProjectAsync() => await HeadlessTest.RunAsync(async () =>
+  {
+    var folder = Directory.CreateTempSubdirectory();
+    try
+    {
+      var solution = Path.Combine(folder.FullName, "Demo.zero");
+      var first = Path.Combine(folder.FullName, "First.nsisproj");
+      var second = Path.Combine(folder.FullName, "Second.nsisproj");
+      var header = Path.Combine(folder.FullName, "common.nsh");
+      File.WriteAllText(header, "!define VERSION 1");
+      File.WriteAllText(solution, """
+      <Solution><Project Path="First.nsisproj"/><Project Path="Second.nsisproj"/></Solution>
+      """);
+      const string manifest = """
+      <Project>
+        <Startup Path="main.nsi"/>
+        <File Path="common.nsh"/>
+        <File Path="other.nsi"/>
+      </Project>
+      """;
+      File.WriteAllText(first, manifest);
+      File.WriteAllText(second, manifest);
+      using var shell = new MainWindowViewModel(CreateEditor(), CreateDialogs(null).Object);
+      await shell.OpenWorkspaceFileAsync(solution);
+      var explorer = shell.SolutionExplorer;
+      var projects = explorer.Roots.Single().Children;
+      var owner = projects[1];
+      explorer.SelectedNode = owner.Children.Single(node => node.Path == header);
+      Assert.IsTrue(explorer.IsProjectFileSelected);
+      await ExecuteAsync(shell, explorer.CmdRemoveFromProject!);
+
+      Assert.AreEqual("!define VERSION 1", File.ReadAllText(header));
+      Assert.AreEqual(manifest, File.ReadAllText(first));
+      Assert.IsTrue(projects[0].IsStartupProject);
+      Assert.AreSame(owner, explorer.SelectedNode);
+      Assert.IsFalse(explorer.IsProjectFileSelected);
+      Assert.HasCount(2, owner.Children);
+      var reopened = AddinHost.Default.Workspaces.Load(second);
+      Assert.AreEqual("main.nsi", reopened.Root.Children.Single(node => node.IsStartupFile).Name);
+      Assert.AreEqual(Path.Combine(folder.FullName, "other.nsi"), reopened.StartupProject!.Files.Single());
+    }
+    finally
+    {
+      folder.Delete(true);
     }
   });
 

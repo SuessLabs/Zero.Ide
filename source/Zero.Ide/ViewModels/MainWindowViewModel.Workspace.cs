@@ -363,6 +363,22 @@ public partial class MainWindowViewModel
     }
   }
 
+  /// <summary>Unlinks the selected file while leaving its editor and contents intact.</summary>
+  private async Task RemoveFromProjectAsync()
+  {
+    if (SolutionExplorer.SelectedNode is not { ProjectOwner: { } owner, IsProjectEntry: false } file)
+      return;
+
+    var project = await Task.Run(() => Workspaces.RemoveProjectFile(owner.Path, file.Path));
+    owner.Children.Remove(file);
+    SolutionExplorer.SelectedNode = owner;
+
+    if (owner.IsStartupProject)
+      SetStartupProject(project, manifestOpen: true);
+
+    Status = $"Removed {file.Name} from {owner.Name}";
+  }
+
   /// <summary>Reveals a workspace file in the native file manager and reports launch failures through the editor dialog service.</summary>
   /// <param name="path">The fully qualified path of the selected workspace file.</param>
   /// <returns>A task that completes after launching the file manager or reporting a failure.</returns>
@@ -485,7 +501,7 @@ public partial class MainWindowViewModel
   /// <summary>Changes the selected script without switching the solution's startup project.</summary>
   private async Task SetWorkspaceStartupFileAsync(WorkspaceNode node)
   {
-    if (IsBusy || IsDebugging || node.StartupFileOwner is not { } owner)
+    if (IsBusy || IsDebugging || node.ProjectOwner is not { } owner || !node.CanBeStartupFile)
       return;
 
     IsBusy = true;
@@ -493,7 +509,7 @@ public partial class MainWindowViewModel
     {
       var project = await Task.Run(() => Workspaces.SaveStartupFile(owner.Path, node.Path));
       foreach (var child in owner.Children)
-        child.IsStartupFile = ReferenceEquals(child, node);
+        child.IsProjectEntry = ReferenceEquals(child, node);
 
       if (owner.IsStartupProject)
         SetStartupProject(project, manifestOpen: true);

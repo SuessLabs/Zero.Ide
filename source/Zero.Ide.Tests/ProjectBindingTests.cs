@@ -117,6 +117,12 @@ public class ProjectBindingTests
       Assert.AreEqual(original, File.ReadAllText(project));
       Assert.AreEqual(valid, loader.AddExistingFiles(project, [valid])[0]);
       Assert.AreEqual(valid, loader.Load(project).StartupProject!.Files[0]);
+
+      var entry = Path.Combine(folder.FullName, "first.example");
+      Assert.ThrowsExactly<InvalidDataException>(() => loader.RemoveProjectFile(project, entry));
+      Assert.AreEqual(entry, loader.RemoveProjectFile(project, valid).EntryPath);
+      Assert.IsEmpty(loader.Load(project).StartupProject!.Files);
+      Assert.IsTrue(File.Exists(valid));
     }
     finally
     {
