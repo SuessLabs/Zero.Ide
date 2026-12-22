@@ -41,6 +41,6 @@
     </Keywords>
     <Rule color="Register">\b(?:[re]?(?:ax|bx|cx|dx|sp|bp|si|di)|[abcd][hl]|[sb]pl|[sd]il|rip|eip|r(?:[8-9]|1[0-5])[bwd]?|[xyz]mm(?:[0-9]|[12][0-9]|3[01])|[cdefgs]s)\b</Rule>
     <Rule color="Target">\b(?:windows|linux|macos|stm32)-(?:x86|x64|arm64|arm)\b</Rule>
-    <Rule color="Number">(?&lt;![\w.])(?:0x[0-9a-f]+|[0-9a-f]+h|[+-]?\d+)(?![\w.])</Rule>
+    <Rule color="Number">(?&lt;![\w.])(?:0x[0-9a-f]+(?:_[0-9a-f]+)*|[0-9a-f]+(?:_[0-9a-f]+)*h|0b[01]+(?:_[01]+)*|[+-]?[0-9]+(?:_[0-9]+)*)(?![\w.])</Rule>
   </RuleSet>
 </SyntaxDefinition>
