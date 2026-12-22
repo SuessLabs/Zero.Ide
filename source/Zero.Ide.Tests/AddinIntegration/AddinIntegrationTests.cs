@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -22,6 +23,7 @@ using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Services;
 using Zero.Ide.Templates;
+using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Tests.AddinIntegration;
@@ -302,6 +304,7 @@ public class AddinIntegrationTests
   [TestMethod]
   public async Task NewProjectWizardCreatesBundledTemplatesAsync()
   {
+    const string declaration = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
     using var directory = new TemporaryDirectory();
     using var host = new AddinHost();
 
@@ -322,6 +325,8 @@ public class AddinIntegrationTests
       Assert.AreEqual(
         Path.Combine(plan.DirectoryPath, nested ? "My App" : "", "My App" + template.FileExtension),
         workspace.StartupProject.Path);
+      StringAssert.StartsWith(Encoding.UTF8.GetString(File.ReadAllBytes(path)), declaration);
+      StringAssert.StartsWith(Encoding.UTF8.GetString(File.ReadAllBytes(workspace.StartupProject.Path)), declaration);
 
       var source = File.ReadAllText(workspace.StartupProject.EntryPath);
       if (nested)

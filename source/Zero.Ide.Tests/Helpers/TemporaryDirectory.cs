@@ -4,7 +4,7 @@
 using System;
 using System.IO;
 
-namespace Zero.Ide.Tests;
+namespace Zero.Ide.Tests.Helpers;
 
 /// <summary>Owns the isolated add-in registry used by the test.</summary>
 public class TemporaryDirectory : IDisposable

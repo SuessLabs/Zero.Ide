@@ -19,7 +19,9 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
   internal const string SolutionExtension = ".zero";
 
   private const string StartupProjectAttribute = "StartupProject";
+
   private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
   internal ProjectBindings Bindings { get; } = bindings;
 
   /// <summary>Gets file picker patterns for the native solution and enabled project formats.</summary>
@@ -30,6 +32,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
       List<string> patterns = ["*" + SolutionExtension];
       foreach (var extension in Bindings.ProjectExtensions)
         patterns.Add("*" + extension);
+
       return patterns;
     }
   }

@@ -250,10 +250,16 @@ internal sealed partial class ProjectWorkspaceLoader
     var temporary = Path.Combine(Path.GetDirectoryName(path)!, $".{Guid.NewGuid():N}.tmp");
     try
     {
-      if (root.Document is { } document)
-        document.Save(temporary, SaveOptions.DisableFormatting);
-      else
-        new XDocument(root).Save(temporary);
+      var options = root.Document is null ? SaveOptions.None : SaveOptions.DisableFormatting;
+      var document = root.Document ?? new XDocument(root);
+      document.Declaration = new XDeclaration("1.0", "utf-8", null);
+
+      if (options == SaveOptions.DisableFormatting &&
+          (document.FirstNode is not XText leading || !leading.Value.StartsWith('\n')))
+        document.AddFirst(new XText("\n"));
+
+      using (var writer = new StreamWriter(temporary))
+        document.Save(writer, options);
 
       File.Move(temporary, path, overwrite);
     }
