@@ -33,11 +33,12 @@
                      TextWrapping="Wrap" />
         </StackPanel>
       </Grid>
+
       <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
         <Grid.Styles>
           <Style Selector="Border.welcome-column">
             <Setter Property="Padding" Value="14" />
-            <Setter Property="Background" Value="{DynamicResource IdePanelBrush}" />
+            <Setter Property="Background" Value="{DynamicResource IdeWelcomeColumnBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource IdeBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
@@ -49,6 +50,7 @@
             <Setter Property="AutomationProperties.HeadingLevel" Value="2" />
           </Style>
         </Grid.Styles>
+
         <Border Classes="welcome-column">
           <StackPanel Spacing="10">
             <TextBlock Text="Solutions" Classes="welcome-heading" />

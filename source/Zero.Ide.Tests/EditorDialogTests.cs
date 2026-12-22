@@ -46,60 +46,27 @@ public class EditorDialogTests
   [DataRow(ButtonResult.Yes, true)]
   [DataRow(ButtonResult.Cancel, false)]
   [DataRow(ButtonResult.None, false)]
-  public async Task UpdateConfirmationRequiresExplicitAcceptanceAsync(ButtonResult result, bool expected)
+  public async Task DeleteRequiresExplicitConfirmationAsync(ButtonResult result, bool expected)
   {
     var prism = new Mock<IDialogService>();
     DialogCallback? callback = null;
     prism.Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
       .Callback<string, IDialogParameters, DialogCallback>((_, parameters, value) =>
       {
-        var viewModel = new EditorDialogViewModel();
-        viewModel.OnDialogOpened(parameters);
-        Assert.IsTrue(viewModel.IsUpdateConfirmation);
-        Assert.IsTrue(viewModel.IsConfirmation);
-        Assert.IsFalse(viewModel.IsSaveConfirmation);
-        Assert.Contains("0.1.0.12", viewModel.Message);
+        var model = new EditorDialogViewModel();
+        model.OnDialogOpened(parameters);
+        Assert.IsTrue(model.IsDeleteConfirmation);
+        Assert.IsTrue(model.IsConfirmation);
+        Assert.Contains("folder/source.nsh", model.Message);
+        Assert.Contains("Demo.nsisproj", model.Message);
+        Assert.Contains("Unsaved changes", model.Message);
         callback = value;
       });
-    var pending = new EditorDialogService(prism.Object).ConfirmUpdateAsync("0.1.0.9", "0.1.0.12");
+
+    var pending = new EditorDialogService(prism.Object).ConfirmDeleteAsync("folder/source.nsh", "Demo.nsisproj", true);
     Assert.IsNotNull(callback);
     await callback.Value.Invoke(new DialogResult(result));
     Assert.AreEqual(expected, await pending);
-  }
-
-  [TestMethod]
-  public async Task MessagesUsePrismAndWaitForDismissalAsync()
-  {
-    var prism = new Mock<IDialogService>();
-    DialogCallback? callback = null;
-    prism.Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
-      .Callback<string, IDialogParameters, DialogCallback>((_, p, c) =>
-      {
-        Assert.AreEqual("About", p.GetValue<string>("title"));
-        Assert.AreEqual("Zero IDE", p.GetValue<string>("message"));
-        Assert.IsFalse(p.GetValue<bool>("confirmSave"));
-        callback = c;
-      });
-    var service = new EditorDialogService(prism.Object);
-    var pending = service.ShowMessageAsync("About", "Zero IDE");
-    Assert.IsFalse(pending.IsCompleted);
-    Assert.IsNotNull(callback);
-    await callback.Value.Invoke(new DialogResult(ButtonResult.OK));
-    await pending;
-  }
-
-  [TestMethod]
-  public async Task PrismDialogErrorsPropagateToCallerAsync()
-  {
-    var prism = new Mock<IDialogService>();
-    DialogCallback? callback = null;
-    prism.Setup(d => d.ShowDialog(It.IsAny<string>(), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
-      .Callback<string, IDialogParameters, DialogCallback>((_, _, c) => callback = c);
-    var service = new EditorDialogService(prism.Object);
-    var pending = service.ConfirmSaveAsync("sample.zasm");
-    Assert.IsNotNull(callback);
-    await callback.Value.Invoke(new IOException("Dialog failed"));
-    await Assert.ThrowsExactlyAsync<IOException>(async () => await pending);
   }
 
   [TestMethod]
@@ -146,5 +113,65 @@ public class EditorDialogTests
     });
     Assert.IsFalse(viewModel.IsSaveConfirmation);
     Assert.AreEqual("About", viewModel.Title);
+  }
+
+  [TestMethod]
+  public async Task MessagesUsePrismAndWaitForDismissalAsync()
+  {
+    var prism = new Mock<IDialogService>();
+    DialogCallback? callback = null;
+    prism.Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
+      .Callback<string, IDialogParameters, DialogCallback>((_, p, c) =>
+      {
+        Assert.AreEqual("About", p.GetValue<string>("title"));
+        Assert.AreEqual("Zero IDE", p.GetValue<string>("message"));
+        Assert.IsFalse(p.GetValue<bool>("confirmSave"));
+        callback = c;
+      });
+    var service = new EditorDialogService(prism.Object);
+    var pending = service.ShowMessageAsync("About", "Zero IDE");
+    Assert.IsFalse(pending.IsCompleted);
+    Assert.IsNotNull(callback);
+    await callback.Value.Invoke(new DialogResult(ButtonResult.OK));
+    await pending;
+  }
+
+  [TestMethod]
+  public async Task PrismDialogErrorsPropagateToCallerAsync()
+  {
+    var prism = new Mock<IDialogService>();
+    DialogCallback? callback = null;
+    prism.Setup(d => d.ShowDialog(It.IsAny<string>(), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
+      .Callback<string, IDialogParameters, DialogCallback>((_, _, c) => callback = c);
+    var service = new EditorDialogService(prism.Object);
+    var pending = service.ConfirmSaveAsync("sample.zasm");
+    Assert.IsNotNull(callback);
+    await callback.Value.Invoke(new IOException("Dialog failed"));
+    await Assert.ThrowsExactlyAsync<IOException>(async () => await pending);
+  }
+
+  [TestMethod]
+  [DataRow(ButtonResult.Yes, true)]
+  [DataRow(ButtonResult.Cancel, false)]
+  [DataRow(ButtonResult.None, false)]
+  public async Task UpdateConfirmationRequiresExplicitAcceptanceAsync(ButtonResult result, bool expected)
+  {
+    var prism = new Mock<IDialogService>();
+    DialogCallback? callback = null;
+    prism.Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
+      .Callback<string, IDialogParameters, DialogCallback>((_, parameters, value) =>
+      {
+        var viewModel = new EditorDialogViewModel();
+        viewModel.OnDialogOpened(parameters);
+        Assert.IsTrue(viewModel.IsUpdateConfirmation);
+        Assert.IsTrue(viewModel.IsConfirmation);
+        Assert.IsFalse(viewModel.IsSaveConfirmation);
+        Assert.Contains("0.1.0.12", viewModel.Message);
+        callback = value;
+      });
+    var pending = new EditorDialogService(prism.Object).ConfirmUpdateAsync("0.1.0.9", "0.1.0.12");
+    Assert.IsNotNull(callback);
+    await callback.Value.Invoke(new DialogResult(result));
+    Assert.AreEqual(expected, await pending);
   }
 }

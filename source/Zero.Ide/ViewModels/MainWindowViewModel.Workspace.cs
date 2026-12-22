@@ -147,6 +147,34 @@ public partial class MainWindowViewModel
       !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
   }
 
+  /// <summary>Adds selected existing files to the currently selected project node in Solution Explorer.</summary>
+  /// <remarks>
+  ///   Returns without changes when no project node is selected, no files are chosen, or all selected
+  ///   files are already included in the target project. Updates status text and displays newly added files when
+  ///   additions occur.
+  /// </remarks>
+  /// <returns>A task that represents the asynchronous add operation.</returns>
+  private async Task AddExistingFilesAsync()
+  {
+    if (SolutionExplorer.SelectedNode is not { IsProject: true } target)
+      return;
+
+    var paths = await _dialogs.SelectProjectFilesAsync(
+      Path.GetDirectoryName(target.Path)!, Workspaces.ProjectFileExtensions(target.Path));
+    if (paths.Count == 0)
+      return;
+
+    var added = await Task.Run(() => Workspaces.AddExistingFiles(target.Path, paths));
+    if (added.Count == 0)
+    {
+      Status = $"Selected files already belong to {target.Name}";
+      return;
+    }
+
+    ShowAddedFiles(target, added);
+    Status = added.Count == 1 ? $"Added {Path.GetFileName(added[0])} to {target.Name}" : $"Added {added.Count} files to {target.Name}";
+  }
+
   /// <summary>Closes workspace tabs and returns to Welcome only after all save decisions succeed.</summary>
   private async Task CloseWorkspaceAsync()
   {
@@ -170,13 +198,7 @@ public partial class MainWindowViewModel
     if (result.Path is { } path)
     {
       if (target != null)
-      {
-        target.Children.Add(new WorkspaceNode(path, false));
-        target.IsExpanded = true;
-
-        if (target.IsStartupProject && _startupProject is { } startup)
-          SetStartupProject(startup with { Files = [.. startup.Files, path] }, manifestOpen: true);
-      }
+        ShowAddedFiles(target, [path]);
 
       var file = await _dialogs.GetLocalFileAsync(path)
         ?? throw new IOException($"Created '{path}' but could not open it.");
@@ -341,6 +363,37 @@ public partial class MainWindowViewModel
     }
   }
 
+  /// <summary>Unlinks the selection, optionally deleting it and closing its editor after confirmation.</summary>
+  private async Task RemoveFromProjectAsync(bool deleteFromDisk)
+  {
+    if (SolutionExplorer.SelectedNode is not { ProjectOwner: { } owner, IsProjectEntry: false } file)
+      return;
+
+    var path = file.Path;
+    var open = new List<EditorDocument>();
+    if (deleteFromDisk)
+    {
+      foreach (var document in Documents)
+        if (document.File?.TryGetLocalPath() is { } local && SameSource(local, path))
+          open.Add(document);
+
+      if (!await _dialogs.ConfirmDeleteAsync(path, owner.Name, open.Exists(document => document.Editor.IsModified)))
+        return;
+    }
+
+    var project = await Task.Run(() => Workspaces.RemoveProjectFile(owner.Path, path, deleteFromDisk));
+    owner.Children.Remove(file);
+    SolutionExplorer.SelectedNode = owner;
+
+    if (owner.IsStartupProject)
+      SetStartupProject(project, manifestOpen: true);
+
+    foreach (var document in open)
+      RemoveDocument(document);
+
+    Status = deleteFromDisk ? $"Deleted {path}" : $"Removed {file.Name} from {owner.Name}";
+  }
+
   /// <summary>Reveals a workspace file in the native file manager and reports launch failures through the editor dialog service.</summary>
   /// <param name="path">The fully qualified path of the selected workspace file.</param>
   /// <returns>A task that completes after launching the file manager or reporting a failure.</returns>
@@ -460,6 +513,34 @@ public partial class MainWindowViewModel
     RaiseStartGesturesChanged();
   }
 
+  /// <summary>Changes the selected script without switching the solution's startup project.</summary>
+  private async Task SetWorkspaceStartupFileAsync(WorkspaceNode node)
+  {
+    if (IsBusy || IsDebugging || node.ProjectOwner is not { } owner || !node.CanBeStartupFile)
+      return;
+
+    IsBusy = true;
+    try
+    {
+      var project = await Task.Run(() => Workspaces.SaveStartupFile(owner.Path, node.Path));
+      foreach (var child in owner.Children)
+        child.IsProjectEntry = ReferenceEquals(child, node);
+
+      if (owner.IsStartupProject)
+        SetStartupProject(project, manifestOpen: true);
+
+      Status = $"Startup file set to {node.Name}";
+    }
+    catch (Exception ex)
+    {
+      await _dialogs.ShowMessageAsync("Unable to set startup file", ex.Message);
+    }
+    finally
+    {
+      IsBusy = false;
+    }
+  }
+
   /// <summary>Persists a project context-menu selection and updates the F5 target.</summary>
   /// <param name="node">The project node selected in Solution Explorer.</param>
   /// <returns>A task that completes after the startup selection is saved or a failure is reported.</returns>
@@ -484,6 +565,23 @@ public partial class MainWindowViewModel
     {
       IsBusy = false;
     }
+  }
+
+  /// <summary> Adds file nodes for the specified paths to the target workspace node, expands the node, and updates the startup project file list when applicable.</summary>
+  /// <remarks>
+  ///   If the target is the startup project and startup project data is available, the startup project
+  ///   is updated with the added paths and reopened with the manifest.
+  /// </remarks>
+  /// <param name="target">The workspace node that receives the new file child nodes.</param>
+  /// <param name="paths">The file paths to add as child nodes.</param>
+  private void ShowAddedFiles(WorkspaceNode target, IReadOnlyList<string> paths)
+  {
+    foreach (var path in paths)
+      target.Children.Add(Workspaces.ProjectFileNode(target, path));
+
+    target.IsExpanded = true;
+    if (target.IsStartupProject && _startupProject is { } startup)
+      SetStartupProject(startup with { Files = [.. startup.Files, .. paths] }, manifestOpen: true);
   }
 
   /// <summary>Shows a loaded or saved workspace and activates its startup target.</summary>

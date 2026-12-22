@@ -18,6 +18,8 @@ namespace Zero.Ide.Templates;
 /// <param name="Workspaces">Registered workspace formats used to validate staged output.</param>
 internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IReadOnlyDictionary<string, string> Files, bool UseGit, ProjectWorkspaceLoader Workspaces)
 {
+  private const string XmlDeclaration = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
+
   /// <summary>Expands a single-project template into a validated solution without writing to disk.</summary>
   /// <param name="template">The selected add-in contribution.</param>
   /// <param name="location">Absolute parent folder selected by the user.</param>
@@ -79,13 +81,13 @@ internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IR
     if (!hasEntry)
       throw new InvalidDataException("The template must generate the startup file.");
 
-    if (!files.TryAdd(projectFile, root.ToString()))
+    if (!files.TryAdd(projectFile, XmlDeclaration + Environment.NewLine + root))
       throw new InvalidDataException($"Duplicate template file '{projectFile}'.");
 
     var manifest = new XElement("Solution", new XAttribute("StartupProject", projectFile),
       new XElement("Project", new XAttribute("Path", projectFile)));
 
-    if (!files.TryAdd(solutionFile, manifest.ToString()))
+    if (!files.TryAdd(solutionFile, XmlDeclaration + Environment.NewLine + manifest))
       throw new InvalidDataException($"Duplicate template file '{solutionFile}'.");
 
     if (git && ignore)

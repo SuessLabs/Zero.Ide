@@ -40,6 +40,9 @@ public sealed class NsisProjectBinding : IProjectBinding
   public bool RunsInstaller => true;
 
   /// <inheritdoc />
+  public bool CanSetStartupFile(string path) => IsScript(path);
+
+  /// <inheritdoc />
   public ProjectEntry ReadEntry(XElement project)
   {
     var startup = new List<XElement>(project.Elements(EntryElement));

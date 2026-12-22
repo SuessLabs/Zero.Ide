@@ -17,15 +17,15 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
 {
   /// <summary>The native solution format owned by the IDE.</summary>
   internal const string SolutionExtension = ".zero";
-  internal ProjectBindings Bindings { get; } = bindings;
-  private const string StartupProjectAttribute = "StartupProject";
+
+  private const string XmlAttrPath = "Path";
+  private const string XmlAttrStartupProject = "StartupProject";
+  private const string XmlRootFile = "File";
+  private const string XmlRootProject = "Project";
+  private const string XmlRootSolution = "Solution";
   private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-  /// <summary>Identifies a supported solution or project file.</summary>
-  /// <param name="path">The file path or name.</param>
-  /// <returns>Whether the file is a Zero workspace manifest.</returns>
-  internal bool IsManifest(string path) =>
-    HasExtension(path, SolutionExtension) || IsProject(path);
+  internal ProjectBindings Bindings { get; } = bindings;
 
   /// <summary>Gets file picker patterns for the native solution and enabled project formats.</summary>
   internal IReadOnlyList<string> ManifestPatterns
@@ -35,9 +35,16 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
       List<string> patterns = ["*" + SolutionExtension];
       foreach (var extension in Bindings.ProjectExtensions)
         patterns.Add("*" + extension);
+
       return patterns;
     }
   }
+
+  /// <summary>Identifies a supported solution or project file.</summary>
+  /// <param name="path">The file path or name.</param>
+  /// <returns>Whether the file is a Zero workspace manifest.</returns>
+  internal bool IsManifest(string path) =>
+    HasExtension(path, SolutionExtension) || IsProject(path);
 
   /// <summary>Checks whether the provided path matches an enabled project format.</summary>
   /// <param name="path">Project filename or absolute path.</param>
@@ -58,7 +65,23 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
       return new ProjectWorkspace(node, project);
     }
 
-    return LoadSolution(path, ReadRoot(path, "Solution"));
+    return LoadSolution(path, ReadRoot(path, XmlRootSolution));
+  }
+
+  /// <summary>Creates a workspace node for a project file and sets startup-file metadata when the project type allows the file to be used as startup.</summary>
+  /// <param name="project">The project workspace node that owns the file.</param>
+  /// <param name="path">The file path to represent as a workspace node.</param>
+  /// <param name="isEntry">Indicates whether the file should be marked as the startup file when startup assignment is allowed.</param>
+  /// <returns>A file node associated with its declaring project.</returns>
+  internal WorkspaceNode ProjectFileNode(WorkspaceNode project, string path, bool isEntry = false)
+  {
+    var eligible = Bindings.Project(Path.GetExtension(project.Path))?.CanSetStartupFile(path) == true;
+    return new WorkspaceNode(path, false)
+    {
+      ProjectOwner = project,
+      CanBeStartupFile = eligible,
+      IsProjectEntry = isEntry,
+    };
   }
 
   /// <summary>Matches a file extension independently of its casing.</summary>
@@ -67,121 +90,6 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
   /// <returns>Whether the file has the requested extension.</returns>
   private static bool HasExtension(string path, string extension) =>
     string.Equals(Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase);
-
-  /// <summary>Builds the explorer tree and resolves the explicit or default startup project.</summary>
-  /// <param name="path">The solution path used to resolve relative references.</param>
-  /// <param name="root">The validated solution element.</param>
-  /// <returns>The tree and startup project.</returns>
-  private ProjectWorkspace LoadSolution(string path, XElement root)
-  {
-    var directory = Path.GetDirectoryName(path)!;
-    ZeroProject? startup = null;
-    WorkspaceNode? startupNode = null;
-    var explicitStartup = root.Attribute(StartupProjectAttribute) is null
-      ? null : ResolvePath(directory, Required(root, StartupProjectAttribute));
-
-    var children = ReadItems(root);
-
-    if (explicitStartup is not null && startup is null)
-      throw new InvalidDataException("StartupProject must refer to a supported project listed in the solution.");
-
-    startupNode?.IsStartupProject = true;
-    var solution = WorkspaceNode.CreateGroup(path, Path.GetFileName(path), children);
-    solution.IsSolution = true;
-
-    return new ProjectWorkspace(solution, startup);
-
-    /// <summary>Recursively reads a solution folder and its children.</summary>
-    List<WorkspaceNode> ReadItems(XElement element)
-    {
-      List<WorkspaceNode> nodes = [];
-      foreach (var item in element.Elements())
-      {
-        if (item.Name == "Folder")
-        {
-          var name = Required(item, "Name").Trim('/');
-          if (name.Length == 0)
-            throw new InvalidDataException("A solution folder must have a name.");
-
-          nodes.Add(WorkspaceNode.CreateGroup(directory, name, ReadItems(item)));
-        }
-        else if (item.Name == "File" || item.Name == "Project")
-        {
-          var itemPath = ResolvePath(directory, Required(item, "Path"));
-          if (item.Name == "Project" && IsProject(itemPath))
-          {
-            var project = ReadProject(itemPath);
-            var node = ProjectNode(project);
-            if (startup is null && (explicitStartup is null || PathComparer.Equals(explicitStartup, itemPath)))
-            {
-              startup = project;
-              startupNode = node;
-            }
-
-            nodes.Add(node);
-          }
-          else
-          {
-            nodes.Add(new WorkspaceNode(itemPath, false));
-          }
-        }
-      }
-
-      return nodes;
-    }
-  }
-
-  /// <summary>Displays a project entry file and its include folders in the workspace tree.</summary>
-  /// <param name="project">The loaded project.</param>
-  /// <returns>The project group node.</returns>
-  private static WorkspaceNode ProjectNode(ZeroProject project)
-  {
-    List<WorkspaceNode> children = [new(project.EntryPath, false)];
-    foreach (var file in project.Files)
-      children.Add(new WorkspaceNode(file, false));
-
-    foreach (var path in project.Options.IncludeDirectories)
-      children.Add(new WorkspaceNode(path, true));
-
-    var node = WorkspaceNode.CreateGroup(project.Path, Path.GetFileName(project.Path), children);
-    node.IsProject = true;
-    return node;
-  }
-
-  /// <summary>Reads an entry source and resolves project-relative include directories.</summary>
-  /// <param name="path">The project file path.</param>
-  /// <returns>The resolved project build settings.</returns>
-  private ZeroProject ReadProject(string path)
-  {
-    return ReadProject(path, ReadRoot(path, "Project"));
-  }
-
-  /// <summary>Delegates entry parsing to the project binding and resolves paths relative to the manifest.</summary>
-  /// <param name="path">The project file path.</param>
-  /// <param name="root">The validated project element.</param>
-  /// <returns>The resolved project build settings.</returns>
-  private ZeroProject ReadProject(string path, XElement root)
-  {
-    var binding = Bindings.Project(Path.GetExtension(path))
-      ?? throw new InvalidDataException($"No project binding is registered for '{Path.GetExtension(path)}'.");
-    var entry = binding.ReadEntry(root);
-    var directory = Path.GetDirectoryName(path)!;
-    var source = ResolvePath(directory, entry.Path);
-    List<string> includes = [];
-    foreach (var include in entry.IncludeDirectories ?? [])
-      includes.Add(ResolvePath(directory, include));
-
-    var sources = new HashSet<string>(PathComparer);
-
-    foreach (var file in root.Elements("File"))
-      sources.Add(ResolvePath(directory, Required(file, "Path")));
-
-    sources.Remove(source);
-    return new ZeroProject(path, source, new ProjectBuildOptions(includes, entry.Point))
-    {
-      Files = [.. sources],
-    };
-  }
 
   /// <summary>Checks the manifest root and rejects unsupported schema versions.</summary>
   /// <param name="path">The manifest file to read.</param>
@@ -192,6 +100,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
     using var stream = File.OpenRead(path);
     using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
     var root = XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root;
+
     if (root is null || root.Name != name)
       throw new InvalidDataException($"{Path.GetFileName(path)} must have a {name} root element.");
 
@@ -221,6 +130,123 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
       throw new InvalidDataException($"Use a relative manifest path for '{path}'.");
 
     return Path.GetFullPath(path, directory);
+  }
+
+  /// <summary>Builds the explorer tree and resolves the explicit or default startup project.</summary>
+  /// <param name="path">The solution path used to resolve relative references.</param>
+  /// <param name="root">The validated solution element.</param>
+  /// <returns>The tree and startup project.</returns>
+  private ProjectWorkspace LoadSolution(string path, XElement root)
+  {
+    var directory = Path.GetDirectoryName(path)!;
+    ZeroProject? startup = null;
+    WorkspaceNode? startupNode = null;
+
+    var explicitStartup = root.Attribute(XmlAttrStartupProject) is null
+      ? null : ResolvePath(directory, Required(root, XmlAttrStartupProject));
+
+    var children = ReadItems(root);
+
+    if (explicitStartup is not null && startup is null)
+      throw new InvalidDataException("StartupProject must refer to a supported project listed in the solution.");
+
+    startupNode?.IsStartupProject = true;
+    var solution = WorkspaceNode.CreateGroup(path, Path.GetFileName(path), children);
+    solution.IsSolution = true;
+
+    return new ProjectWorkspace(solution, startup);
+
+    /// <summary>Recursively reads a solution folder and its children.</summary>
+    List<WorkspaceNode> ReadItems(XElement element)
+    {
+      List<WorkspaceNode> nodes = [];
+      foreach (var item in element.Elements())
+      {
+        if (item.Name == "Folder")
+        {
+          var name = Required(item, "Name").Trim('/');
+          if (name.Length == 0)
+            throw new InvalidDataException("A solution folder must have a name.");
+
+          nodes.Add(WorkspaceNode.CreateGroup(directory, name, ReadItems(item)));
+        }
+        else if (item.Name == XmlRootFile || item.Name == XmlRootProject)
+        {
+          var itemPath = ResolvePath(directory, Required(item, XmlAttrPath));
+          if (item.Name == XmlRootProject && IsProject(itemPath))
+          {
+            var project = ReadProject(itemPath);
+            var node = ProjectNode(project);
+            if (startup is null && (explicitStartup is null || PathComparer.Equals(explicitStartup, itemPath)))
+            {
+              startup = project;
+              startupNode = node;
+            }
+
+            nodes.Add(node);
+          }
+          else
+          {
+            nodes.Add(new WorkspaceNode(itemPath, false));
+          }
+        }
+      }
+
+      return nodes;
+    }
+  }
+
+  /// <summary>Displays a project entry file and its include folders in the workspace tree.</summary>
+  /// <param name="project">The loaded project.</param>
+  /// <returns>The project group node.</returns>
+  private WorkspaceNode ProjectNode(ZeroProject project)
+  {
+    var node = WorkspaceNode.CreateGroup(project.Path, Path.GetFileName(project.Path), []);
+    node.IsProject = true;
+    node.Children.Add(ProjectFileNode(node, project.EntryPath, isEntry: true));
+
+    foreach (var file in project.Files)
+      node.Children.Add(ProjectFileNode(node, file));
+
+    foreach (var path in project.Options.IncludeDirectories)
+      node.Children.Add(new WorkspaceNode(path, true));
+
+    return node;
+  }
+
+  /// <summary>Reads an entry source and resolves project-relative include directories.</summary>
+  /// <param name="path">The project file path.</param>
+  /// <returns>The resolved project build settings.</returns>
+  private ZeroProject ReadProject(string path)
+  {
+    return ReadProject(path, ReadRoot(path, XmlRootProject));
+  }
+
+  /// <summary>Delegates entry parsing to the project binding and resolves paths relative to the manifest.</summary>
+  /// <param name="path">The project file path.</param>
+  /// <param name="root">The validated project element.</param>
+  /// <returns>The resolved project build settings.</returns>
+  private ZeroProject ReadProject(string path, XElement root)
+  {
+    var binding = Bindings.Project(Path.GetExtension(path))
+      ?? throw new InvalidDataException($"No project binding is registered for '{Path.GetExtension(path)}'.");
+    var entry = binding.ReadEntry(root);
+    var directory = Path.GetDirectoryName(path)!;
+    var source = ResolvePath(directory, entry.Path);
+    List<string> includes = [];
+    foreach (var include in entry.IncludeDirectories ?? [])
+      includes.Add(ResolvePath(directory, include));
+
+    var sources = new HashSet<string>(PathComparer);
+
+    foreach (var file in root.Elements(XmlRootFile))
+      sources.Add(ResolvePath(directory, Required(file, XmlAttrPath)));
+
+    sources.Remove(source);
+    return new ZeroProject(path, source, new ProjectBuildOptions(includes, entry.Point))
+    {
+      Files = [.. sources],
+    };
   }
 }
 

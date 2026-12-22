@@ -14,6 +14,7 @@ public sealed class WorkspaceNode : ViewModelBase
 {
   private string _errorMessage = string.Empty;
   private bool _isExpanded;
+  private bool _isProjectEntry;
   private bool _isRenaming;
   private bool _isStartupProject;
   private bool _loaded;
@@ -70,24 +71,47 @@ public sealed class WorkspaceNode : ViewModelBase
 
   public bool IsPlaceholder { get; }
 
+  /// <summary>Required entries cannot be removed, even when the binding does not offer startup selection.</summary>
+  public bool IsProjectEntry
+  {
+    get => _isProjectEntry;
+    internal set
+    {
+      if (SetProperty(ref _isProjectEntry, value))
+        RaisePropertyChanged(nameof(IsStartupFile));
+    }
+  }
+
   /// <summary>Gets or sets whether the filename is being edited inline in the workspace tree.</summary>
   public bool IsRenaming { get => _isRenaming; set => SetProperty(ref _isRenaming, value); }
+
+  /// <summary>Gets whether this source is its project's startup file.</summary>
+  public bool IsStartupFile => CanBeStartupFile && IsProjectEntry;
 
   /// <summary>Gets whether this project is the current build-and-run target.</summary>
   public bool IsStartupProject { get => _isStartupProject; internal set => SetProperty(ref _isStartupProject, value); }
 
+  /// <summary>Gets the name.</summary>
+  /// <remarks>Set internally using change notification.</remarks>
   public string Name { get => _name; private set => SetProperty(ref _name, value); }
 
+  /// <summary>Gets the path.</summary>
   public string Path { get => _path; private set => SetProperty(ref _path, value); }
 
   /// <summary>Gets or sets the proposed filename, including its extension, before the inline rename is committed.</summary>
   public string RenameText { get => _renameText; set => SetProperty(ref _renameText, value); }
+
+  /// <summary>Gets a value indicating whether the file is eligible to be used as the startup file.</summary>
+  internal bool CanBeStartupFile { get; init; }
 
   /// <summary>Gets whether this group represents a Zero project.</summary>
   internal bool IsProject { get; set; }
 
   /// <summary>Gets whether this group represents the open solution.</summary>
   internal bool IsSolution { get; set; }
+
+  /// <summary>The project that declares this source, independent of its location on disk.</summary>
+  internal WorkspaceNode? ProjectOwner { get; init; }
 
   public async Task LoadChildrenAsync()
   {

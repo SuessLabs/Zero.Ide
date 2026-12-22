@@ -22,6 +22,7 @@ using Zero.Ide.Controls;
 using Zero.Ide.Docking;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Services;
+using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Tests.AddinIntegration;

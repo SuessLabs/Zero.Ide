@@ -1,0 +1,8 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project Version="1">
+  <Startup Path="ide.nsi" />
+  <File Path="cli.nsi" />
+  <File Path="common.nsh" />
+  <File Path="ide.nsi" />
+  <File Path="update-check.nsh" />
+</Project>

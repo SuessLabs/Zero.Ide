@@ -18,7 +18,7 @@
       <Setter Property="Width" Value="16" />
       <Setter Property="Height" Value="16" />
     </Style>
-    <Style Selector="TextBlock.startup">
+    <Style Selector="TextBlock.startup, TextBlock.startupFile">
       <Setter Property="FontWeight" Value="Bold" />
     </Style>
   </UserControl.Styles>
@@ -63,6 +63,22 @@
             </MenuItem.Icon>
           </MenuItem>
 
+          <MenuItem Command="{Binding CmdNewFile}"
+                    Header="Add New File..."
+                    IsVisible="{Binding CanAddFile}">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconNewFile}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <MenuItem Command="{Binding CmdAddExistingFiles}"
+                    Header="Add Existing File..."
+                    IsVisible="{Binding CanAddExistingFiles}">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconWorkspaceOpen}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
           <MenuItem Command="{Binding CmdRenameItem}"
                     CommandParameter="{Binding SelectedNode}"
                     Header="Rename">
@@ -71,13 +87,27 @@
             </MenuItem.Icon>
           </MenuItem>
 
-          <MenuItem Command="{Binding CmdNewFile}"
-                    Header="Add New File..."
-                    IsVisible="{Binding CanAddFile}">
+          <MenuItem Command="{Binding CmdRemoveFromProject}"
+                    Header="Remove from Project"
+                    IsEnabled="{Binding !SelectedNode.IsProjectEntry}"
+                    IsVisible="{Binding IsProjectFileSelected}"
+                    ToolTip.Tip="Remove the project reference and keep the file on disk. The startup file is required.">
             <MenuItem.Icon>
-              <PathIcon Data="{StaticResource IconNewFile}" />
+              <PathIcon Data="{StaticResource IconRemoveFromProject}" />
             </MenuItem.Icon>
           </MenuItem>
+
+          <MenuItem Command="{Binding CmdDeleteFile}"
+                    Header="Delete"
+                    IsEnabled="{Binding !SelectedNode.IsProjectEntry}"
+                    IsVisible="{Binding IsProjectFileSelected}"
+                    ToolTip.Tip="Remove from the project and permanently delete the file from disk.">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconDeleteFile}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <Separator />
 
           <MenuItem Command="{Binding CmdSetStartupProject}"
                     CommandParameter="{Binding SelectedNode}"
@@ -87,6 +117,17 @@
               <PathIcon Data="{StaticResource IconPlay}" />
             </MenuItem.Icon>
           </MenuItem>
+
+          <MenuItem Command="{Binding CmdSetStartupFile}"
+                    CommandParameter="{Binding SelectedNode}"
+                    Header="Set as Startup File"
+                    IsVisible="{Binding CanSetStartupFile}">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconPlay}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <Separator />
 
           <MenuItem Header="Code Cleanup" IsEnabled="False">
             <MenuItem.Icon>
@@ -124,6 +165,7 @@
                        x:Name="FileNameText"
                        VerticalAlignment="Center"
                        Classes.startup="{Binding IsStartupProject}"
+                       Classes.startupFile="{Binding IsStartupFile}"
                        IsVisible="{Binding !IsRenaming}" />
             <TextBox Text="{Binding RenameText, Mode=TwoWay}"
                      x:Name="RenameEditor"

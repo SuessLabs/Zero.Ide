@@ -29,12 +29,22 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <param name="setStartupProject">The optional callback that persists the selected startup project.</param>
   /// <param name="newFile">The shared File menu command for adding a file to the selected project.</param>
   /// <param name="isProject">Checks a loose file against the registered project formats.</param>
+  /// <param name="setStartupFile">Persists a startup source in the selected file's project.</param>
+  /// <param name="addExistingFiles">Links selected local files to the current project.</param>
+  /// <param name="removeFromProject">Removes the selected reference from its project.</param>
+  /// <param name="deleteFile">Confirms deletion before removing a project file from disk.</param>
   public SolutionExplorerViewModel(
     DelegateCommand openFolder, Func<string, Task> openFile,
     Func<WorkspaceNode, string, Task>? renameFile = null,
     Func<string, Task>? revealFile = null,
-    DelegateCommand? openProjectOrFile = null, Func<WorkspaceNode, Task>? setStartupProject = null, DelegateCommand? newFile = null,
-    Func<string, bool>? isProject = null)
+    DelegateCommand? openProjectOrFile = null,
+    Func<WorkspaceNode, Task>? setStartupProject = null,
+    DelegateCommand? newFile = null,
+    Func<string, bool>? isProject = null,
+    Func<WorkspaceNode, Task>? setStartupFile = null,
+    DelegateCommand? addExistingFiles = null,
+    DelegateCommand? removeFromProject = null,
+    DelegateCommand? deleteFile = null)
   {
     Id = "SolutionExplorer";
     Title = "Solution Explorer";
@@ -46,6 +56,9 @@ public sealed class SolutionExplorerViewModel : Tool
     _openFile = openFile;
     _isProject = isProject ?? (path => Addins.AddinHost.Default.Workspaces.IsProject(path));
 
+    CmdAddExistingFiles = addExistingFiles;
+    CmdRemoveFromProject = removeFromProject;
+    CmdDeleteFile = deleteFile;
     CmdNewFile = newFile;
     CmdOpenFolder = openFolder;
     CmdOpenProjectOrFile = openProjectOrFile;
@@ -71,13 +84,22 @@ public sealed class SolutionExplorerViewModel : Tool
     }, node => renameFile is not null && IsFile(node));
 
     CmdCancelRename = new DelegateCommand<WorkspaceNode>(CancelRename);
+
     CmdRevealItem = new AsyncDelegateCommand<WorkspaceNode>(
       async node => await revealFile!(node.Path), node => revealFile is not null && IsFile(node));
+
+    CmdSetStartupFile = new AsyncDelegateCommand<WorkspaceNode>(
+      async node => await setStartupFile!(node),
+      node => setStartupFile is not null && node?.CanBeStartupFile == true)
+      .ObservesProperty(() => SelectedNode);
+
     CmdSetStartupProject = new AsyncDelegateCommand<WorkspaceNode>(
       async node => await setStartupProject!(node),
       node => setStartupProject is not null && SolutionPath is not null && node is { IsProject: true })
       .ObservesProperty(() => SelectedNode);
   }
+
+  public bool CanAddExistingFiles => CmdAddExistingFiles != null && SelectedNode is { IsProject: true };
 
   /// <summary>Gets whether the selection can receive a new file.</summary>
   public bool CanAddFile => CmdNewFile != null && SelectedNode is { IsProject: true };
@@ -88,17 +110,24 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets whether a folder can be saved as a new solution.</summary>
   public bool CanSaveFolderAsSolution => IsFolderOpen;
 
+  public bool CanSetStartupFile => SelectedNode?.CanBeStartupFile == true;
+
   /// <summary>Gets whether the selected project belongs to an open solution.</summary>
   public bool CanSetStartupProject => SelectedNode is { IsProject: true } && SolutionPath is not null;
 
   /// <summary>Gets the close command label for the root manifest.</summary>
   public string CloseManifestHeader => SolutionPath is not null ? "Close Solution" : "Close Project";
 
+  public DelegateCommand? CmdAddExistingFiles { get; }
+
   /// <summary>Gets the command that discards the inline filename without changing the underlying file.</summary>
   public DelegateCommand<WorkspaceNode> CmdCancelRename { get; }
 
   /// <summary>Gets the command that commits the inline filename through the shell's validated rename operation.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdCommitRename { get; }
+
+  /// <summary>Gets the command that removes the current item from the project.</summary>
+  public DelegateCommand? CmdDeleteFile { get; }
 
   /// <summary>Gets the shell command for adding a file to the selected project.</summary>
   public DelegateCommand? CmdNewFile { get; }
@@ -111,13 +140,19 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets the optional command for opening a solution, project, or source file.</summary>
   public DelegateCommand? CmdOpenProjectOrFile { get; }
 
+  /// <summary>Gets the command that refreshes the current data.</summary>
   public AsyncDelegateCommand CmdRefresh { get; }
+
+  public DelegateCommand? CmdRemoveFromProject { get; }
 
   /// <summary>Gets the command that starts inline filename editing for the selected workspace file.</summary>
   public DelegateCommand<WorkspaceNode> CmdRenameItem { get; }
 
   /// <summary>Gets the command that reveals the selected workspace file in the native file manager.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdRevealItem { get; }
+
+  /// <summary>Gets the command that sets a workspace node as the startup file.</summary>
+  public AsyncDelegateCommand<WorkspaceNode> CmdSetStartupFile { get; }
 
   /// <summary>Gets the command that makes a solution project the F5 target.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdSetStartupProject { get; }
@@ -131,6 +166,9 @@ public sealed class SolutionExplorerViewModel : Tool
     SelectedNode is { IsProject: true } ||
     (SelectedNode is { IsDirectory: false, IsPlaceholder: false } file &&
       _isProject(file.Path));
+
+  /// <summary>Indicates whether the current selection is associated with a project file.</summary>
+  public bool IsProjectFileSelected => SelectedNode?.ProjectOwner is not null;
 
   /// <summary>Gets whether the solution root is selected.</summary>
   public bool IsSolutionSelected => SelectedNode is { IsSolution: true };
@@ -154,8 +192,11 @@ public sealed class SolutionExplorerViewModel : Tool
 
       OnPropertyChanged(nameof(IsSolutionSelected));
       OnPropertyChanged(nameof(IsManifestSelected));
+      OnPropertyChanged(nameof(CanSetStartupFile));
       OnPropertyChanged(nameof(CanSetStartupProject));
       OnPropertyChanged(nameof(CanAddFile));
+      OnPropertyChanged(nameof(CanAddExistingFiles));
+      OnPropertyChanged(nameof(IsProjectFileSelected));
       OnPropertyChanged(nameof(SaveManifestHeader));
       OnPropertyChanged(nameof(SaveSolutionAsHeader));
     }

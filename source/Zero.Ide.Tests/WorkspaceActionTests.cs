@@ -42,7 +42,11 @@ public class WorkspaceActionTests
         path => { opened = path; return Task.CompletedTask; },
         (node, _) => { renamed = node.Path; return Task.CompletedTask; },
         path => { revealed = path; return Task.CompletedTask; },
-        setStartupProject: project => { project.IsStartupProject = true; return Task.CompletedTask; });
+        setStartupProject: project => { project.IsStartupProject = true; return Task.CompletedTask; },
+        setStartupFile: file => { file.IsProjectEntry = true; return Task.CompletedTask; },
+        addExistingFiles: new Prism.Commands.DelegateCommand(() => { }),
+        removeFromProject: new Prism.Commands.DelegateCommand(() => { }),
+        deleteFile: new Prism.Commands.DelegateCommand(() => { }));
 
       var first = new WorkspaceNode("first.zasm", false);
       var second = new WorkspaceNode("second.zasm", false);
@@ -77,8 +81,9 @@ public class WorkspaceActionTests
           menu.Open(tree);
 
         Dispatcher.UIThread.RunJobs();
-        var items = menu.Items.Cast<MenuItem>().Where(item => item.IsVisible).ToArray();
-        CollectionAssert.AreEqual(new[] { "Open", "Rename", "Code Cleanup", "Open in File Explorer" }, items.Select(item => (string)item.Header!).ToArray());
+        var items = menu.Items.OfType<MenuItem>().Where(item => item.IsVisible).ToArray();
+
+        Assert.AreSequenceEqual(new[] { "Open", "Rename", "Code Cleanup", "Open in File Explorer" }, items.Select(item => (string)item.Header!).ToArray());
 
         Assert.IsFalse(items[2].IsEnabled);
 
@@ -132,8 +137,11 @@ public class WorkspaceActionTests
           menu.Open(tree);
 
         Dispatcher.UIThread.RunJobs();
-        var startupItem = menu.Items.Cast<MenuItem>().Single(item => Equals(item.Header, "Set as Startup Project"));
+        var startupItem = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Set as Startup Project"));
 
+        var addExisting = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Add Existing File..."));
+        Assert.IsTrue(addExisting.IsVisible);
+        Assert.AreSame(model.CmdAddExistingFiles, addExisting.Command);
         Assert.IsTrue(startupItem.IsVisible);
         Assert.AreSame(project, startupItem.CommandParameter);
         Assert.IsTrue(startupItem.Command!.CanExecute(project));
@@ -142,6 +150,51 @@ public class WorkspaceActionTests
         Dispatcher.UIThread.RunJobs();
         var label = projectItem.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "FileNameText");
         Assert.AreEqual(FontWeight.Bold, label.FontWeight);
+        menu.Close();
+
+        var installer = WorkspaceNode.CreateGroup("Setup.nsisproj", "Setup.nsisproj", []);
+        installer.IsProject = true;
+        var script = new WorkspaceNode("Tools.nsi", false) { ProjectOwner = installer, CanBeStartupFile = true };
+        installer.Children.Add(script);
+        model.LoadManifest(installer.Path, installer);
+
+        Dispatcher.UIThread.RunJobs();
+
+        window.UpdateLayout();
+        var scriptItem = tree
+          .GetVisualDescendants()
+          .OfType<TreeViewItem>()
+          .Single(item => ReferenceEquals(item.DataContext, script));
+
+        var scriptPoint = scriptItem.TranslatePoint(new Point(30, scriptItem.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(scriptPoint, MouseButton.Right);
+        window.MouseUp(scriptPoint, MouseButton.Right);
+
+        if (!menu.IsOpen)
+          menu.Open(tree);
+
+        Dispatcher.UIThread.RunJobs();
+
+        var startupFile = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Set as Startup File"));
+        var remove = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Remove from Project"));
+
+        var delete = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Delete"));
+        Assert.IsTrue(delete.IsVisible);
+        Assert.IsTrue(delete.IsEnabled);
+        Assert.AreSame(model.CmdDeleteFile, delete.Command);
+        Assert.IsTrue(remove.IsVisible);
+        Assert.IsTrue(remove.IsEnabled);
+        Assert.AreSame(model.CmdRemoveFromProject, remove.Command);
+        Assert.IsTrue(startupFile.IsVisible);
+        Assert.AreSame(script, startupFile.CommandParameter);
+
+        startupFile.Command!.Execute(script);
+        Dispatcher.UIThread.RunJobs();
+        var scriptLabel = scriptItem.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "FileNameText");
+
+        Assert.AreEqual(FontWeight.Bold, scriptLabel.FontWeight);
+        Assert.IsFalse(remove.IsEnabled);
+        Assert.IsFalse(delete.IsEnabled);
       }
       finally
       {
@@ -276,6 +329,7 @@ public class WorkspaceActionTests
 
         callback = completion;
       });
+
     var pending = new EditorDialogService(prism.Object).RenameFileAsync("original.zasm");
     var result = new DialogResult(button);
     result.Parameters.Add(EditorDialogService.FileNameKey, "renamed.zasm");

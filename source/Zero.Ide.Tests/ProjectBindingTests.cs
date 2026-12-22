@@ -19,6 +19,14 @@ public class ProjectBindingTests
 {
   private static DirectoryInfo? _directory;
 
+  /// <summary>Releases the shared test registry and its temporary cache.</summary>
+  [AssemblyCleanup]
+  public static void CloseRegistry()
+  {
+    AddinHost.Default.Dispose();
+    _directory?.Delete(true);
+  }
+
   /// <summary>Loads bundled extensions without reading or updating the user's installed packages.</summary>
   /// <param name="context">Test assembly context supplied by MSTest.</param>
   [AssemblyInitialize]
@@ -28,14 +36,6 @@ public class ProjectBindingTests
     AddinHost.Default.Discover(Path.Combine(_directory.FullName, "registry"), AppContext.BaseDirectory,
       Path.Combine(_directory.FullName, "packages"));
     _ = AddinHost.Default.Workspaces;
-  }
-
-  /// <summary>Releases the shared test registry and its temporary cache.</summary>
-  [AssemblyCleanup]
-  public static void CloseRegistry()
-  {
-    AddinHost.Default.Dispose();
-    _directory?.Delete(true);
   }
 
   /// <summary>Checks that only registered compiler inputs are buildable and project matching ignores case.</summary>
@@ -82,10 +82,68 @@ public class ProjectBindingTests
       File.WriteAllText(manifest, """<Project><Main Path="code.example" /></Project>""");
       File.WriteAllText(Path.Combine(folder.FullName, "loose.EXAMPLE"), "");
       File.WriteAllText(Path.Combine(folder.FullName, "unregistered.nsi"), "");
+
       var solution = Path.Combine(folder.FullName, "Demo.zero");
       var workspace = loader.SaveFolderAsSolution(folder.FullName, solution);
+
       Assert.HasCount(2, workspace.Root.Children);
       Assert.AreEqual(Path.Combine(project.FullName, "code.example"), loader.Load(solution).StartupProject!.EntryPath);
+    }
+    finally
+    {
+      folder.Delete(true);
+    }
+  }
+
+  [TestMethod]
+  public void ExistingFilesUseTheSelectedBindingAndValidateTheEntireBatch()
+  {
+    const string original = """<Project><Main Path="first.example" /></Project>""";
+
+    var loader = new ProjectWorkspaceLoader(new ProjectBindings([new ExampleBinding()]));
+    var folder = Directory.CreateTempSubdirectory();
+
+    try
+    {
+      var project = Path.Combine(folder.FullName, "Demo.exampleproj");
+      var valid = Path.Combine(folder.FullName, "second.EXAMPLE");
+      var invalid = Path.Combine(folder.FullName, "wrong.nsi");
+
+      File.WriteAllText(project, original);
+      File.WriteAllText(valid, "");
+      File.WriteAllText(invalid, "");
+
+      Assert.ThrowsExactly<InvalidDataException>(() => loader.AddExistingFiles(project, [valid, invalid]));
+      Assert.AreEqual(original, File.ReadAllText(project));
+      Assert.AreEqual(valid, loader.AddExistingFiles(project, [valid])[0]);
+      Assert.AreEqual(valid, loader.Load(project).StartupProject!.Files[0]);
+
+      var entry = Path.Combine(folder.FullName, "first.example");
+      Assert.ThrowsExactly<InvalidDataException>(() => loader.RemoveProjectFile(project, entry));
+      Assert.AreEqual(entry, loader.RemoveProjectFile(project, valid).EntryPath);
+      Assert.IsEmpty(loader.Load(project).StartupProject!.Files);
+      Assert.IsTrue(File.Exists(valid));
+    }
+    finally
+    {
+      folder.Delete(true);
+    }
+  }
+
+  [TestMethod]
+  public void FailedDeletionRestoresOriginalManifest()
+  {
+    var folder = Directory.CreateTempSubdirectory();
+    try
+    {
+      var loader = new ProjectWorkspaceLoader(new ProjectBindings([new ExampleBinding()]));
+      var project = Path.Combine(folder.FullName, "Demo.exampleproj");
+      var directory = folder.CreateSubdirectory("invalid.example").FullName;
+      const string original = """<Project><Main Path="main.example"/><File Path="invalid.example"/></Project>""";
+      File.WriteAllText(project, original);
+      Assert.Throws<UnauthorizedAccessException>(() => loader.RemoveProjectFile(project, directory, deleteFromDisk: true));
+      Assert.AreEqual(original, File.ReadAllText(project));
+      Assert.IsTrue(Directory.Exists(directory));
     }
     finally
     {
@@ -96,10 +154,13 @@ public class ProjectBindingTests
   /// <summary>Supplies a file format unrelated to either bundled language.</summary>
   private sealed class ExampleBinding : IProjectBinding
   {
-    public string ProjectExtension => ".exampleproj";
     public string CompilerId => "Example.Compiler";
+
     public string EntryElement => "Main";
+
     public IReadOnlyList<ProjectFileType> FileTypes { get; } = [new(".example", true)];
+
+    public string ProjectExtension => ".exampleproj";
 
     /// <inheritdoc />
     public ProjectEntry ReadEntry(XElement project) => new((string)project.Element(EntryElement)!.Attribute("Path")!);

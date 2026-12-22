@@ -19,6 +19,7 @@ namespace Zero.Ide.Services;
 
 public class EditorDialogService : IEditorDialogService
 {
+  public const string ConfirmDeleteKey = "confirmDelete";
   public const string ConfirmSaveKey = "confirmSave";
   public const string ConfirmUpdateKey = "confirmUpdate";
 
@@ -47,6 +48,34 @@ public class EditorDialogService : IEditorDialogService
     ?? throw new InvalidOperationException("The editor window is not available.");
 
   public void CloseWindow() => Owner.Close();
+
+  /// <summary>Shows a confirmation dialog before permanently deleting a file from disk and removing it from the specified project.</summary>
+  /// <remarks>
+  ///   The confirmation message warns that other projects referencing the file will lose access to it
+  ///   and, when applicable, that unsaved editor changes are discarded.
+  /// </remarks>
+  /// <param name="path">Full path of the file to delete.</param>
+  /// <param name="projectName">Name of the project from which the file is removed.</param>
+  /// <param name="hasUnsavedChanges">Indicates whether the editor has unsaved changes that would be discarded if deletion is confirmed.</param>
+  /// <returns>A task that resolves to `true` when deletion is confirmed; otherwise, `false`.</returns>
+  public async Task<bool> ConfirmDeleteAsync(string path, string projectName, bool hasUnsavedChanges)
+  {
+    var message = $"Permanently delete this file from disk and remove it from {projectName}?\n\n{path}" +
+      "\n\nOther projects that reference this file will lose access to it.";
+
+    if (hasUnsavedChanges)
+      message += "\nUnsaved changes in the editor will be discarded.";
+
+    var result = await _dialogService.ShowDialogAsync(nameof(EditorDialogView), new DialogParameters
+    {
+      { TitleKey, "Delete file" },
+      { MessageKey, message },
+      { ConfirmDeleteKey, true },
+      { KnownDialogParameters.WindowName, nameof(EditorDialogWindow) },
+    });
+
+    return result.Result == ButtonResult.Yes;
+  }
 
   public async Task<SaveChangesChoice> ConfirmSaveAsync(string fileName)
   {
@@ -136,13 +165,13 @@ public class EditorDialogService : IEditorDialogService
   }
 
   public Task<IStorageFile?> SaveFileAsync(string suggestedName) =>
-        Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-          Title = "Save source file",
-          SuggestedFileName = suggestedName,
-          ShowOverwritePrompt = true,
-          FileTypeChoices = FileFilters(includeProjects: false),
-        });
+    Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+    {
+      Title = "Save source file",
+      SuggestedFileName = suggestedName,
+      ShowOverwritePrompt = true,
+      FileTypeChoices = FileFilters(includeProjects: false),
+    });
 
   /// <inheritdoc />
   public async Task<IStorageFile?> SaveSolutionFileAsync(string suggestedName, string directory)
@@ -159,14 +188,40 @@ public class EditorDialogService : IEditorDialogService
     });
   }
 
+  /// <inheritdoc />
+  public async Task<IReadOnlyList<string>> SelectProjectFilesAsync(string directory, IReadOnlyList<string> extensions)
+  {
+    var storage = Owner.StorageProvider;
+    var patterns = new List<string>();
+    foreach (var extension in extensions)
+      patterns.Add("*" + extension);
+
+    var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+    {
+      Title = "Add Existing File",
+      AllowMultiple = true,
+      SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(directory),
+      FileTypeFilter = [new FilePickerFileType("Project files") { Patterns = patterns }],
+    });
+
+    var paths = new List<string>();
+    foreach (var file in files)
+    {
+      using (file)
+        paths.Add(file.TryGetLocalPath() ?? throw new IOException("Select local files to add to the project."));
+    }
+
+    return paths;
+  }
+
   public async Task ShowAboutAsync() =>
-          await _dialogService.ShowDialogAsync(
-            nameof(AboutDialogView),
-            new DialogParameters
-            {
-          { KnownDialogParameters.WindowName, nameof(AboutDialogWindow) },
-          { KnownDialogParameters.ShowNonModal, false },
-            });
+    await _dialogService.ShowDialogAsync(
+      nameof(AboutDialogView),
+      new DialogParameters
+      {
+        { KnownDialogParameters.WindowName, nameof(AboutDialogWindow) },
+        { KnownDialogParameters.ShowNonModal, false },
+      });
 
   /// <summary>Opens the native file manager and selects the file on Windows and macOS, or opens its containing folder on Linux.</summary>
   /// <param name="path">The fully qualified path of an existing local file.</param>
@@ -228,12 +283,12 @@ public class EditorDialogService : IEditorDialogService
   public Task ShowOptionsAsync() => ShowOptionsAsync(string.Empty);
 
   public async Task ShowOptionsAsync(string categoryKey) =>
-      await _dialogService.ShowDialogAsync(nameof(OptionsDialogView), new DialogParameters
-      {
+    await _dialogService.ShowDialogAsync(nameof(OptionsDialogView), new DialogParameters
+    {
       { KnownDialogParameters.WindowName, nameof(OptionsDialogWindow) },
       { KnownDialogParameters.ShowNonModal, false },
       { OptionsDialogViewModel.CategoryKeyParameter, categoryKey },
-      });
+    });
 
   /// <summary>Uses file templates to expose installed file types in both native pickers.</summary>
   /// <param name="includeProjects">Whether to include the workspace formats accepted by Open.</param>

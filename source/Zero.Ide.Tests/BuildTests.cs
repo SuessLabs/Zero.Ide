@@ -5,11 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using Avalonia.Platform.Storage;
-using AvaloniaEdit.Document;
-using AvaloniaEdit.Highlighting;
 using Dock.Model.Core;
 using Moq;
 using Prism.Commands;
@@ -19,7 +18,6 @@ using Zero.Dbg;
 using Zero.Ide.Addins;
 using Zero.Ide.Docking;
 using Zero.Ide.Extensibility;
-using Zero.Ide.Highlighting;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
@@ -247,8 +245,8 @@ public class BuildTests
 <Solution>
 <Project Path="Other.csproj" />
 <Folder Name="/Source/">
-  <File Path="README.md" />
-  <Project Path="src/App/App.ZPROJ" />
+<File Path="README.md" />
+<Project Path="src/App/App.ZPROJ" />
 </Folder>
 </Solution>
 """);
@@ -351,118 +349,6 @@ public class BuildTests
   }
 
   [TestMethod]
-  public void NsisProjectRequiresOneStartupScript()
-  {
-    var fixture = Directory.CreateTempSubdirectory();
-    try
-    {
-      var project = Path.Combine(fixture.FullName, "Example.nsisproj");
-      File.WriteAllText(project, """<Project><Startup Path="Example.nsi" /></Project>""");
-      var workspace = AddinHost.Default.Workspaces.Load(project);
-
-      Assert.AreEqual(Path.ChangeExtension(project, ".nsi"), workspace.StartupProject!.EntryPath);
-
-      var solution = Path.Combine(fixture.FullName, "Example.zero");
-      File.WriteAllText(solution, """<Solution><Project Path="Example.nsisproj"/></Solution>""");
-
-      Assert.AreEqual(workspace.StartupProject.EntryPath, AddinHost.Default.Workspaces.Load(solution).StartupProject!.EntryPath);
-
-      foreach (var xml in new[] { "", "<Startup>a.nsh</Startup>", "<Startup>a.nsi</Startup><Startup>b.nsi</Startup>" })
-      {
-        File.WriteAllText(project, $"<Project>{xml}</Project>");
-        Assert.ThrowsExactly<InvalidDataException>(() => AddinHost.Default.Workspaces.Load(project));
-      }
-    }
-    finally
-    {
-      fixture.Delete(true);
-    }
-  }
-
-  [TestMethod]
-  [DoNotParallelize]
-  public async Task NsisStartupRunsOnlyTheCompiledInstallerAsync() => await HeadlessTest.RunAsync(async () =>
-  {
-    var fixture = Directory.CreateTempSubdirectory("Zero NSIS ");
-    try
-    {
-      using var host = new AddinHost();
-      host.Discover(fixture.FullName, AppContext.BaseDirectory, Path.Combine(fixture.FullName, "Packages"));
-      foreach (var extension in new[] { ".nsi", ".nsh", ".nsl" })
-      {
-        var bundle = host.GetEditorSyntaxBundle(extension)!;
-        var example = extension == ".nsl" ? "#include\nfunction test() { // comment" : "!include\nOutFile \"a;b.exe\" ; comment";
-        foreach (var dark in new[] { true, false })
-        {
-          var definition = EditorHighlighting.GetDefinition(bundle, dark);
-          Assert.IsNotNull(definition);
-
-          using var highlighter = new DocumentHighlighter(new TextDocument(example), definition);
-          Assert.AreEqual("Directive", highlighter.HighlightLine(1).Sections.First().Color.Name);
-          Assert.AreEqual("Instruction", highlighter.HighlightLine(2).Sections.First().Color.Name);
-          Assert.AreEqual("Comment", highlighter.HighlightLine(2).Sections.Last().Color.Name);
-        }
-
-        var provider = host.GetEditorIntelliSenseProvider(extension)!;
-        var directive = extension == ".nsl" ? "#include" : "!include";
-
-        Assert.Contains(i => i.Text == directive, provider.GetCompletions(new(directive[..4], 4, [], false))!.Items);
-        Assert.Contains(i => i.Text == "$INSTDIR", provider.GetCompletions(new("File $IN", 8, [], false))!.Items);
-
-        var comment = extension == ".nsl" ? "//File" : "; File";
-        Assert.IsNull(provider.GetCompletions(new(comment, 6, [new(0, 6)], false)));
-      }
-
-      var field = host.GetOptionsPages().Single(p => p.Key == "NSIS").Fields.Single();
-      Assert.IsTrue(field.BrowseFolder);
-      Assert.AreEqual("https://nsis.sourceforge.io/Download", field.DownloadUri!.AbsoluteUri);
-
-      var project = Path.Combine(fixture.FullName, "Example.nsisproj");
-      var entry = Path.Combine(fixture.FullName, "main script.nsi");
-      var output = Path.Combine(fixture.FullName, "Custom Setup.exe");
-
-      File.WriteAllText(project, """<Project><File Path="other.nsi"/><Startup>main script.nsi</Startup></Project>""");
-      File.WriteAllText(Path.Combine(fixture.FullName, "other.nsi"), "!error Wrong script");
-      File.WriteAllText(entry, "OutFile \"Custom Setup.exe\"\nRequestExecutionLevel user\nSection\nSectionEnd\n");
-
-      var settings = Mock.Of<ISettingsService>(s => s.Ide == IdeSettings.Default);
-      var path = Path.GetFullPath("../../../../tools/nsis/3.11/nsis-3.11", AppContext.BaseDirectory);
-
-      Mock.Get(settings).Setup(s => s.ReadAddinOptions("NSIS")).Returns(new Dictionary<string, string> { ["Path"] = path });
-
-      var runner = new Mock<IProgramRunner>(MockBehavior.Strict);
-      runner.Setup(r => r.RunInstaller(output, fixture.FullName));
-      var compiler = new Mock<ICompilerService>(MockBehavior.Strict);
-
-      compiler.Setup(c => c.BuildAsync(path, entry, "Debug", false, It.IsAny<ProjectBuildOptions>()))
-        .ReturnsAsync(new CompilerResult(0, "Compiled", output));
-
-      var real = OperatingSystem.IsWindows() && File.Exists(Path.Combine(path, "makensis.exe"));
-      using var shell = new MainWindowViewModel(CreateEditor(), CreateDialogs(null).Object, settings,
-        compilerService: real ? new CompilerService(host) : compiler.Object, programRunner: runner.Object);
-
-      await shell.OpenWorkspaceFileAsync(project);
-      Assert.IsTrue(shell.CmdStart.CanExecute(), shell.Status);
-
-      await ExecuteAsync(shell, shell.CmdStart);
-      Assert.Contains("Custom Setup.exe", shell.BuildOutput, shell.BuildOutput);
-
-      runner.Verify(r => r.RunInstaller(output, fixture.FullName), Times.Once);
-      if (real)
-      {
-        Assert.IsTrue(File.Exists(output));
-        File.WriteAllText(entry, "!error Build failed");
-        await ExecuteAsync(shell, shell.CmdStart);
-        runner.Verify(r => r.RunInstaller(It.IsAny<string>(), It.IsAny<string>()), Times.Once);
-      }
-    }
-    finally
-    {
-      fixture.Delete(true);
-    }
-  });
-
-  [TestMethod]
   public async Task RunFailurePreservesSuccessfulBuildDiagnosticsAndAllowsRetryAsync()
   {
     var file = CreateFile("sample.zasm");
@@ -520,6 +406,7 @@ public class BuildTests
   [TestMethod]
   public async Task SolutionCommandsSaveAndRestoreTheStartupProjectAsync() => await HeadlessTest.RunAsync(async () =>
   {
+    const string declaration = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
     var fixture = Directory.CreateTempSubdirectory("Zero.Ide.Build.Tests-");
     try
     {
@@ -530,7 +417,13 @@ public class BuildTests
       File.WriteAllText(Path.Combine(first, "First.zproj"), """<Project><Entry Path="first.zasm" /></Project>""");
 
       var secondProject = Path.Combine(second, "Second.zproj");
-      File.WriteAllText(secondProject, """<Project><Entry Path="main.zasm" Point="start" /><IncludeDirectory Path="../headers" /></Project>""");
+      const string legacyProject = """
+    <?xml version="1.0" encoding="utf-16" standalone="yes"?>
+    <!-- café -->
+    <Project><Entry Path="main.zasm" Point="start" /><IncludeDirectory Path="../headers" /></Project>
+    """;
+
+      File.WriteAllText(secondProject, legacyProject, Encoding.Unicode);
 
       var entry = Path.Combine(second, "main.zasm");
       File.WriteAllText(entry, "start: ret");
@@ -575,6 +468,7 @@ public class BuildTests
 
       await ExecuteAsync(shell, shell.CmdSaveFolderAsSolution);
       Assert.IsFalse(shell.CmdSaveFolderAsSolution.CanExecute());
+      Assert.StartsWith(declaration, Encoding.UTF8.GetString(File.ReadAllBytes(solution)));
 
       var root = explorer.Roots[0];
       Assert.AreEqual(solution, root.Path);
@@ -587,13 +481,18 @@ public class BuildTests
       Assert.AreEqual("Close Solution", explorer.CloseManifestHeader);
       Assert.IsTrue(explorer.CanSetStartupProject);
 
+      File.WriteAllText(solution, XDocument.Load(solution).ToString(SaveOptions.DisableFormatting));
       await explorer.CmdSetStartupProject.Execute(root.Children[1], null);
+      Assert.AreEqual(declaration, File.ReadLines(solution).First());
       Assert.IsFalse(root.Children[0].IsStartupProject);
       Assert.IsTrue(root.Children[1].IsStartupProject);
       Assert.AreEqual("start: ret", shell.Editor.ReadProjectEntryText?.Invoke());
       Assert.AreEqual("second/Second.zproj", (string?)XDocument.Load(solution).Root!.Attribute("StartupProject"));
       await ExecuteAsync(shell, shell.CmdSaveSelectedManifest);
       Assert.AreEqual("Saved Second.zproj", shell.Status);
+      var projectText = Encoding.UTF8.GetString(File.ReadAllBytes(secondProject));
+      Assert.StartsWith(declaration, projectText);
+      Assert.Contains("<!-- café -->", projectText);
 
       explorer.SelectedNode = root;
       Assert.IsTrue(shell.CmdCloseSolution.CanExecute());
@@ -602,6 +501,8 @@ public class BuildTests
       await ExecuteAsync(shell, shell.CmdSaveSelectedManifest);
       await ExecuteAsync(shell, shell.CmdSaveSolutionAs);
       Assert.AreEqual(copy, explorer.Roots[0].Path, shell.Status);
+      Assert.StartsWith(declaration, Encoding.UTF8.GetString(File.ReadAllBytes(solution)));
+      Assert.StartsWith(declaration, Encoding.UTF8.GetString(File.ReadAllBytes(copy)));
       Assert.AreEqual("../workspace/second/Second.zproj", (string?)XDocument.Load(copy).Root!.Attribute("StartupProject"));
       Assert.AreEqual("second/Second.zproj", (string?)XDocument.Load(solution).Root!.Attribute("StartupProject"));
 
