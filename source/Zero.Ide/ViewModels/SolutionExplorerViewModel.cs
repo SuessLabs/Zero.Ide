@@ -30,6 +30,7 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <param name="newFile">The shared File menu command for adding a file to the selected project.</param>
   /// <param name="isProject">Checks a loose file against the registered project formats.</param>
   /// <param name="setStartupFile">Persists a startup source in the selected file's project.</param>
+  /// <param name="addExistingFiles">Links selected local files to the current project.</param>
   public SolutionExplorerViewModel(
     DelegateCommand openFolder, Func<string, Task> openFile,
     Func<WorkspaceNode, string, Task>? renameFile = null,
@@ -38,7 +39,8 @@ public sealed class SolutionExplorerViewModel : Tool
     Func<WorkspaceNode, Task>? setStartupProject = null,
     DelegateCommand? newFile = null,
     Func<string, bool>? isProject = null,
-    Func<WorkspaceNode, Task>? setStartupFile = null)
+    Func<WorkspaceNode, Task>? setStartupFile = null,
+    DelegateCommand? addExistingFiles = null)
   {
     Id = "SolutionExplorer";
     Title = "Solution Explorer";
@@ -50,6 +52,7 @@ public sealed class SolutionExplorerViewModel : Tool
     _openFile = openFile;
     _isProject = isProject ?? (path => Addins.AddinHost.Default.Workspaces.IsProject(path));
 
+    CmdAddExistingFiles = addExistingFiles;
     CmdNewFile = newFile;
     CmdOpenFolder = openFolder;
     CmdOpenProjectOrFile = openProjectOrFile;
@@ -90,6 +93,8 @@ public sealed class SolutionExplorerViewModel : Tool
       .ObservesProperty(() => SelectedNode);
   }
 
+  public bool CanAddExistingFiles => CmdAddExistingFiles != null && SelectedNode is { IsProject: true };
+
   /// <summary>Gets whether the selection can receive a new file.</summary>
   public bool CanAddFile => CmdNewFile != null && SelectedNode is { IsProject: true };
 
@@ -106,6 +111,8 @@ public sealed class SolutionExplorerViewModel : Tool
 
   /// <summary>Gets the close command label for the root manifest.</summary>
   public string CloseManifestHeader => SolutionPath is not null ? "Close Solution" : "Close Project";
+
+  public DelegateCommand? CmdAddExistingFiles { get; }
 
   /// <summary>Gets the command that discards the inline filename without changing the underlying file.</summary>
   public DelegateCommand<WorkspaceNode> CmdCancelRename { get; }
@@ -173,6 +180,7 @@ public sealed class SolutionExplorerViewModel : Tool
       OnPropertyChanged(nameof(CanSetStartupFile));
       OnPropertyChanged(nameof(CanSetStartupProject));
       OnPropertyChanged(nameof(CanAddFile));
+      OnPropertyChanged(nameof(CanAddExistingFiles));
       OnPropertyChanged(nameof(SaveManifestHeader));
       OnPropertyChanged(nameof(SaveSolutionAsHeader));
     }

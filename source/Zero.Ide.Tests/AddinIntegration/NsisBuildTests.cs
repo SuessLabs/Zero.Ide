@@ -25,6 +25,65 @@ namespace Zero.Ide.Tests.AddinIntegration;
 public class NsisBuildTests
 {
   [TestMethod]
+  public async Task AddExistingFilesLinksSelectedSourcesAndPreservesStartupAsync() => await HeadlessTest.RunAsync(async () =>
+  {
+    var folder = Directory.CreateTempSubdirectory();
+    try
+    {
+      var directory = folder.CreateSubdirectory("Installer").FullName;
+      var project = Path.Combine(directory, "Demo.nsisproj");
+      File.WriteAllText(project, """<Project><Startup>Setup.nsi</Startup></Project>""");
+
+      var entry = Path.Combine(directory, "Setup.nsi");
+      var script = Path.Combine(directory, "Tools.NSI");
+      var header = Path.Combine(folder.FullName, "Shared Header.nsh");
+      var assembler = Path.Combine(directory, "Extra.nsl");
+
+      foreach (var path in new[] { entry, script, header, assembler })
+        File.WriteAllText(path, "original");
+
+      var dialogs = CreateDialogs(null);
+
+      dialogs.Setup(d => d.SelectProjectFilesAsync(directory, It.Is<IReadOnlyList<string>>(
+        types => types.SequenceEqual(new[] { ".nsi", ".nsh", ".nsl" }))))
+        .ReturnsAsync([entry, script, header, assembler, script]);
+
+      using var shell = new MainWindowViewModel(CreateEditor(), dialogs.Object);
+      await shell.OpenWorkspaceFileAsync(project);
+      var explorer = shell.SolutionExplorer;
+      var root = explorer.Roots.Single();
+      explorer.SelectedNode = root;
+
+      Assert.IsTrue(explorer.CanAddExistingFiles);
+
+      await ExecuteAsync(shell, explorer.CmdAddExistingFiles!);
+      await ExecuteAsync(shell, explorer.CmdAddExistingFiles!);
+
+      Assert.HasCount(4, root.Children);
+      Assert.AreEqual(entry, root.Children.Single(child => child.IsStartupFile).Path);
+
+      var xml = XDocument.Load(project).Root!;
+      Assert.AreEqual("Setup.nsi", xml.Element("Startup")!.Value);
+      Assert.AreSequenceEqual(
+        ["Tools.NSI", "../Shared Header.nsh", "Extra.nsl"],
+        [.. xml.Elements("File").Select(file => (string)file.Attribute("Path")!)]);
+
+      Assert.AreEqual("original", File.ReadAllText(header));
+      Assert.IsFalse(File.Exists(Path.Combine(directory, "Shared Header.nsh")));
+
+      explorer.SelectedNode = root.Children.Single(child => child.Path == script);
+
+      Assert.IsFalse(explorer.CanAddExistingFiles);
+      Assert.IsTrue(explorer.CanSetStartupFile);
+      Assert.HasCount(4, AddinHost.Default.Workspaces.Load(project).Root.Children);
+    }
+    finally
+    {
+      folder.Delete(true);
+    }
+  });
+
+  [TestMethod]
   public void NsisProjectRequiresOneStartupScript()
   {
     var fixture = Directory.CreateTempSubdirectory();

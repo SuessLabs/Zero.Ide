@@ -18,8 +18,11 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
   /// <summary>The native solution format owned by the IDE.</summary>
   internal const string SolutionExtension = ".zero";
 
-  private const string StartupProjectAttribute = "StartupProject";
-
+  private const string XmlAttrPath = "Path";
+  private const string XmlAttrStartupProject = "StartupProject";
+  private const string XmlRootFile = "File";
+  private const string XmlRootProject = "Project";
+  private const string XmlRootSolution = "Solution";
   private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
   internal ProjectBindings Bindings { get; } = bindings;
@@ -62,7 +65,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
       return new ProjectWorkspace(node, project);
     }
 
-    return LoadSolution(path, ReadRoot(path, "Solution"));
+    return LoadSolution(path, ReadRoot(path, XmlRootSolution));
   }
 
   /// <summary>Creates a workspace node for a project file and sets startup-file metadata when the project type allows the file to be used as startup.</summary>
@@ -139,8 +142,8 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
     ZeroProject? startup = null;
     WorkspaceNode? startupNode = null;
 
-    var explicitStartup = root.Attribute(StartupProjectAttribute) is null
-      ? null : ResolvePath(directory, Required(root, StartupProjectAttribute));
+    var explicitStartup = root.Attribute(XmlAttrStartupProject) is null
+      ? null : ResolvePath(directory, Required(root, XmlAttrStartupProject));
 
     var children = ReadItems(root);
 
@@ -167,10 +170,10 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
 
           nodes.Add(WorkspaceNode.CreateGroup(directory, name, ReadItems(item)));
         }
-        else if (item.Name == "File" || item.Name == "Project")
+        else if (item.Name == XmlRootFile || item.Name == XmlRootProject)
         {
-          var itemPath = ResolvePath(directory, Required(item, "Path"));
-          if (item.Name == "Project" && IsProject(itemPath))
+          var itemPath = ResolvePath(directory, Required(item, XmlAttrPath));
+          if (item.Name == XmlRootProject && IsProject(itemPath))
           {
             var project = ReadProject(itemPath);
             var node = ProjectNode(project);
@@ -216,7 +219,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
   /// <returns>The resolved project build settings.</returns>
   private ZeroProject ReadProject(string path)
   {
-    return ReadProject(path, ReadRoot(path, "Project"));
+    return ReadProject(path, ReadRoot(path, XmlRootProject));
   }
 
   /// <summary>Delegates entry parsing to the project binding and resolves paths relative to the manifest.</summary>
@@ -236,8 +239,8 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
 
     var sources = new HashSet<string>(PathComparer);
 
-    foreach (var file in root.Elements("File"))
-      sources.Add(ResolvePath(directory, Required(file, "Path")));
+    foreach (var file in root.Elements(XmlRootFile))
+      sources.Add(ResolvePath(directory, Required(file, XmlAttrPath)));
 
     sources.Remove(source);
     return new ZeroProject(path, source, new ProjectBuildOptions(includes, entry.Point))

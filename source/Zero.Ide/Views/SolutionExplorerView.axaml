@@ -63,6 +63,22 @@
             </MenuItem.Icon>
           </MenuItem>
 
+          <MenuItem Command="{Binding CmdNewFile}"
+                    Header="Add New File..."
+                    IsVisible="{Binding CanAddFile}">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconNewFile}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <MenuItem Command="{Binding CmdAddExistingFiles}"
+                    Header="Add Existing File..."
+                    IsVisible="{Binding CanAddExistingFiles}">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconWorkspaceOpen}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
           <MenuItem Command="{Binding CmdRenameItem}"
                     CommandParameter="{Binding SelectedNode}"
                     Header="Rename">
@@ -71,13 +87,7 @@
             </MenuItem.Icon>
           </MenuItem>
 
-          <MenuItem Command="{Binding CmdNewFile}"
-                    Header="Add New File..."
-                    IsVisible="{Binding CanAddFile}">
-            <MenuItem.Icon>
-              <PathIcon Data="{StaticResource IconNewFile}" />
-            </MenuItem.Icon>
-          </MenuItem>
+          <Separator />
 
           <MenuItem Command="{Binding CmdSetStartupProject}"
                     CommandParameter="{Binding SelectedNode}"
@@ -96,6 +106,8 @@
               <PathIcon Data="{StaticResource IconPlay}" />
             </MenuItem.Icon>
           </MenuItem>
+
+          <Separator />
 
           <MenuItem Header="Code Cleanup" IsEnabled="False">
             <MenuItem.Icon>

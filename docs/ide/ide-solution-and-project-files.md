@@ -35,6 +35,8 @@ The solution files are for collections of projects and files, similar to the [Mi
 
 Open a `.zero`, `.zproj`, or `.nsisproj` file with **File > Open** or **Open Solution or Project** in Solution Explorer. Solution paths are relative to the `.zero` file. Other project types can appear in the tree.
 
+Right-click a project in Solution Explorer and choose **Add Existing File...** to select one or more files. The picker uses the file extensions registered by the project add-in. For NSIS, you can select `.nsi`, `.nsh`, and `.nsl` together. The IDE leaves the files in place and records each new reference as a project-relative `<File Path="..." />` element. Existing references are skipped and the startup file stays selected.
+
 Right-click a `.zproj` or `.nsisproj` in an open solution and choose **Set as Startup Project**. The project appears in bold and the IDE saves its relative path in the solution's `StartupProject` attribute. Without that attribute, the first supported project in declaration order is the startup project, including projects inside solution folders.
 
 ```xml

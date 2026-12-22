@@ -51,6 +51,9 @@ public interface IEditorDialogService
   /// <returns>The selected file, or null if canceled.</returns>
   Task<IStorageFile?> SaveSolutionFileAsync(string suggestedName, string directory);
 
+  /// <summary>Selects existing local files of the project's registered types.</summary>
+  Task<IReadOnlyList<string>> SelectProjectFilesAsync(string directory, IReadOnlyList<string> extensions);
+
   Task ShowAboutAsync();
 
   /// <summary>Reveals a local file in the platform's file manager, opening its parent folder when selection is unsupported.</summary>

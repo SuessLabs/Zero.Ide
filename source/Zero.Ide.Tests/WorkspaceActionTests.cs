@@ -43,7 +43,8 @@ public class WorkspaceActionTests
         (node, _) => { renamed = node.Path; return Task.CompletedTask; },
         path => { revealed = path; return Task.CompletedTask; },
         setStartupProject: project => { project.IsStartupProject = true; return Task.CompletedTask; },
-        setStartupFile: file => { file.IsStartupFile = true; return Task.CompletedTask; });
+        setStartupFile: file => { file.IsStartupFile = true; return Task.CompletedTask; },
+        addExistingFiles: new Prism.Commands.DelegateCommand(() => { }));
 
       var first = new WorkspaceNode("first.zasm", false);
       var second = new WorkspaceNode("second.zasm", false);
@@ -135,6 +136,9 @@ public class WorkspaceActionTests
         Dispatcher.UIThread.RunJobs();
         var startupItem = menu.Items.Cast<MenuItem>().Single(item => Equals(item.Header, "Set as Startup Project"));
 
+        var addExisting = menu.Items.Cast<MenuItem>().Single(item => Equals(item.Header, "Add Existing File..."));
+        Assert.IsTrue(addExisting.IsVisible);
+        Assert.AreSame(model.CmdAddExistingFiles, addExisting.Command);
         Assert.IsTrue(startupItem.IsVisible);
         Assert.AreSame(project, startupItem.CommandParameter);
         Assert.IsTrue(startupItem.Command!.CanExecute(project));
