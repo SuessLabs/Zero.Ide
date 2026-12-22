@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using Zero.Ide.Extensibility;
 
 namespace Zero.Ide.Controls;
 
@@ -39,6 +40,7 @@ internal sealed class EditorLineChanges
 
     foreach (var hunk in unsavedHunks)
       changes.Mark(savedLines, currentLines, hunk, isUnsaved: true);
+
     return changes;
   }
 
@@ -218,7 +220,8 @@ internal sealed class EditorLineChanges
   /// <param name="after">Snapshot representing the updated text state used to locate and validate the target range.</param>
   /// <param name="hunk">Diff segment that defines the old and new line ranges to process.</param>
   /// <param name="isUnsaved">Indicates whether the recorded change originates from unsaved edits.</param>
-  private void Mark(LineSnapshot before, LineSnapshot after, Hunk hunk, bool isUnsaved)
+  /// <param name="savedRange">The range before projection into the unsaved editor buffer.</param>
+  private void Mark(LineSnapshot before, LineSnapshot after, Hunk hunk, bool isUnsaved, EditorChangeRange? savedRange = null)
   {
     var oldOffset = before.Offsets[hunk.OldStart];
     var newOffset = after.Offsets[hunk.NewStart];
@@ -255,7 +258,7 @@ internal sealed class EditorLineChanges
 
     var previewBefore = before.Text[before.Offsets[hunk.OldStart]..before.Offsets[hunk.OldEnd]];
     var previewAfter = after.Text[after.Offsets[hunk.NewStart]..after.Offsets[hunk.NewEnd]];
-    var change = new EditorChange(newOffset, newText.Length, replacement, previewBefore, previewAfter, isUnsaved);
+    var change = new EditorChange(newOffset, newText.Length, replacement, previewBefore, previewAfter, isUnsaved, savedRange);
 
     for (var index = hunk.NewStart; index < hunk.NewEnd; index++)
       _lines[index + 1] = change;
@@ -284,7 +287,8 @@ internal sealed class EditorLineChanges
     if (unsavedHunks.Count == 0)
     {
       foreach (var hunk in savedHunks)
-        Mark(original, current, hunk, isUnsaved: false);
+        Mark(original, current, hunk, isUnsaved: false,
+          new EditorChangeRange(hunk.OldStart, hunk.OldEnd, hunk.NewStart, hunk.NewEnd));
 
       return;
     }
@@ -337,7 +341,8 @@ internal sealed class EditorLineChanges
         if (end == hunk.NewEnd && mappedEnd == boundaries[end])
           oldEnd = hunk.OldEnd;
 
-        Mark(original, current, new Hunk(oldStart, oldEnd, mapped, mappedEnd), isUnsaved: false);
+        Mark(original, current, new Hunk(oldStart, oldEnd, mapped, mappedEnd), isUnsaved: false,
+          new EditorChangeRange(oldStart, oldEnd, start, end));
         if (oldEnd == hunk.OldEnd)
           pairedOldEnd = oldEnd;
 
@@ -347,7 +352,8 @@ internal sealed class EditorLineChanges
       if (pairedOldEnd < hunk.OldEnd)
       {
         var boundary = boundaries[hunk.NewEnd];
-        Mark(original, current, new Hunk(pairedOldEnd, hunk.OldEnd, boundary, boundary), isUnsaved: false);
+        Mark(original, current, new Hunk(pairedOldEnd, hunk.OldEnd, boundary, boundary), isUnsaved: false,
+          new EditorChangeRange(pairedOldEnd, hunk.OldEnd, hunk.NewEnd, hunk.NewEnd));
       }
     }
 
@@ -413,4 +419,5 @@ internal sealed class EditorLineChanges
   }
 }
 
-internal sealed record EditorChange(int Offset, int Length, string Replacement, string Before, string After, bool IsUnsaved);
+internal sealed record EditorChange(
+  int Offset, int Length, string Replacement, string Before, string After, bool IsUnsaved, EditorChangeRange? SavedRange);

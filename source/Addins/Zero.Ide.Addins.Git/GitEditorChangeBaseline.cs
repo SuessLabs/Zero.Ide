@@ -11,7 +11,7 @@ using Zero.Ide.Extensibility;
 namespace Zero.Ide.Addins.Git;
 
 /// <summary>Compares local files with their committed content in Git.</summary>
-public sealed class GitEditorChangeBaseline : IEditorChangeBaselineProvider, IOptionsPageProvider
+public sealed class GitEditorChangeBaseline : IEditorChangeBaselineProvider, IEditorChangeStageProvider, IOptionsPageProvider
 {
   private const string TrackChanges = "TrackChanges";
 
@@ -28,8 +28,12 @@ public sealed class GitEditorChangeBaseline : IEditorChangeBaselineProvider, IOp
 
   public string Title => "Change Tracking";
 
+  public Task<EditorChangeStageActions?> GetStageActionsAsync(
+    string filePath, string baseline, string savedText, EditorChangeRange range, CancellationToken cancellationToken) =>
+    GitEditorStage.GetActionsAsync(filePath, baseline, savedText, range, cancellationToken);
+
   public bool IsTrackingEnabled(IReadOnlyDictionary<string, string> settings) =>
-    !bool.TryParse(settings.GetValueOrDefault(TrackChanges), out var enabled) || enabled;
+      !bool.TryParse(settings.GetValueOrDefault(TrackChanges), out var enabled) || enabled;
 
   public async Task<string?> ReadBaselineAsync(string filePath, CancellationToken cancellationToken)
   {
