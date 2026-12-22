@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Tasks;
@@ -13,8 +14,10 @@ namespace Zero.Ide.ViewModels;
 
 public sealed class SolutionExplorerViewModel : Tool
 {
+  private readonly Func<WorkspaceNode, WorkspaceNode, IReadOnlyList<string>, Task>? _dropFiles;
   private readonly Func<string, bool> _isProject;
   private readonly Func<string, Task> _openFile;
+
   private string? _manifestPath;
   private WorkspaceNode? _renamingNode;
   private WorkspaceNode? _selectedNode;
@@ -33,6 +36,7 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <param name="addExistingFiles">Links selected local files to the current project.</param>
   /// <param name="removeFromProject">Removes the selected reference from its project.</param>
   /// <param name="deleteFile">Confirms deletion before removing a project file from disk.</param>
+  /// <param name="dropFiles">Copies local files to a project or one of its physical folders.</param>
   public SolutionExplorerViewModel(
     DelegateCommand openFolder, Func<string, Task> openFile,
     Func<WorkspaceNode, string, Task>? renameFile = null,
@@ -44,7 +48,8 @@ public sealed class SolutionExplorerViewModel : Tool
     Func<WorkspaceNode, Task>? setStartupFile = null,
     DelegateCommand? addExistingFiles = null,
     DelegateCommand? removeFromProject = null,
-    DelegateCommand? deleteFile = null)
+    DelegateCommand? deleteFile = null,
+    Func<WorkspaceNode, WorkspaceNode, IReadOnlyList<string>, Task>? dropFiles = null)
   {
     Id = "SolutionExplorer";
     Title = "Solution Explorer";
@@ -54,6 +59,7 @@ public sealed class SolutionExplorerViewModel : Tool
     CanPin = true;
 
     _openFile = openFile;
+    _dropFiles = dropFiles;
     _isProject = isProject ?? (path => Addins.AddinHost.Default.Workspaces.IsProject(path));
 
     CmdAddExistingFiles = addExistingFiles;
@@ -214,11 +220,43 @@ public sealed class SolutionExplorerViewModel : Tool
     SetRoot(path, new WorkspaceNode(path, true) { IsExpanded = true });
   }
 
+  /// <summary>Allows drops on project roots and physical directories while project editing is available.</summary>
+  /// <param name="target">Tree row under the pointer, independent of selection.</param>
+  internal bool CanDropFiles(WorkspaceNode target) =>
+    CanCloseManifest && _dropFiles is not null && (target.IsProject || target.CanExpand) &&
+    CmdAddExistingFiles?.CanExecute() == true;
+
   /// <summary>Clears the open workspace and its selection.</summary>
   internal void ClearWorkspace()
   {
     _manifestPath = null;
     SetRoot(null, null);
+  }
+
+  /// <summary>Resolves the destination in the live tree so stale rows cannot modify another project.</summary>
+  /// <param name="target">Project or physical directory receiving the drop.</param>
+  /// <param name="paths">Local files supplied by the drag source.</param>
+  internal Task DropFilesAsync(WorkspaceNode target, IReadOnlyList<string> paths)
+  {
+    if (paths.Count > 0 && CanDropFiles(target) && FindProject(Roots[0], null) is { } project)
+      return _dropFiles!(project, target, paths);
+
+    return Task.CompletedTask;
+
+    WorkspaceNode? FindProject(WorkspaceNode node, WorkspaceNode? owner)
+    {
+      if (node.IsProject)
+        owner = node;
+
+      if (ReferenceEquals(node, target))
+        return owner;
+
+      foreach (var child in node.Children)
+        if (child.IsDirectory && FindProject(child, owner) is { } match)
+          return match;
+
+      return null;
+    }
   }
 
   /// <summary>Displays a loaded manifest and uses its containing folder as the workspace location.</summary>

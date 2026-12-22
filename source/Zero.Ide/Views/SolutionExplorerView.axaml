@@ -50,6 +50,7 @@
 
     <TreeView x:Name="WorkspaceTree"
               DoubleTapped="OnItemDoubleTapped"
+              DragDrop.AllowDrop="{Binding CanCloseManifest}"
               FontSize="14"
               ItemsSource="{Binding Roots}"
               SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
@@ -146,6 +147,9 @@
       </TreeView.ContextMenu>
 
       <TreeView.Styles>
+        <Style Selector="TreeViewItem.file-drop-target">
+          <Setter Property="Background" Value="{DynamicResource IdeSelectedBrush}" />
+        </Style>
         <Style x:DataType="models:WorkspaceNode" Selector="TreeViewItem">
           <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
         </Style>

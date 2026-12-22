@@ -11,35 +11,72 @@ namespace Zero.Ide.Services;
 
 internal sealed partial class ProjectWorkspaceLoader
 {
-  /// <summary>Links existing files in one manifest update and returns only new references.</summary>
-  internal IReadOnlyList<string> AddExistingFiles(string projectPath, IReadOnlyList<string> paths)
+  /// <summary>Validates a batch, optionally copies it and saves the new references together.</summary>
+  /// <param name="projectPath">Manifest of the project receiving the files.</param>
+  /// <param name="paths">Local source files selected or dropped by the user.</param>
+  /// <param name="copyTo">Destination directory for a drop, or null to link the originals in place.</param>
+  /// <returns>Paths newly referenced by the project.</returns>
+  internal IReadOnlyList<string> AddExistingFiles(string projectPath, IReadOnlyList<string> paths, string? copyTo = null)
   {
     var extensions = new HashSet<string>(ProjectFileExtensions(projectPath), StringComparer.OrdinalIgnoreCase);
     var root = ReadRoot(projectPath, XmlRootProject);
     var project = ReadProject(projectPath, root);
     var known = new HashSet<string>(project.Files, PathComparer) { project.EntryPath };
     var added = new List<string>();
+    var copies = new Dictionary<string, string>(PathComparer);
 
     foreach (var selection in paths)
     {
-      var path = Path.GetFullPath(selection);
+      var source = Path.GetFullPath(selection);
+      var name = Path.GetFileName(source);
+      if (!extensions.Contains(Path.GetExtension(name)))
+        throw new InvalidDataException($"This project does not support '{name}'.");
+
+      if (!File.Exists(source))
+        throw new FileNotFoundException($"Cannot find '{source}'.");
+
+      var path = source;
+      if (copyTo is not null)
+      {
+        path = Path.Combine(copyTo, TemplatePath.Validate(name, singleName: true));
+        if (!PathComparer.Equals(source, path))
+        {
+          if (Path.Exists(path) || (copies.TryGetValue(path, out var other) && !PathComparer.Equals(other, source)))
+            throw new IOException($"Cannot copy '{name}'. A file with that name already exists in the destination or drop.");
+
+          copies[path] = source;
+        }
+      }
+
       if (!known.Add(path))
         continue;
-
-      if (!extensions.Contains(Path.GetExtension(path)))
-        throw new InvalidDataException($"This project does not support '{Path.GetFileName(path)}'.");
-
-      if (!File.Exists(path))
-        throw new FileNotFoundException($"Cannot find '{path}'.");
 
       AppendProjectFile(root, RelativePath(projectPath, path));
       added.Add(path);
     }
 
-    if (added.Count > 0)
-      WriteManifest(projectPath, root);
+    var created = new List<string>();
+    try
+    {
+      foreach (var (destination, source) in copies)
+      {
+        using var input = File.OpenRead(source);
+        using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write);
+        created.Add(destination);
+        input.CopyTo(output);
+      }
 
-    return added;
+      if (added.Count > 0)
+        WriteManifest(projectPath, root);
+
+      return added;
+    }
+    catch
+    {
+      foreach (var path in created)
+        File.Delete(path);
+      throw;
+    }
   }
 
   /// <summary>Creates a sibling file and records it in the project without replacing existing files or the startup entry.</summary>

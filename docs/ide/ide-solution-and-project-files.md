@@ -44,6 +44,12 @@ Solution with specified Startup Project:
 </Solution>
 ```
 
+### Drag and drop
+
+Drag one or more local files from your file manager onto a project in Solution Explorer to copy them beside its project file. Drop them onto a physical folder under that project to copy them into that folder instead. The highlighted row determines the destination. Standalone folder workspaces, solution folders and individual file rows do not accept drops.
+
+The IDE checks the project's registered file types and saves the new references together. Files already in the destination can be added in place. A conflicting filename or unsupported file stops the batch without overwriting existing files. Use **Add Existing File...** to reference files in another directory without copying them.
+
 ### Context Menu
 
 * Open a `.zero`, `.zproj`, or `.nsisproj` file with **File > Open** or **Open Solution or Project** in Solution Explorer. Solution paths are relative to the `.zero` file. Other project types can appear in the tree.

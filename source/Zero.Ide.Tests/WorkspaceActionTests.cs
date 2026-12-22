@@ -203,6 +203,90 @@ public class WorkspaceActionTests
     });
   }
 
+  /// <summary>Routes a multi-file drop to the hovered project and verifies nested physical folder imports.</summary>
+  [TestMethod]
+  public async Task DropFilesIntoProjectAndFolderAsync() => await HeadlessTest.RunAsync(async () =>
+    {
+      var fixture = Directory.CreateTempSubdirectory("zero-project-drop-");
+      using var files = new WorkspaceFixture();
+      using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
+      var explorer = shell.SolutionExplorer;
+      var view = new SolutionExplorerView { DataContext = explorer };
+      var window = new Window { Content = view, Width = 500, Height = 600 };
+      try
+      {
+        var project = Path.Combine(fixture.FullName, "App.zproj");
+        var solution = Path.Combine(fixture.FullName, "App.zero");
+        var include = fixture.CreateSubdirectory("include");
+        var nested = include.CreateSubdirectory("nested");
+        File.WriteAllText(project, """<Project><Entry Path="main.zasm"/><IncludeDirectory Path="include"/></Project>""");
+        File.WriteAllText(solution, """<Solution><Folder Name="Apps"><Project Path="App.zproj"/></Folder></Solution>""");
+        File.WriteAllText(files.Renamed, "second");
+        window.Show();
+        var tree = view.FindControl<TreeView>("WorkspaceTree")!;
+        Assert.IsFalse(DragDrop.GetAllowDrop(tree));
+        await shell.OpenWorkspaceFileAsync(solution);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var root = explorer.Roots.Single();
+        var group = root.Children.Single();
+        var app = group.Children.Single();
+        var folder = app.Children.Single(c => c.CanExpand);
+        Assert.IsTrue(DragDrop.GetAllowDrop(tree));
+        Assert.IsFalse(explorer.CanDropFiles(root));
+        Assert.IsFalse(explorer.CanDropFiles(group));
+        Assert.IsFalse(explorer.CanDropFiles(app.Children[0]));
+        Assert.IsTrue(explorer.CanDropFiles(app));
+        Assert.AreSame(root, explorer.SelectedNode);
+
+        var row = tree.GetVisualDescendants().OfType<TreeViewItem>().Single(i => i.DataContext == app);
+        var transfer = new DataTransfer();
+        foreach (var path in new[] { files.Original, files.Renamed })
+          transfer.Add(DataTransferItem.CreateFile((await files.Dialogs.Object.GetLocalFileAsync(path))!));
+
+        var over = new DragEventArgs(DragDrop.DragOverEvent, transfer, row, default, KeyModifiers.None)
+        { DragEffects = DragDropEffects.Copy };
+        row.RaiseEvent(over);
+        Assert.AreEqual(DragDropEffects.Copy, over.DragEffects);
+        Assert.IsTrue(row.Classes.Contains("file-drop-target"));
+        var drop = new DragEventArgs(DragDrop.DropEvent, transfer, row, default, KeyModifiers.None)
+        { DragEffects = DragDropEffects.Copy };
+        row.RaiseEvent(drop);
+        Assert.IsTrue(drop.Handled);
+        Assert.IsFalse(row.Classes.Contains("file-drop-target"));
+        for (var i = 0; shell.IsBusy && i < 500; i++)
+          await Task.Delay(10);
+
+        Assert.AreEqual("original", File.ReadAllText(Path.Combine(fixture.FullName, "original.zasm")));
+        Assert.AreEqual("second", File.ReadAllText(Path.Combine(fixture.FullName, "renamed.zasm")));
+        Assert.IsTrue(File.Exists(files.Original));
+
+        await folder.LoadChildrenAsync();
+        var target = folder.Children.Single();
+        await explorer.DropFilesAsync(target, [files.Original, files.Renamed]);
+
+        Assert.IsTrue(target.IsExpanded);
+        Assert.HasCount(2, target.Children);
+
+        var loaded = shell.Workspaces.Load(solution).StartupProject!;
+
+        Assert.AreEqual(Path.Combine(fixture.FullName, "main.zasm"), loaded.EntryPath);
+        Assert.HasCount(4, loaded.Files);
+        Assert.Contains(Path.Combine(nested.FullName, "original.zasm"), loaded.Files);
+
+        explorer.LoadFolder(fixture.FullName);
+
+        Assert.IsFalse(explorer.CanDropFiles(explorer.Roots.Single()));
+        Assert.IsFalse(explorer.CanDropFiles(app));
+        files.Dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+      }
+      finally
+      {
+        window.Close();
+        fixture.Delete(true);
+      }
+    });
+
   /// <summary>Verifies double-click opens files and a slower second click edits the name inline with confirmation and cancellation.</summary>
   /// <param name="action">The gesture or inline editing completion action to exercise.</param>
   [TestMethod]
