@@ -17,15 +17,10 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
 {
   /// <summary>The native solution format owned by the IDE.</summary>
   internal const string SolutionExtension = ".zero";
-  internal ProjectBindings Bindings { get; } = bindings;
+
   private const string StartupProjectAttribute = "StartupProject";
   private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-
-  /// <summary>Identifies a supported solution or project file.</summary>
-  /// <param name="path">The file path or name.</param>
-  /// <returns>Whether the file is a Zero workspace manifest.</returns>
-  internal bool IsManifest(string path) =>
-    HasExtension(path, SolutionExtension) || IsProject(path);
+  internal ProjectBindings Bindings { get; } = bindings;
 
   /// <summary>Gets file picker patterns for the native solution and enabled project formats.</summary>
   internal IReadOnlyList<string> ManifestPatterns
@@ -38,6 +33,12 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
       return patterns;
     }
   }
+
+  /// <summary>Identifies a supported solution or project file.</summary>
+  /// <param name="path">The file path or name.</param>
+  /// <returns>Whether the file is a Zero workspace manifest.</returns>
+  internal bool IsManifest(string path) =>
+    HasExtension(path, SolutionExtension) || IsProject(path);
 
   /// <summary>Checks whether the provided path matches an enabled project format.</summary>
   /// <param name="path">Project filename or absolute path.</param>
@@ -61,12 +62,69 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
     return LoadSolution(path, ReadRoot(path, "Solution"));
   }
 
+  /// <summary>Creates a workspace node for a project file and sets startup-file metadata when the project type allows the file to be used as startup.</summary>
+  /// <param name="project">The project workspace node that owns the file.</param>
+  /// <param name="path">The file path to represent as a workspace node.</param>
+  /// <param name="isEntry">Indicates whether the file should be marked as the startup file when startup assignment is allowed.</param>
+  /// <returns>A new <see cref="WorkspaceNode"/> for the specified file path, with <c>StartupFileOwner</c> set to <paramref
+  /// name="project"/> and <c>IsStartupFile</c> set based on eligibility and <paramref name="isEntry"/>.</returns>
+  internal WorkspaceNode ProjectFileNode(WorkspaceNode project, string path, bool isEntry = false)
+  {
+    var eligible = Bindings.Project(Path.GetExtension(project.Path))?.CanSetStartupFile(path) == true;
+    return new WorkspaceNode(path, false)
+    {
+      StartupFileOwner = eligible ? project : null,
+      IsStartupFile = eligible && isEntry,
+    };
+  }
+
   /// <summary>Matches a file extension independently of its casing.</summary>
   /// <param name="path">The candidate file path.</param>
   /// <param name="extension">The extension to match, including the dot.</param>
   /// <returns>Whether the file has the requested extension.</returns>
   private static bool HasExtension(string path, string extension) =>
     string.Equals(Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>Checks the manifest root and rejects unsupported schema versions.</summary>
+  /// <param name="path">The manifest file to read.</param>
+  /// <param name="name">The expected root element name.</param>
+  /// <returns>The validated root element.</returns>
+  private static XElement ReadRoot(string path, string name)
+  {
+    using var stream = File.OpenRead(path);
+    using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+    var root = XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root;
+
+    if (root is null || root.Name != name)
+      throw new InvalidDataException($"{Path.GetFileName(path)} must have a {name} root element.");
+
+    if (root.Attribute("Version") is { Value: not "1" })
+      throw new InvalidDataException($"{Path.GetFileName(path)} uses an unsupported format version.");
+
+    return root;
+  }
+
+  /// <summary>Gets a nonempty required XML attribute.</summary>
+  /// <param name="element">The declaration containing the attribute.</param>
+  /// <param name="name">The attribute name.</param>
+  /// <returns>The attribute value.</returns>
+  private static string Required(XElement element, string name) =>
+    ((string?)element.Attribute(name))?.Trim() is { Length: > 0 } value
+      ? value
+      : throw new InvalidDataException($"{element.Name} requires a {name} attribute.");
+
+  /// <summary>Resolves a path relative to the file that declares it.</summary>
+  /// <param name="directory">The directory containing the declaring file.</param>
+  /// <param name="path">The path written in the manifest.</param>
+  /// <returns>The absolute filesystem path.</returns>
+  private static string ResolvePath(string directory, string path)
+  {
+    path = path.Replace('\\', '/');
+    if (Path.IsPathRooted(path) || (path.Length >= 2 && path[1] == ':'))
+      throw new InvalidDataException($"Use a relative manifest path for '{path}'.");
+
+    return Path.GetFullPath(path, directory);
+  }
 
   /// <summary>Builds the explorer tree and resolves the explicit or default startup project.</summary>
   /// <param name="path">The solution path used to resolve relative references.</param>
@@ -77,6 +135,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
     var directory = Path.GetDirectoryName(path)!;
     ZeroProject? startup = null;
     WorkspaceNode? startupNode = null;
+
     var explicitStartup = root.Attribute(StartupProjectAttribute) is null
       ? null : ResolvePath(directory, Required(root, StartupProjectAttribute));
 
@@ -134,17 +193,18 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
   /// <summary>Displays a project entry file and its include folders in the workspace tree.</summary>
   /// <param name="project">The loaded project.</param>
   /// <returns>The project group node.</returns>
-  private static WorkspaceNode ProjectNode(ZeroProject project)
+  private WorkspaceNode ProjectNode(ZeroProject project)
   {
-    List<WorkspaceNode> children = [new(project.EntryPath, false)];
+    var node = WorkspaceNode.CreateGroup(project.Path, Path.GetFileName(project.Path), []);
+    node.IsProject = true;
+    node.Children.Add(ProjectFileNode(node, project.EntryPath, isEntry: true));
+
     foreach (var file in project.Files)
-      children.Add(new WorkspaceNode(file, false));
+      node.Children.Add(ProjectFileNode(node, file));
 
     foreach (var path in project.Options.IncludeDirectories)
-      children.Add(new WorkspaceNode(path, true));
+      node.Children.Add(new WorkspaceNode(path, true));
 
-    var node = WorkspaceNode.CreateGroup(project.Path, Path.GetFileName(project.Path), children);
-    node.IsProject = true;
     return node;
   }
 
@@ -181,46 +241,6 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
     {
       Files = [.. sources],
     };
-  }
-
-  /// <summary>Checks the manifest root and rejects unsupported schema versions.</summary>
-  /// <param name="path">The manifest file to read.</param>
-  /// <param name="name">The expected root element name.</param>
-  /// <returns>The validated root element.</returns>
-  private static XElement ReadRoot(string path, string name)
-  {
-    using var stream = File.OpenRead(path);
-    using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
-    var root = XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root;
-    if (root is null || root.Name != name)
-      throw new InvalidDataException($"{Path.GetFileName(path)} must have a {name} root element.");
-
-    if (root.Attribute("Version") is { Value: not "1" })
-      throw new InvalidDataException($"{Path.GetFileName(path)} uses an unsupported format version.");
-
-    return root;
-  }
-
-  /// <summary>Gets a nonempty required XML attribute.</summary>
-  /// <param name="element">The declaration containing the attribute.</param>
-  /// <param name="name">The attribute name.</param>
-  /// <returns>The attribute value.</returns>
-  private static string Required(XElement element, string name) =>
-    ((string?)element.Attribute(name))?.Trim() is { Length: > 0 } value
-      ? value
-      : throw new InvalidDataException($"{element.Name} requires a {name} attribute.");
-
-  /// <summary>Resolves a path relative to the file that declares it.</summary>
-  /// <param name="directory">The directory containing the declaring file.</param>
-  /// <param name="path">The path written in the manifest.</param>
-  /// <returns>The absolute filesystem path.</returns>
-  private static string ResolvePath(string directory, string path)
-  {
-    path = path.Replace('\\', '/');
-    if (Path.IsPathRooted(path) || (path.Length >= 2 && path[1] == ':'))
-      throw new InvalidDataException($"Use a relative manifest path for '{path}'.");
-
-    return Path.GetFullPath(path, directory);
   }
 }
 

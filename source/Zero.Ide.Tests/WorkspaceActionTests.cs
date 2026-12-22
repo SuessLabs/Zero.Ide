@@ -42,7 +42,8 @@ public class WorkspaceActionTests
         path => { opened = path; return Task.CompletedTask; },
         (node, _) => { renamed = node.Path; return Task.CompletedTask; },
         path => { revealed = path; return Task.CompletedTask; },
-        setStartupProject: project => { project.IsStartupProject = true; return Task.CompletedTask; });
+        setStartupProject: project => { project.IsStartupProject = true; return Task.CompletedTask; },
+        setStartupFile: file => { file.IsStartupFile = true; return Task.CompletedTask; });
 
       var first = new WorkspaceNode("first.zasm", false);
       var second = new WorkspaceNode("second.zasm", false);
@@ -142,6 +143,31 @@ public class WorkspaceActionTests
         Dispatcher.UIThread.RunJobs();
         var label = projectItem.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "FileNameText");
         Assert.AreEqual(FontWeight.Bold, label.FontWeight);
+        menu.Close();
+
+        var installer = WorkspaceNode.CreateGroup("Setup.nsisproj", "Setup.nsisproj", []);
+        installer.IsProject = true;
+        var script = new WorkspaceNode("Tools.nsi", false) { StartupFileOwner = installer };
+        installer.Children.Add(script);
+        model.LoadManifest(installer.Path, installer);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var scriptItem = tree.GetVisualDescendants().OfType<TreeViewItem>()
+          .Single(item => ReferenceEquals(item.DataContext, script));
+        var scriptPoint = scriptItem.TranslatePoint(new Point(30, scriptItem.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(scriptPoint, MouseButton.Right);
+        window.MouseUp(scriptPoint, MouseButton.Right);
+        if (!menu.IsOpen)
+          menu.Open(tree);
+
+        Dispatcher.UIThread.RunJobs();
+        var startupFile = menu.Items.Cast<MenuItem>().Single(item => Equals(item.Header, "Set as Startup File"));
+        Assert.IsTrue(startupFile.IsVisible);
+        Assert.AreSame(script, startupFile.CommandParameter);
+        startupFile.Command!.Execute(script);
+        Dispatcher.UIThread.RunJobs();
+        var scriptLabel = scriptItem.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "FileNameText");
+        Assert.AreEqual(FontWeight.Bold, scriptLabel.FontWeight);
       }
       finally
       {

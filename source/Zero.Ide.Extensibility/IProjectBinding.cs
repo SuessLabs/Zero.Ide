@@ -36,6 +36,9 @@ public interface IProjectBinding
   /// <summary>Gets whether Run should launch an installer from its output directory.</summary>
   bool RunsInstaller => false;
 
+  /// <summary>Whether Solution Explorer can make this project file the startup source.</summary>
+  bool CanSetStartupFile(string path) => false;
+
   /// <summary>Reads the startup declaration and returns project-relative build inputs.</summary>
   /// <param name="project">Validated Project XML root. The host resolves paths and reads shared File elements.</param>
   ProjectEntry ReadEntry(XElement project);

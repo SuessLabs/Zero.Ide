@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml.Linq;
-using Zero.Ide.Models;
 using Zero.Ide.Templates;
 
 namespace Zero.Ide.Services;
@@ -29,11 +28,7 @@ internal sealed partial class ProjectWorkspaceLoader
     if (PathComparer.Equals(project.EntryPath, path) || new HashSet<string>(project.Files, PathComparer).Contains(path))
       throw new IOException($"'{name}' is already part of the project.");
 
-    var item = new XElement("File", new XAttribute("Path", name));
-    if (root.LastNode is XText trailing && string.IsNullOrWhiteSpace(trailing.Value))
-      trailing.AddBeforeSelf(new XText("\n  "), item);
-    else
-      root.Add(item);
+    AppendProjectFile(root, name);
 
     var created = false;
     try
@@ -145,6 +140,43 @@ internal sealed partial class ProjectWorkspaceLoader
     return workspace;
   }
 
+  /// <summary>Updates the entry while keeping every script in the project.</summary>
+  /// <returns>The updated project with the new entry path.</returns>
+  internal ZeroProject SaveStartupFile(string projectPath, string sourcePath)
+  {
+    var binding = Bindings.Project(Path.GetExtension(projectPath));
+    if (binding is null || !binding.CanSetStartupFile(sourcePath))
+      throw new InvalidDataException("Choose a supported startup file for this project.");
+
+    var root = ReadRoot(projectPath, "Project");
+    var project = ReadProject(projectPath, root);
+    if (PathComparer.Equals(project.EntryPath, sourcePath))
+      return project;
+
+    var directory = Path.GetDirectoryName(projectPath)!;
+    var listed = new HashSet<string>(PathComparer);
+    foreach (var file in root.Elements("File"))
+      listed.Add(ResolvePath(directory, Required(file, "Path")));
+
+    if (!listed.Contains(sourcePath))
+      throw new InvalidDataException("The selected startup file is no longer listed in this project.");
+
+    // Some manifests list the original script only in the entry declaration.
+    if (!listed.Contains(project.EntryPath))
+      AppendProjectFile(root, RelativePath(projectPath, project.EntryPath));
+
+    var entry = root.Element(binding.EntryElement)!;
+    var relative = RelativePath(projectPath, sourcePath);
+    if (entry.Attribute("Path") is { } attribute)
+      attribute.Value = relative;
+    else
+      entry.Value = relative;
+
+    var updated = ReadProject(projectPath, root);
+    WriteManifest(projectPath, root);
+    return updated;
+  }
+
   /// <summary>Saves the startup project and returns the resolved build settings.</summary>
   /// <param name="solutionPath">The open solution file.</param>
   /// <param name="projectPath">The absolute path of a project listed in the solution.</param>
@@ -165,6 +197,19 @@ internal sealed partial class ProjectWorkspaceLoader
     }
 
     throw new InvalidDataException("The selected startup project is no longer listed in the solution.");
+  }
+
+  /// <summary>Appends a `File` element with a `Path` attribute to the specified XML element.</summary>
+  /// <remarks>If the last node is trailing whitespace text, inserts the new element before it and preserves line indentation.</remarks>
+  /// <param name="root">The XML element to append the `File` element to.</param>
+  /// <param name="name">The value to assign to the `Path` attribute.</param>
+  private static void AppendProjectFile(XElement root, string name)
+  {
+    var item = new XElement("File", new XAttribute("Path", name));
+    if (root.LastNode is XText trailing && string.IsNullOrWhiteSpace(trailing.Value))
+      trailing.AddBeforeSelf(new XText("\n  "), item);
+    else
+      root.Add(item);
   }
 
   /// <summary>Converts a referenced file to a portable path relative to its solution.</summary>

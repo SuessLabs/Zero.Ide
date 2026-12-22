@@ -15,6 +15,7 @@ public sealed class WorkspaceNode : ViewModelBase
   private string _errorMessage = string.Empty;
   private bool _isExpanded;
   private bool _isRenaming;
+  private bool _isStartupFile;
   private bool _isStartupProject;
   private bool _loaded;
   private bool _loading;
@@ -72,6 +73,12 @@ public sealed class WorkspaceNode : ViewModelBase
 
   /// <summary>Gets or sets whether the filename is being edited inline in the workspace tree.</summary>
   public bool IsRenaming { get => _isRenaming; set => SetProperty(ref _isRenaming, value); }
+
+  /// <summary>Gets whether this source is its project's startup file.</summary>
+  public bool IsStartupFile { get => _isStartupFile; internal set => SetProperty(ref _isStartupFile, value); }
+
+  /// <summary>The owning project for sources eligible for startup selection.</summary>
+  internal WorkspaceNode? StartupFileOwner { get; init; }
 
   /// <summary>Gets whether this project is the current build-and-run target.</summary>
   public bool IsStartupProject { get => _isStartupProject; internal set => SetProperty(ref _isStartupProject, value); }

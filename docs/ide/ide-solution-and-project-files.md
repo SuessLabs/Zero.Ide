@@ -48,6 +48,8 @@ Open a folder and choose **File > Save as Solution...** to collect its Zero proj
 
 ## NSIS project (.nsisproj)
 
+### Configuring
+
 Under **Tools > Options > Compilers > NSIS**, use **...** to select the folder containing `makensis.exe`. **Download** opens the [NSIS download page](https://nsis.sourceforge.io/Download).
 
 ```xml
@@ -58,9 +60,16 @@ Under **Tools > Options > Compilers > NSIS**, use **...** to select the folder c
 </Project>
 ```
 
-Use exactly one `Startup` element with a project-relative script path. The equivalent attribute form is `<Startup Path="setup.nsi" />`. Additional `File` elements list files in Solution Explorer. The NSIS Add-In provides highlighting and IntelliSense for `.nsi`, `.nsh`, and `.nsl` files.
+### Building Projects
 
 On Windows, **F5** compiles the startup script and launches the installer specified by its `OutFile` directive after a successful build. With no project open, **F5** uses the active saved `.nsi` file. Use **Build** to compile without launching.
+
+
+### Setting Startup File
+
+Right-click an `.nsi` file in Solution Explorer and choose **Set as Startup File**. The script appears in bold and the IDE saves the change in the `.nsisproj` file. **F5** uses the new script immediately if its project is the startup project.
+
+Use exactly one `Startup` element with a project-relative script path. The equivalent attribute form is `<Startup Path="setup.nsi" />`. Additional `File` elements list files in Solution Explorer. The NSIS Add-In provides highlighting and IntelliSense for `.nsi`, `.nsh`, and `.nsl` files.
 
 ## Zero Project (.ZPROJ)
 

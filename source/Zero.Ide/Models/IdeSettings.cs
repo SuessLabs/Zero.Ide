@@ -17,9 +17,9 @@ public sealed record IdeSettings
 
   public IdeTheme Theme { get; init; } = IdeTheme.System;
 
-  public string FontFamily { get; init; } = "Cascadia Code, Consolas, Menlo, monospace";
+  public string FontFamily { get; init; } = "Cascadia Mono, Consolas, Menlo, monospace";
 
-  public double FontSize { get; init; } = 14;
+  public double FontSize { get; init; } = 12;
 
   public int IndentationSize { get; init; } = 2;
 

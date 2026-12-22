@@ -29,12 +29,16 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <param name="setStartupProject">The optional callback that persists the selected startup project.</param>
   /// <param name="newFile">The shared File menu command for adding a file to the selected project.</param>
   /// <param name="isProject">Checks a loose file against the registered project formats.</param>
+  /// <param name="setStartupFile">Persists a startup source in the selected file's project.</param>
   public SolutionExplorerViewModel(
     DelegateCommand openFolder, Func<string, Task> openFile,
     Func<WorkspaceNode, string, Task>? renameFile = null,
     Func<string, Task>? revealFile = null,
-    DelegateCommand? openProjectOrFile = null, Func<WorkspaceNode, Task>? setStartupProject = null, DelegateCommand? newFile = null,
-    Func<string, bool>? isProject = null)
+    DelegateCommand? openProjectOrFile = null,
+    Func<WorkspaceNode, Task>? setStartupProject = null,
+    DelegateCommand? newFile = null,
+    Func<string, bool>? isProject = null,
+    Func<WorkspaceNode, Task>? setStartupFile = null)
   {
     Id = "SolutionExplorer";
     Title = "Solution Explorer";
@@ -71,8 +75,15 @@ public sealed class SolutionExplorerViewModel : Tool
     }, node => renameFile is not null && IsFile(node));
 
     CmdCancelRename = new DelegateCommand<WorkspaceNode>(CancelRename);
+
     CmdRevealItem = new AsyncDelegateCommand<WorkspaceNode>(
       async node => await revealFile!(node.Path), node => revealFile is not null && IsFile(node));
+
+    CmdSetStartupFile = new AsyncDelegateCommand<WorkspaceNode>(
+      async node => await setStartupFile!(node),
+      node => setStartupFile is not null && node?.StartupFileOwner is not null)
+      .ObservesProperty(() => SelectedNode);
+
     CmdSetStartupProject = new AsyncDelegateCommand<WorkspaceNode>(
       async node => await setStartupProject!(node),
       node => setStartupProject is not null && SolutionPath is not null && node is { IsProject: true })
@@ -87,6 +98,8 @@ public sealed class SolutionExplorerViewModel : Tool
 
   /// <summary>Gets whether a folder can be saved as a new solution.</summary>
   public bool CanSaveFolderAsSolution => IsFolderOpen;
+
+  public bool CanSetStartupFile => SelectedNode?.StartupFileOwner is not null;
 
   /// <summary>Gets whether the selected project belongs to an open solution.</summary>
   public bool CanSetStartupProject => SelectedNode is { IsProject: true } && SolutionPath is not null;
@@ -118,6 +131,9 @@ public sealed class SolutionExplorerViewModel : Tool
 
   /// <summary>Gets the command that reveals the selected workspace file in the native file manager.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdRevealItem { get; }
+
+  /// <summary>Gets the command that sets a workspace node as the startup file.</summary>
+  public AsyncDelegateCommand<WorkspaceNode> CmdSetStartupFile { get; }
 
   /// <summary>Gets the command that makes a solution project the F5 target.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdSetStartupProject { get; }
@@ -154,6 +170,7 @@ public sealed class SolutionExplorerViewModel : Tool
 
       OnPropertyChanged(nameof(IsSolutionSelected));
       OnPropertyChanged(nameof(IsManifestSelected));
+      OnPropertyChanged(nameof(CanSetStartupFile));
       OnPropertyChanged(nameof(CanSetStartupProject));
       OnPropertyChanged(nameof(CanAddFile));
       OnPropertyChanged(nameof(SaveManifestHeader));

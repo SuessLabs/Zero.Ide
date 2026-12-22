@@ -351,6 +351,50 @@ public class BuildTests
   }
 
   [TestMethod]
+  public async Task NsisStartupFileIsScopedToItsProjectAsync() => await HeadlessTest.RunAsync(async () =>
+  {
+    var fixture = Directory.CreateTempSubdirectory();
+    try
+    {
+      var solution = Path.Combine(fixture.FullName, "Demo.zero");
+      var project = Path.Combine(fixture.FullName, "Installer.nsisproj");
+      File.WriteAllText(solution, """
+        <Solution StartupProject="App.zproj">
+          <Project Path="App.zproj" />
+          <Project Path="Installer.nsisproj" />
+        </Solution>
+        """);
+      File.WriteAllText(Path.Combine(fixture.FullName, "App.zproj"), """<Project><Entry Path="main.zasm" /></Project>""");
+      File.WriteAllText(Path.Combine(fixture.FullName, "main.zasm"), "start: ret");
+      File.WriteAllText(project, """
+        <Project>
+          <Startup Path="setup.nsi" />
+          <File Path="setup.nsi" />
+          <File Path="tools/Other.NSI" />
+        </Project>
+        """);
+
+      using var shell = new MainWindowViewModel(CreateEditor(), CreateDialogs(null).Object);
+      await shell.OpenWorkspaceFileAsync(solution);
+      var explorer = shell.SolutionExplorer;
+      var projects = explorer.Roots.Single().Children;
+      var script = projects[1].Children.Single(file => file.Name == "Other.NSI");
+      explorer.SelectedNode = script;
+      await explorer.CmdSetStartupFile.Execute(script, null);
+      Assert.IsTrue(script.IsStartupFile);
+      Assert.IsTrue(projects[0].IsStartupProject);
+      Assert.AreEqual("start: ret", shell.Editor.ReadProjectEntryText?.Invoke());
+      var root = XDocument.Load(project).Root!;
+      Assert.AreEqual("tools/Other.NSI", (string?)root.Element("Startup")!.Attribute("Path"));
+      Assert.HasCount(2, root.Elements("File").ToList());
+    }
+    finally
+    {
+      fixture.Delete(true);
+    }
+  });
+
+  [TestMethod]
   public void NsisProjectRequiresOneStartupScript()
   {
     var fixture = Directory.CreateTempSubdirectory();
@@ -421,7 +465,7 @@ public class BuildTests
       var entry = Path.Combine(fixture.FullName, "main script.nsi");
       var output = Path.Combine(fixture.FullName, "Custom Setup.exe");
 
-      File.WriteAllText(project, """<Project><File Path="other.nsi"/><Startup>main script.nsi</Startup></Project>""");
+      File.WriteAllText(project, """<Project><File Path="main script.nsi"/><Startup>other.nsi</Startup><File Path="common.nsh"/></Project>""");
       File.WriteAllText(Path.Combine(fixture.FullName, "other.nsi"), "!error Wrong script");
       File.WriteAllText(entry, "OutFile \"Custom Setup.exe\"\nRequestExecutionLevel user\nSection\nSectionEnd\n");
 
@@ -442,6 +486,22 @@ public class BuildTests
         compilerService: real ? new CompilerService(host) : compiler.Object, programRunner: runner.Object);
 
       await shell.OpenWorkspaceFileAsync(project);
+      var explorer = shell.SolutionExplorer;
+      var files = explorer.Roots.Single().Children;
+      var original = files.Single(file => file.IsStartupFile);
+      Assert.AreEqual("other.nsi", original.Name);
+      explorer.SelectedNode = files.Single(file => file.Name == "common.nsh");
+      Assert.IsFalse(explorer.CanSetStartupFile);
+      var selected = files.Single(file => file.Path == entry);
+      explorer.SelectedNode = selected;
+      Assert.IsTrue(explorer.CanSetStartupFile);
+      await explorer.CmdSetStartupFile.Execute(selected, null);
+      Assert.IsFalse(original.IsStartupFile);
+      Assert.IsTrue(selected.IsStartupFile);
+      Assert.AreEqual("main script.nsi", XDocument.Load(project).Root!.Element("Startup")!.Value);
+      var reopened = AddinHost.Default.Workspaces.Load(project);
+      Assert.AreEqual(entry, reopened.Root.Children.Single(file => file.IsStartupFile).Path);
+      Assert.Contains(original.Path, reopened.StartupProject!.Files);
       Assert.IsTrue(shell.CmdStart.CanExecute(), shell.Status);
 
       await ExecuteAsync(shell, shell.CmdStart);

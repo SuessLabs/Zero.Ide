@@ -171,7 +171,7 @@ public partial class MainWindowViewModel
     {
       if (target != null)
       {
-        target.Children.Add(new WorkspaceNode(path, false));
+        target.Children.Add(Workspaces.ProjectFileNode(target, path));
         target.IsExpanded = true;
 
         if (target.IsStartupProject && _startupProject is { } startup)
@@ -458,6 +458,34 @@ public partial class MainWindowViewModel
 
     RaisePropertyChanged(nameof(HasBuildTarget));
     RaiseStartGesturesChanged();
+  }
+
+  /// <summary>Changes the selected script without switching the solution's startup project.</summary>
+  private async Task SetWorkspaceStartupFileAsync(WorkspaceNode node)
+  {
+    if (IsBusy || IsDebugging || node.StartupFileOwner is not { } owner)
+      return;
+
+    IsBusy = true;
+    try
+    {
+      var project = await Task.Run(() => Workspaces.SaveStartupFile(owner.Path, node.Path));
+      foreach (var child in owner.Children)
+        child.IsStartupFile = ReferenceEquals(child, node);
+
+      if (owner.IsStartupProject)
+        SetStartupProject(project, manifestOpen: true);
+
+      Status = $"Startup file set to {node.Name}";
+    }
+    catch (Exception ex)
+    {
+      await _dialogs.ShowMessageAsync("Unable to set startup file", ex.Message);
+    }
+    finally
+    {
+      IsBusy = false;
+    }
   }
 
   /// <summary>Persists a project context-menu selection and updates the F5 target.</summary>
