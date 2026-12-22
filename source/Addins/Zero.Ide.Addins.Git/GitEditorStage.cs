@@ -292,24 +292,20 @@ internal static partial class GitEditorStage
     if (!File.Exists(filePath) || await File.ReadAllTextAsync(filePath, token).ConfigureAwait(false) != savedText)
       return null;
 
-    var index = await GitStatus
-      .RunAsync(root, ["--literal-pathspecs", "ls-files", "--unmerged", "-z", "--", relative], token)
-      .ConfigureAwait(false);
+    // These commands read separate parts of the snapshot. GitStatus disables optional index writes.
+    var readIndex = GitStatus.RunAsync(root, ["ls-files", "--unmerged", "-z", "--", relative], token);
+    var readHead = GitStatus.RunAsync(root, ["show", "HEAD:" + relative], token);
+    var readStaged = GitStatus.RunAsync(root, [.. DiffArguments, "--cached", "--", relative], token);
+    var readUnstaged = GitStatus.RunAsync(root, [.. DiffArguments, "--", relative], token);
+    var results = await Task.WhenAll(readIndex, readHead, readStaged, readUnstaged).ConfigureAwait(false);
+
+    var index = results[0];     // Read index state to check for unmerged entries; may fail if the file is untracked.
+    var head = results[1];      // Read HEAD content for the baseline state; may fail if the file is untracked.
+    var staged = results[2];    // Read staged diff output; may be empty if no staged changes exist.
+    var unstaged = results[3];  // Read unstaged diff output; may be empty if no unstaged changes exist.
 
     if (index.ExitCode != 0 || index.Output.Length > 0)
       return null;
-
-    var head = await GitStatus
-      .RunAsync(root, ["show", "HEAD:" + relative], token)
-      .ConfigureAwait(false);
-
-    var staged = await GitStatus
-      .RunAsync(root, ["--literal-pathspecs", .. DiffArguments, "--cached", "--", relative], token)
-      .ConfigureAwait(false);
-
-    var unstaged = await GitStatus
-      .RunAsync(root, ["--literal-pathspecs", .. DiffArguments, "--", relative], token)
-      .ConfigureAwait(false);
 
     if (staged.ExitCode != 0 || unstaged.ExitCode != 0)
       return null;
@@ -317,7 +313,7 @@ internal static partial class GitEditorStage
     if (head.ExitCode != 0 && staged.Output.Length == 0 && unstaged.Output.Length == 0)
     {
       var untracked = await GitStatus
-        .RunAsync(root, ["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", relative], token)
+        .RunAsync(root, ["ls-files", "--others", "--exclude-standard", "-z", "--", relative], token)
         .ConfigureAwait(false);
 
       if (untracked.ExitCode != 0 || untracked.Output.Length == 0)
@@ -338,7 +334,10 @@ internal static partial class GitEditorStage
   {
     var start = int.Parse(match.Groups[name].Value, CultureInfo.InvariantCulture);
     var countGroup = match.Groups[name + "Count"];
-    var count = countGroup.Success ? int.Parse(countGroup.Value, CultureInfo.InvariantCulture) : 1;
+    var count = countGroup.Success
+      ? int.Parse(countGroup.Value, CultureInfo.InvariantCulture)
+      : 1;
+
     if (count > 0)
       start--;
 

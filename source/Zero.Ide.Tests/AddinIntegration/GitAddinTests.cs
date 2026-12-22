@@ -41,11 +41,7 @@ public class GitAddinTests
     var workspace = Directory.CreateDirectory(Path.Combine(fixture.Path, "workspace with spaces")).FullName;
     var outside = Directory.CreateDirectory(Path.Combine(fixture.Path, "ordinary folder")).FullName;
 
-    await RunGitAsync(workspace, "init", "--initial-branch=topic");
-    await RunGitAsync(workspace, "config", "user.name", "IDE Test");
-    await RunGitAsync(workspace, "config", "user.email", "ide@example.invalid");
-    await RunGitAsync(workspace, "config", "commit.gpgsign", "false");
-    await RunGitAsync(workspace, "config", "core.hooksPath", Path.Combine(fixture.Path, "no-hooks"));
+    await InitializeRepositoryAsync(workspace);
 
     File.WriteAllText(Path.Combine(workspace, "tracked.zasm"), "ret");
     File.WriteAllText(Path.Combine(workspace, "old name.zasm"), "nop");
@@ -67,19 +63,26 @@ public class GitAddinTests
       .Single(item => item.Label == "Git");
 
     var baseline = host.GetEditorChangeBaselineProvider();
+
     Assert.IsNotNull(baseline);
-    Assert.AreEqual("ret", await baseline.ReadBaselineAsync(Path.Combine(workspace, "tracked.zasm"), default));
-    Assert.AreEqual(string.Empty, await baseline.ReadBaselineAsync(Path.Combine(workspace, "café.zasm"), default));
-    Assert.AreEqual("nop", await baseline.ReadBaselineAsync(Path.Combine(workspace, "new name.zasm"), default));
-    Assert.IsNull(await baseline.ReadBaselineAsync(Path.Combine(outside, "local.zasm"), default));
+
+    var baselines = await Task.WhenAll(
+      baseline.ReadBaselineAsync(Path.Combine(workspace, "tracked.zasm"), default),
+      baseline.ReadBaselineAsync(Path.Combine(workspace, "café.zasm"), default),
+      baseline.ReadBaselineAsync(Path.Combine(workspace, "new name.zasm"), default),
+      baseline.ReadBaselineAsync(Path.Combine(outside, "local.zasm"), default));
+
+    Assert.AreSequenceEqual(["ret", string.Empty, "nop", null], baselines);
 
     await HeadlessTest.RunAsync(async () =>
     {
       using var events = new IdeEventService();
       var dialogs = new Mock<IEditorDialogService>();
       dialogs.SetupSequence(d => d.OpenFolderAsync()).ReturnsAsync(workspace).ReturnsAsync(outside);
+
       using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
       var context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
+
       var window = new Window
       {
         Width = 1000,
@@ -201,12 +204,7 @@ public class GitAddinTests
   {
     using var fixture = new TemporaryDirectory();
     var root = fixture.Path;
-    await RunGitAsync(root, "init");
-    await RunGitAsync(root, "config", "user.name", "IDE Test");
-    await RunGitAsync(root, "config", "user.email", "ide@example.invalid");
-    await RunGitAsync(root, "config", "commit.gpgsign", "false");
-    await RunGitAsync(root, "config", "core.hooksPath", Path.Combine(root, "no-hooks"));
-    await RunGitAsync(root, "config", "core.autocrlf", "false");
+    await InitializeRepositoryAsync(root);
 
     const string name = "file with spaces.zasm";
     var path = Path.Combine(root, name);
@@ -222,11 +220,16 @@ public class GitAddinTests
     host.Discover(Path.Combine(root, "registry"), AppContext.BaseDirectory, Path.Combine(root, "packages"));
     Assert.IsInstanceOfType<IEditorChangeStageProvider>(host.GetEditorChangeBaselineProvider());
     var provider = (IEditorChangeStageProvider)host.GetEditorChangeBaselineProvider()!;
+
     EditorChangeRange deletion = new(4, 5, 5, 5);
     EditorChangeRange addition = new(0, 1, 0, 2);
 
-    var first = await provider.GetStageActionsAsync(path, baseline, saved, addition, default);
-    var last = await provider.GetStageActionsAsync(path, baseline, saved, deletion, default);
+    var initial = await Task.WhenAll(
+      provider.GetStageActionsAsync(path, baseline, saved, addition, default),
+      provider.GetStageActionsAsync(path, baseline, saved, deletion, default));
+
+    var first = initial[0];
+    var last = initial[1];
     Assert.IsNotNull(first?.Stage);
     Assert.IsNotNull(last?.Stage);
 
@@ -326,6 +329,30 @@ public class GitAddinTests
 
     var text = item.GetVisualDescendants().OfType<TextBlock>().First(block => block.Text == label);
     return (item, text.TranslatePoint(new Point(5, text.Bounds.Height / 2), window)!.Value);
+  }
+
+  /// <summary>
+  ///   Initializes a Git repository in the specified directory and appends local configuration for
+  ///   user identity, commit signing, and core Git behavior.
+  /// </summary>
+  /// <remarks>Appends settings to the repository's <c>.git/config</c> file after initialization.</remarks>
+  /// <param name="directory">The path to the working directory where the repository is initialized.</param>
+  /// <returns>A task that represents the asynchronous initialization operation.</returns>
+  private static async Task InitializeRepositoryAsync(string directory)
+  {
+    await RunGitAsync(directory, "init", "--initial-branch=topic", "--template=");
+    File.AppendAllText(Path.Combine(directory, ".git", "config"), """
+      [user]
+        name = IDE Test
+        email = ide@example.invalid
+      [commit]
+        gpgsign = false
+      [core]
+        hooksPath = .git/no-hooks
+        autocrlf = false
+        fsmonitor = false
+
+      """);
   }
 
   /// <summary>Double-clicks a rendered file leaf and waits for its diff to appear in the document dock.</summary>
