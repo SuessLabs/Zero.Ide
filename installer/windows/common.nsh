@@ -12,9 +12,29 @@ SetCompressor /SOLID lzma
 
 !if "${PRODUCT}" == "Cli"
   !define PRODUCT_DIR "bin"
+  !define PRODUCT_NAME "Zero CLI"
 !else
   !define PRODUCT_DIR "ide"
+  !define PRODUCT_NAME "Zero IDE"
 !endif
+
+!define PUBLISHER "Xeno Innovations"
+!define AUTHOR "Damian Suess"
+!define /date COPYRIGHT_YEAR "%Y"
+BrandingText "${PUBLISHER} - Created by ${AUTHOR}"
+
+; Windows requires four numeric components. Pad three-part package versions.
+!searchparse "${VERSION}.0." "" V_MAJOR "." V_MINOR "." V_REVISION "." V_BUILD "."
+VIProductVersion "${V_MAJOR}.${V_MINOR}.${V_REVISION}.${V_BUILD}"
+VIAddVersionKey /LANG=1033 "ProductName" "${PRODUCT_NAME}"
+VIAddVersionKey /LANG=1033 "FileDescription" "${PRODUCT_NAME} Setup"
+VIAddVersionKey /LANG=1033 "CompanyName" "${PUBLISHER}"
+VIAddVersionKey /LANG=1033 "Publisher" "${PUBLISHER}"
+VIAddVersionKey /LANG=1033 "Author" "${AUTHOR}"
+VIAddVersionKey /LANG=1033 "Comments" "Created by ${AUTHOR}"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright ${U+00A9} Xeno Innovations, Inc. 2001-${COPYRIGHT_YEAR}"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 
 InstallDir "$PROGRAMFILES64\SuessLabs\Zero"
 InstallDirRegKey HKLM "Software\SuessLabs\Zero\Cli" "InstallLocation"
@@ -117,7 +137,8 @@ FunctionEnd
   WriteRegStr HKLM "Software\SuessLabs\Zero\${PRODUCT}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\SuessLabs.Zero.${PRODUCT}" "DisplayName" "Zero ${PRODUCT}"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\SuessLabs.Zero.${PRODUCT}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\SuessLabs.Zero.${PRODUCT}" "Publisher" "SuessLabs"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\SuessLabs.Zero.${PRODUCT}" "Publisher" "${PUBLISHER}"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\SuessLabs.Zero.${PRODUCT}" "Contact" "${AUTHOR}"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\SuessLabs.Zero.${PRODUCT}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\SuessLabs.Zero.${PRODUCT}" "UninstallString" '$\"$INSTDIR\${PRODUCT_DIR}\Uninstall-Zero.${PRODUCT}.exe$\"'
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\SuessLabs.Zero.${PRODUCT}" "QuietUninstallString" '$\"$INSTDIR\${PRODUCT_DIR}\Uninstall-Zero.${PRODUCT}.exe$\" /S'
