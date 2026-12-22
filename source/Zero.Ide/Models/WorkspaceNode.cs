@@ -18,7 +18,7 @@ public sealed class WorkspaceNode : ViewModelBase
   private bool _isRenaming;
   private bool _isStartupProject;
   private bool _loaded;
-  private bool _loading;
+  private Task? _loading;
   private string _name = string.Empty;
   private string _path = string.Empty;
   private string _renameText = string.Empty;
@@ -113,13 +113,55 @@ public sealed class WorkspaceNode : ViewModelBase
   /// <summary>The project that declares this source, independent of its location on disk.</summary>
   internal WorkspaceNode? ProjectOwner { get; init; }
 
-  public async Task LoadChildrenAsync()
+  public Task LoadChildrenAsync()
   {
-    if (!CanExpand || _loaded || _loading)
-      return;
+    if (!CanExpand || _loaded)
+      return Task.CompletedTask;
 
-    _loading = true;
+    if (_loading is not { IsCompleted: false })
+      _loading = ReadChildrenAsync();
 
+    return _loading;
+  }
+
+  /// <summary>Updates the file node after its underlying file has been renamed without rebuilding the expanded tree.</summary>
+  /// <param name="path">The renamed file's fully qualified path.</param>
+  public void UpdateFilePath(string path)
+  {
+    Path = path;
+    Name = System.IO.Path.GetFileName(path);
+    RaisePropertyChanged(nameof(DisplayName));
+    RaisePropertyChanged(nameof(FileExtension));
+  }
+
+  /// <summary>Creates a tree group whose children come from a manifest instead of a directory scan.</summary>
+  /// <param name="path">The manifest or directory represented by the group.</param>
+  /// <param name="name">The label shown in Solution Explorer.</param>
+  /// <param name="children">The manifest's child entries in display order.</param>
+  /// <returns>The expanded group node.</returns>
+  internal static WorkspaceNode CreateGroup(string path, string name, IEnumerable<WorkspaceNode> children)
+  {
+    var group = new WorkspaceNode(path, true, canExpand: false) { Name = name, IsExpanded = true };
+    foreach (var child in children)
+      group.Children.Add(child);
+
+    return group;
+  }
+
+  /// <summary>Reloads the drop destination after any pending directory scan finishes.</summary>
+  internal async Task RefreshFolderAsync()
+  {
+    if (_loading is not null)
+      await _loading;
+
+    _loaded = false;
+    await LoadChildrenAsync();
+    IsExpanded = true;
+  }
+
+  /// <summary>Enumerates physical children and replaces the loading placeholder on the UI thread.</summary>
+  private async Task ReadChildrenAsync()
+  {
     try
     {
       // Enumerate only the expanded directory, off the UI thread. Never recurse into links.
@@ -156,33 +198,5 @@ public sealed class WorkspaceNode : ViewModelBase
       Children.Clear();
       ErrorMessage = ex.Message;
     }
-    finally
-    {
-      _loading = false;
-    }
-  }
-
-  /// <summary>Updates the file node after its underlying file has been renamed without rebuilding the expanded tree.</summary>
-  /// <param name="path">The renamed file's fully qualified path.</param>
-  public void UpdateFilePath(string path)
-  {
-    Path = path;
-    Name = System.IO.Path.GetFileName(path);
-    RaisePropertyChanged(nameof(DisplayName));
-    RaisePropertyChanged(nameof(FileExtension));
-  }
-
-  /// <summary>Creates a tree group whose children come from a manifest instead of a directory scan.</summary>
-  /// <param name="path">The manifest or directory represented by the group.</param>
-  /// <param name="name">The label shown in Solution Explorer.</param>
-  /// <param name="children">The manifest's child entries in display order.</param>
-  /// <returns>The expanded group node.</returns>
-  internal static WorkspaceNode CreateGroup(string path, string name, IEnumerable<WorkspaceNode> children)
-  {
-    var group = new WorkspaceNode(path, true, canExpand: false) { Name = name, IsExpanded = true };
-    foreach (var child in children)
-      group.Children.Add(child);
-
-    return group;
   }
 }

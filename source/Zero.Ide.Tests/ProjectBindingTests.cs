@@ -151,6 +151,54 @@ public class ProjectBindingTests
     }
   }
 
+  /// <summary>Checks that drop validation and copy failures leave originals, existing files and project metadata intact.</summary>
+  [TestMethod]
+  public void ProjectDropsProtectExistingFilesAndRollBackPartialCopies()
+  {
+    var fixture = Directory.CreateTempSubdirectory("zero-drop-batch-");
+    try
+    {
+      var loader = new ProjectWorkspaceLoader(new ProjectBindings([new ExampleBinding()]));
+      var target = fixture.CreateSubdirectory("project").FullName;
+      var project = Path.Combine(target, "App.exampleproj");
+      const string original = """<Project><Main Path="main.example" /></Project>""";
+      File.WriteAllText(project, original);
+
+      var first = Path.Combine(fixture.FullName, "first.example");
+      var second = Path.Combine(fixture.FullName, "second.example");
+      var invalid = Path.Combine(fixture.FullName, "unsupported.txt");
+      var conflict = Path.Combine(target, "second.example");
+      var copy = Path.Combine(target, "first.example");
+
+      File.WriteAllText(first, "first");
+      File.WriteAllText(second, "second");
+      File.WriteAllText(invalid, "unsupported");
+      File.WriteAllText(conflict, "keep");
+
+      Assert.ThrowsExactly<InvalidDataException>(() => loader.AddExistingFiles(project, [first, invalid], target));
+      Assert.ThrowsExactly<IOException>(() => loader.AddExistingFiles(project, [first, second], target));
+      Assert.IsFalse(File.Exists(copy));
+      Assert.AreEqual("keep", File.ReadAllText(conflict));
+      Assert.AreEqual(original, File.ReadAllText(project));
+
+      File.Delete(conflict);
+      using (File.Open(second, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        Assert.Throws<IOException>(() => loader.AddExistingFiles(project, [first, second], target));
+
+      Assert.IsFalse(File.Exists(copy));
+      Assert.IsFalse(File.Exists(conflict));
+      Assert.AreEqual(original, File.ReadAllText(project));
+      Assert.AreEqual("first", File.ReadAllText(first));
+      Assert.AreEqual("second", File.ReadAllText(second));
+      Assert.HasCount(1, loader.AddExistingFiles(project, [first, first], target));
+      Assert.IsEmpty(loader.AddExistingFiles(project, [copy], target));
+    }
+    finally
+    {
+      fixture.Delete(true);
+    }
+  }
+
   /// <summary>Supplies a file format unrelated to either bundled language.</summary>
   private sealed class ExampleBinding : IProjectBinding
   {

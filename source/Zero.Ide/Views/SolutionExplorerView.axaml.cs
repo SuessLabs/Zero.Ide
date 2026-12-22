@@ -11,6 +11,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Zero.Ide.Addins;
@@ -25,6 +26,7 @@ public partial class SolutionExplorerView : UserControl
   /// <summary>Shares the same icon across all visible rows of each file type.</summary>
   public static readonly FuncValueConverter<string?, IImage> FileIcon = CreateFileIconConverter();
 
+  private TreeViewItem? _dropTarget;
   private WorkspaceNode? _lastClickedNode;
   private ulong _lastClickTimestamp;
 
@@ -32,6 +34,9 @@ public partial class SolutionExplorerView : UserControl
   {
     InitializeComponent();
     WorkspaceTree.AddHandler(PointerPressedEvent, OnTreePointerPressed, RoutingStrategies.Tunnel);
+    DragDrop.AddDragOverHandler(WorkspaceTree, OnDragOver);
+    DragDrop.AddDragLeaveHandler(WorkspaceTree, OnDragLeave);
+    DragDrop.AddDropHandler(WorkspaceTree, OnDropAsync);
   }
 
   /// <summary>Maps Zero file extensions to the installer icons and supplies folder and document fallbacks.</summary>
@@ -95,6 +100,67 @@ public partial class SolutionExplorerView : UserControl
   {
     using var stream = AssetLoader.Open(new Uri($"avares://Zero.Ide/Assets/FileIcons/{name}.ico"));
     return new Bitmap(stream);
+  }
+
+  /// <summary>Checks the row under the pointer without reading file contents or changing selection.</summary>
+  /// <param name="e">Drag event containing the hit visual and available formats.</param>
+  private TreeViewItem? GetDropTarget(DragEventArgs e)
+  {
+    if (DataContext is not SolutionExplorerViewModel model || !e.DataTransfer.Contains(DataFormat.File) ||
+        (e.DragEffects & DragDropEffects.Copy) == 0)
+      return null;
+
+    for (var visual = e.Source as Visual; visual is not null && visual != WorkspaceTree; visual = visual.GetVisualParent())
+      if (visual is TreeViewItem item)
+        return item.DataContext is WorkspaceNode node && model.CanDropFiles(node) ? item : null;
+
+    return null;
+  }
+
+  /// <summary>Clears feedback when a drag leaves the tree or is canceled.</summary>
+  /// <param name="sender">Workspace tree.</param>
+  /// <param name="e">Drag leave notification.</param>
+  private void OnDragLeave(object? sender, DragEventArgs e) => SetDropTarget(null);
+
+  /// <summary>Offers copy feedback only for eligible tree rows.</summary>
+  /// <param name="sender">Workspace tree.</param>
+  /// <param name="e">Current drag operation.</param>
+  private void OnDragOver(object? sender, DragEventArgs e)
+  {
+    SetDropTarget(GetDropTarget(e));
+    e.DragEffects = _dropTarget is null ? DragDropEffects.None : DragDropEffects.Copy;
+    e.Handled = true;
+  }
+
+  /// <summary>Captures the entire local file batch before the native drag operation ends.</summary>
+  /// <param name="sender">Workspace tree.</param>
+  /// <param name="e">Drop location and transferred storage items.</param>
+  private async void OnDropAsync(object? sender, DragEventArgs e)
+  {
+    SetDropTarget(null);
+    var item = GetDropTarget(e);
+    e.Handled = true;
+    e.DragEffects = DragDropEffects.None;
+
+    if (item?.DataContext is not WorkspaceNode target ||
+        DataContext is not SolutionExplorerViewModel model ||
+        e.DataTransfer.TryGetFiles() is not { } files)
+      return;
+
+    var paths = new List<string>();
+    foreach (var file in files)
+    {
+      if (file is not IStorageFile || file.TryGetLocalPath() is not { } path)
+        return;
+
+      paths.Add(path);
+    }
+
+    if (paths.Count == 0)
+      return;
+
+    e.DragEffects = DragDropEffects.Copy;
+    await model.DropFilesAsync(target, paths);
   }
 
   /// <summary>Opens a double-clicked file while leaving filename editing and folder expansion to their own controls.</summary>
@@ -234,5 +300,17 @@ public partial class SolutionExplorerView : UserControl
     _lastClickedNode = null;
     if (point.Properties.IsRightButtonPressed)
       WorkspaceTree.SelectedItem = null;
+  }
+
+  /// <summary>Highlights only the active drop destination.</summary>
+  /// <param name="target">Hovered row or null when leaving the tree.</param>
+  private void SetDropTarget(TreeViewItem? target)
+  {
+    if (ReferenceEquals(target, _dropTarget))
+      return;
+
+    _dropTarget?.Classes.Remove("file-drop-target");
+    _dropTarget = target;
+    _dropTarget?.Classes.Add("file-drop-target");
   }
 }

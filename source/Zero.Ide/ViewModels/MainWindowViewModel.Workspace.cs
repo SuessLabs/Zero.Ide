@@ -165,14 +165,7 @@ public partial class MainWindowViewModel
       return;
 
     var added = await Task.Run(() => Workspaces.AddExistingFiles(target.Path, paths));
-    if (added.Count == 0)
-    {
-      Status = $"Selected files already belong to {target.Name}";
-      return;
-    }
-
     ShowAddedFiles(target, added);
-    Status = added.Count == 1 ? $"Added {Path.GetFileName(added[0])} to {target.Name}" : $"Added {added.Count} files to {target.Name}";
   }
 
   /// <summary>Closes workspace tabs and returns to Welcome only after all save decisions succeed.</summary>
@@ -184,6 +177,37 @@ public partial class MainWindowViewModel
 
     WelcomePageRequested?.Invoke();
     Status = $"Closed {root.Name}";
+  }
+
+  /// <summary>Imports a drop into its owning project without changing the startup project or entry.</summary>
+  /// <param name="project">Project whose manifest receives the new references.</param>
+  /// <param name="target">Project root or physical directory under the pointer.</param>
+  /// <param name="paths">Local files to copy into the destination.</param>
+  private async Task DropProjectFilesAsync(WorkspaceNode project, WorkspaceNode target, IReadOnlyList<string> paths)
+  {
+    if (IsBusy || IsDebugging)
+      return;
+
+    IsBusy = true;
+    try
+    {
+      var directory = target.IsProject ? Path.GetDirectoryName(project.Path)! : target.Path;
+      var added = await Task.Run(() => Workspaces.AddExistingFiles(project.Path, paths, directory));
+      ShowAddedFiles(project, added);
+
+      if (!target.IsProject)
+        await target.RefreshFolderAsync();
+
+      SolutionExplorer.SelectedNode = target;
+    }
+    catch (Exception ex)
+    {
+      await _dialogs.ShowMessageAsync("Unable to add files", ex.Message);
+    }
+    finally
+    {
+      IsBusy = false;
+    }
   }
 
   /// <summary>Opens a template draft or reflects a newly persisted file in the selected project and editor.</summary>
@@ -576,12 +600,20 @@ public partial class MainWindowViewModel
   /// <param name="paths">The file paths to add as child nodes.</param>
   private void ShowAddedFiles(WorkspaceNode target, IReadOnlyList<string> paths)
   {
+    if (paths.Count == 0)
+    {
+      Status = $"Selected files already belong to {target.Name}";
+      return;
+    }
+
     foreach (var path in paths)
       target.Children.Add(Workspaces.ProjectFileNode(target, path));
 
     target.IsExpanded = true;
     if (target.IsStartupProject && _startupProject is { } startup)
       SetStartupProject(startup with { Files = [.. startup.Files, .. paths] }, manifestOpen: true);
+
+    Status = paths.Count == 1 ? $"Added {Path.GetFileName(paths[0])} to {target.Name}" : $"Added {paths.Count} files to {target.Name}";
   }
 
   /// <summary>Shows a loaded or saved workspace and activates its startup target.</summary>
