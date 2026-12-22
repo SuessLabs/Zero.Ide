@@ -55,6 +55,11 @@ public class ZasmHighlightingTests
   [DataRow("mov ch, 0FFh", "ch", "Register")]
   [DataRow("mov rax, [rip + message]", "rip", "Register")]
   [DataRow("mov eax, 0xFE", "0xFE", "Number")]
+  [DataRow("db '0b0000_1111', 0", "0b0000_1111", "String")]
+  [DataRow("db '0xDEAD_BEEF', 0", "0xDEAD_BEEF", "String")]
+  [DataRow("// 0b0000_1111", "0b0000_1111", "Comment")]
+  [DataRow("/* 0xDEAD_BEEF */", "0xDEAD_BEEF", "Comment")]
+  [DataRow("DEAD_BEEFh: ret", "DEAD_BEEFh", "Label")]
   [DataRow("mov eax, FFh", "FFh", "Number")]
   [DataRow("add esp, -42", "-42", "Number")]
   [DataRow(".loop: jnz8 .loop", ".loop", "Label")]
@@ -82,6 +87,57 @@ public class ZasmHighlightingTests
       var offset = text.IndexOf(token, StringComparison.Ordinal);
       var section = highlighter.HighlightLine(1).Sections.LastOrDefault(s => s.Offset <= offset && offset < s.Offset + s.Length);
       Assert.AreEqual(expectedColor, section?.Color.Name, $"Token '{token}', dark theme: {dark}");
+    }
+  }
+
+  [TestMethod]
+  [DataRow("0xDEADBEEF", true)]
+  [DataRow("0xDEAD_BEEF", true)]
+  [DataRow("0Xdead_beef", true)]
+  [DataRow("DEAD_BEEFh", true)]
+  [DataRow("0BEEFh", true)]
+  [DataRow("0B_EEFh", true)]
+  [DataRow("0b00001111", true)]
+  [DataRow("0b0000_1111", true)]
+  [DataRow("0B1111_0000", true)]
+  [DataRow("1000", true)]
+  [DataRow("1_000", true)]
+  [DataRow("-1_000", true)]
+  [DataRow("+1_000", true)]
+  [DataRow("0x", false)]
+  [DataRow("0b", false)]
+  [DataRow("0x_DEAD", false)]
+  [DataRow("0b_1111", false)]
+  [DataRow("0xDEAD_", false)]
+  [DataRow("0b1111_", false)]
+  [DataRow("0xDEAD__BEEF", false)]
+  [DataRow("0b11__11", false)]
+  [DataRow("0b102", false)]
+  [DataRow("0xG0", false)]
+  [DataRow("12__34", false)]
+  [DataRow("_123", false)]
+  [DataRow("123_", false)]
+  [DataRow("value_0b1111", false)]
+  [DataRow("value.0b1111", false)]
+  [DataRow("0xDEAD_BEEF_value", false)]
+  public void NumericLiteralsAreHighlightedAsWholeTokensInBothThemes(string literal, bool expected)
+  {
+    const string prefix = "mov eax, ";
+    foreach (var dark in new[] { true, false })
+    {
+      var document = new TextDocument(prefix + literal);
+      using var highlighter = new DocumentHighlighter(document, EditorHighlighting.GetDefinition(Bundle, dark)!);
+      int numbers = 0;
+      foreach (var section in highlighter.HighlightLine(1).Sections)
+      {
+        if (section.Color.Name != "Number")
+          continue;
+        numbers++;
+        Assert.AreEqual(prefix.Length, section.Offset, $"Literal '{literal}', dark theme: {dark}");
+        Assert.AreEqual(literal.Length, section.Length, $"Literal '{literal}', dark theme: {dark}");
+      }
+
+      Assert.AreEqual(expected ? 1 : 0, numbers, $"Literal '{literal}', dark theme: {dark}");
     }
   }
 
