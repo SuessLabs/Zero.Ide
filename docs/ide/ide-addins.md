@@ -107,7 +107,11 @@ Each `Item` class is a public Avalonia `Control` with a parameterless constructo
 </Extension>
 ```
 
-Click the tomato or its label to start a 25-minute focus session, a 5-minute short break, or a 15-minute long break. The label shows minutes and seconds remaining. **Pause** freezes the countdown and changes to **Resume**. **Stop** and natural expiry return the label to **Pomodoro**.
+Status bar controls can implement `IAddinOptionsConsumer`. Set `OptionsKey` to the options page's `Key`. The IDE calls `ApplyOptions` when the control attaches and whenever settings are saved.
+
+Use **Tools > Options > Environment > Pomodoro** to configure focus, short break, and long break durations. The defaults are 25, 5, and 15 minutes respectively. Enter whole minutes from 1 to 1,440. Choose **Reset** to restore the recommended durations in the three fields. **Apply** and **OK** update the menu immediately. New durations take effect on the next session, leaving running and paused countdowns unchanged.
+
+Click the tomato or its label to start a focus session or break. The label shows minutes and seconds remaining. **Pause** freezes the countdown and changes to **Resume**. **Stop** and natural expiry return the label to **Pomodoro**.
 
 ## Similar Examples
 

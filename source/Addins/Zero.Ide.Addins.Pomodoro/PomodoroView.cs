@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -13,17 +14,22 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Zero.Ide.Extensibility;
 
 namespace Zero.Ide.Addins.Pomodoro;
 
-public sealed class PomodoroView : Button
+public sealed class PomodoroView : Button, IAddinOptionsConsumer
 {
-  private readonly MenuItem _long = new() { Header = $"Take long break ({PomodoroTimer.DurationLongBreak} min)" };
-  private readonly MenuItem _pause = new();
-  private readonly MenuItem _short = new() { Header = $"Take short break ({PomodoroTimer.DurationShortBreak} min)" };
-  private readonly MenuItem _start = new() { Header = $"Start ({PomodoroTimer.DurationFocus} min)" };
+  private const string PomodoroSvg = "Zero.Ide.Addins.Pomodoro.Tomato.svg";
+  private const string StatusPause = "Pause";
+  private const string StatusResume = "Resume";
+
+  private readonly MenuItem _mnuLongBreak = new();
+  private readonly MenuItem _mnuPause = new();
+  private readonly MenuItem _mnuShortBreak = new();
+  private readonly MenuItem _mnuStart = new();
+  private readonly MenuItem _mnuStop = new() { Header = "Stop" };
   private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
-  private readonly MenuItem _stop = new() { Header = "Stop" };
   private readonly DispatcherTimer _ticker = new() { Interval = TimeSpan.FromMilliseconds(250) };
   private readonly PomodoroTimer _timer = new(TimeProvider.System);
 
@@ -44,21 +50,26 @@ public sealed class PomodoroView : Button
 
     ContextMenu = new ContextMenu
     {
-      Items = { _start, _short, _long, new Separator(), _pause, _stop },
+      Items = { _mnuStart, _mnuShortBreak, _mnuLongBreak, new Separator(), _mnuPause, _mnuStop },
     };
 
     // Wire up event handlers for menu item clicks and the ticker tick event.
-    _start.Click += async (_, _) => await UpdateAsync(TimerAction.Start);
-    _short.Click += async (_, _) => await UpdateAsync(TimerAction.ShortBreak);
-    _long.Click += async (_, _) => await UpdateAsync(TimerAction.LongBreak);
-    _pause.Click += async (_, _) => await UpdateAsync(_timer.Running ? TimerAction.Pause : TimerAction.Resume);
-    _stop.Click += async (_, _) => await UpdateAsync(TimerAction.Stop);
+    _mnuStart.Click += async (_, _) => await UpdateAsync(TimerAction.Start);
+    _mnuShortBreak.Click += async (_, _) => await UpdateAsync(TimerAction.ShortBreak);
+    _mnuLongBreak.Click += async (_, _) => await UpdateAsync(TimerAction.LongBreak);
+    _mnuPause.Click += async (_, _) => await UpdateAsync(_timer.Running ? TimerAction.Pause : TimerAction.Resume);
+    _mnuStop.Click += async (_, _) => await UpdateAsync(TimerAction.Stop);
     _ticker.Tick += async (_, _) => await UpdateAsync(null);
 
+    SetDurations(Durations.Default);
     Refresh();
   }
 
+  public string OptionsKey => PomodoroOptions.SectionKey;
+
   protected override Type StyleKeyOverride => typeof(Button);
+
+  public void ApplyOptions(IReadOnlyDictionary<string, string> values) => SetDurations(PomodoroOptions.Read(values));
 
   protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
   {
@@ -83,8 +94,9 @@ public sealed class PomodoroView : Button
   // The embedded SVG uses only filled paths in a 24-unit viewBox.
   private static Viewbox Tomato()
   {
-    using var stream = typeof(PomodoroView).Assembly.GetManifestResourceStream("Zero.Ide.Addins.Pomodoro.Tomato.svg")!;
+    using var stream = typeof(PomodoroView).Assembly.GetManifestResourceStream(PomodoroSvg)!;
     var canvas = new Canvas { Width = 24, Height = 24 };
+
     foreach (var path in XElement.Load(stream).Elements())
     {
       canvas.Children.Add(new Path
@@ -100,10 +112,18 @@ public sealed class PomodoroView : Button
   private void Refresh()
   {
     _status.Text = _timer.Status;
-    _start.IsEnabled = _short.IsEnabled = _long.IsEnabled = _timer.State == PhaseState.Idle;
-    _pause.IsEnabled = _stop.IsEnabled = _timer.State != PhaseState.Idle;
-    _pause.Header = _timer.State == PhaseState.Paused ? "Resume" : "Pause";
+    _mnuStart.IsEnabled = _mnuShortBreak.IsEnabled = _mnuLongBreak.IsEnabled = _timer.State == PhaseState.Idle;
+    _mnuPause.IsEnabled = _mnuStop.IsEnabled = _timer.State != PhaseState.Idle;
+    _mnuPause.Header = _timer.State == PhaseState.Paused ? StatusResume : StatusPause;
     _ticker.IsEnabled = _timer.Running && this.IsAttachedToVisualTree();
+  }
+
+  private void SetDurations(Durations minutes)
+  {
+    _timer.Minutes = minutes;
+    _mnuStart.Header = $"Start ({minutes.Focus} min)";
+    _mnuShortBreak.Header = $"Take short break ({minutes.ShortBreak} min)";
+    _mnuLongBreak.Header = $"Take long break ({minutes.LongBreak} min)";
   }
 
   private async Task UpdateAsync(TimerAction? action)

@@ -27,36 +27,52 @@
     </DataTemplate>
 
     <DataTemplate DataType="options:AddinOptionsViewModel">
-      <ItemsControl ItemsSource="{Binding Fields}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="options:AddinOptionField">
-            <StackPanel Margin="0,0,0,12"
-                        IsEnabled="{Binding Definition.IsEnabled}"
-                        Spacing="4">
-              <CheckBox Content="{Binding Definition.Label}"
-                        IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                        IsVisible="{Binding Definition.IsCheckBox}" />
-              <StackPanel IsVisible="{Binding !Definition.IsCheckBox}" Spacing="5">
-                <TextBlock Text="{Binding Definition.Label}" FontWeight="SemiBold" />
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBox Text="{Binding Value, Mode=TwoWay}" AutomationProperties.Name="{Binding Definition.Label}" />
-                  <Button Content="..."
-                          Grid.Column="1"
-                          Margin="6,0,0,0"
-                          Click="BrowseAsync"
-                          IsVisible="{Binding CanBrowse}" />
-                </Grid>
-                <Button Content="Download"
-                        Click="DownloadAsync"
-                        IsVisible="{Binding !!Definition.DownloadUri}" />
+      <StackPanel>
+        <TextBlock Text="{Binding Description}"
+                   Margin="0,0,0,16"
+                   IsVisible="{Binding HasDescription}"
+                   TextWrapping="Wrap" />
+        <ItemsControl ItemsSource="{Binding Fields}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="options:AddinOptionField">
+              <StackPanel Margin="0,0,0,12"
+                          IsEnabled="{Binding Definition.IsEnabled}"
+                          Spacing="4">
+                <CheckBox Content="{Binding Definition.Label}"
+                          IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                          IsVisible="{Binding Definition.IsCheckBox}" />
+                <StackPanel IsVisible="{Binding !Definition.IsCheckBox}" Spacing="5">
+                  <TextBlock Text="{Binding Definition.Label}" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBox Text="{Binding Value, Mode=TwoWay}" AutomationProperties.Name="{Binding Definition.Label}" />
+                    <Button Content="..."
+                            Grid.Column="1"
+                            Margin="6,0,0,0"
+                            Click="BrowseAsync"
+                            IsVisible="{Binding CanBrowse}" />
+                  </Grid>
+                  <Button Content="Download"
+                          Click="DownloadAsync"
+                          IsVisible="{Binding !!Definition.DownloadUri}" />
+                </StackPanel>
+                <TextBlock Text="{Binding Definition.Hint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
               </StackPanel>
-              <TextBlock Text="{Binding Definition.Hint}"
-                         Opacity="0.7"
-                         TextWrapping="Wrap" />
-            </StackPanel>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid Margin="0,4,0,0"
+              ColumnDefinitions="Auto,*"
+              ColumnSpacing="10"
+              IsVisible="{Binding CanReset}">
+          <Button Content="Reset" Command="{Binding CmdReset}" />
+          <TextBlock Text="{Binding ResetCaption}"
+                     Grid.Column="1"
+                     VerticalAlignment="Center"
+                     TextWrapping="Wrap" />
+        </Grid>
+      </StackPanel>
     </DataTemplate>
   </UserControl.DataTemplates>
 

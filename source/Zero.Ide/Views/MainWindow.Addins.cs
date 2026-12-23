@@ -95,6 +95,10 @@ public partial class MainWindow
     if (Addins is not { } host)
       return;
 
+    var shell = DataContext as MainWindowViewModel;
+    var settings = shell?.SettingsService ?? shell?.Editor.SettingsService;
+
+    // Load status bar items from the IDE installation and the user's add-in directory
     Load(StatusBarLeft, AddinPath.IdeStatusBarLeft);
     Load(StatusBarRight, AddinPath.IdeStatusBarRight);
 
@@ -102,7 +106,7 @@ public partial class MainWindow
     {
       try
       {
-        foreach (var item in host.CreateStatusBarItems(path))
+        foreach (var item in host.CreateStatusBarItems(path, settings))
           panel.Children.Add(item);
       }
       catch (Exception ex)

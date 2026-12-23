@@ -224,11 +224,42 @@ public sealed class AddinHost : IDisposable
 
   /// <summary>Creates status bar controls for one window on the UI thread.</summary>
   /// <param name="path">The path to the status bar items.</param>
+  /// <param name="settings">The window's settings service for controls that consume add-in options.</param>
   /// <returns>A list of status bar controls.</returns>
-  internal IReadOnlyList<Control> CreateStatusBarItems(string path)
+  internal IReadOnlyList<Control> CreateStatusBarItems(string path, ISettingsService? settings = null)
   {
     EnsureDefaultRegistry();
-    return GetExtensionNodesFromPath<Control>(path);
+    var items = GetExtensionNodesFromPath<Control>(path);
+    if (settings is null)
+      return items;
+
+    foreach (var item in items)
+    {
+      if (item is not IAddinOptionsConsumer consumer)
+        continue;
+
+      item.AttachedToVisualTree += (_, _) =>
+      {
+        settings.SettingsChanged += Reload;
+        Reload(settings, EventArgs.Empty);
+      };
+
+      item.DetachedFromVisualTree += (_, _) => settings.SettingsChanged -= Reload;
+
+      void Reload(object? sender, EventArgs args)
+      {
+        try
+        {
+          consumer.ApplyOptions(settings.ReadAddinOptions(consumer.OptionsKey));
+        }
+        catch (Exception ex)
+        {
+          System.Diagnostics.Trace.TraceError($"Could not update options for {item.GetType().Name}: {ex}");
+        }
+      }
+    }
+
+    return items;
   }
 
   /// <summary>Initializes the application registry before reading any extension point.</summary>

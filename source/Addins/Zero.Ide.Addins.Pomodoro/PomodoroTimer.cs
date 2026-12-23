@@ -11,11 +11,20 @@ namespace Zero.Ide.Addins.Pomodoro;
 /// <remarks>Includes the following phases: Idle, Focus, ShortBreak, LongBreak, and Paused.</remarks>
 internal enum PhaseState
 {
-  Idle, // Idle phase (no timer running)
-  Focus, // Focus phase (25 minutes)
-  ShortBreak, // Short break phase (5 minutes)
-  LongBreak, // Long break phase (15 minutes)
-  Paused, // Paused phase (timer is paused, can resume to previous phase)
+  /// <summary>Idle phase (no timer running).</summary>
+  Idle,
+
+  /// <summary>Focus phase (25 minutes).</summary>
+  Focus,
+
+  /// <summary>Short break phase (5 minutes).</summary>
+  ShortBreak,
+
+  /// <summary>Long break phase (15 minutes).</summary>
+  LongBreak,
+
+  /// <summary>Paused phase (timer is paused, can resume to previous phase).</summary>
+  Paused,
 }
 
 /// <summary>Actions that control the timer's workflow, including starting a session, taking short or long breaks, pausing, resuming, and stopping.</summary>
@@ -32,16 +41,14 @@ internal enum TimerAction
 
 internal sealed class PomodoroTimer(TimeProvider clock)
 {
-  public const int DurationFocus = 25;
-  public const int DurationLongBreak = 15;
-  public const int DurationShortBreak = 5;
-
   private const string PausedSymbol = "\u23F8";
 
   private TimeSpan _remaining;
-  private PhaseState _resumePhase;
+  private PhaseState _resumePhaseState;
   private long _started;
   private bool _transitioning;
+
+  public Durations Minutes { get; set; } = Durations.Default;
 
   public TimeSpan Remaining
   {
@@ -106,18 +113,19 @@ internal sealed class PomodoroTimer(TimeProvider clock)
       var next = await AdvanceAsync(Running && remaining == TimeSpan.Zero ? Result.Failure : input.Value);
 
       if (next == PhaseState.Paused)
-        _resumePhase = State;
+        _resumePhaseState = State;
 
       _remaining = next switch
       {
         PhaseState.Idle => TimeSpan.Zero,                 // Reset remaining time when idle
         PhaseState.Paused => remaining,                   // Preserve remaining time when paused
         _ when State == PhaseState.Paused => remaining,   // Preserve remaining time when resuming from paused state
-        PhaseState.Focus => TimeSpan.FromMinutes(DurationFocus),     // Set remaining time for focus phase
-        PhaseState.ShortBreak => TimeSpan.FromMinutes(DurationShortBreak), // Set remaining time for short break phase
-        PhaseState.LongBreak => TimeSpan.FromMinutes(DurationLongBreak), // Set remaining time for long break phase
+        PhaseState.Focus => TimeSpan.FromMinutes(Minutes.Focus),            // Set remaining time for focus phase
+        PhaseState.ShortBreak => TimeSpan.FromMinutes(Minutes.ShortBreak),  // Set remaining time for short break phase
+        PhaseState.LongBreak => TimeSpan.FromMinutes(Minutes.LongBreak),    // Set remaining time for long break phase
         _ => throw new InvalidOperationException(),
       };
+
       _started = clock.GetTimestamp();
       State = next;
     }
@@ -134,39 +142,52 @@ internal sealed class PomodoroTimer(TimeProvider clock)
   // Each input runs one transition to a terminal destination, without holding a task open between clicks.
   private async Task<PhaseState> AdvanceAsync(Result input)
   {
-    var step = new Transition(input);
+    // Create a state machine with a single transition step that captures the input result and determines the next state.
+    var step = new StateTransition(input);
     var machine = new StateMachine<PhaseState>(containerFactory: _ => step);
+
     if (State == PhaseState.Idle)
     {
-      machine.RegisterState<Transition>(PhaseState.Idle, PhaseState.Focus, PhaseState.LongBreak, PhaseState.ShortBreak, parentStateId: null)
-        .RegisterState<Transition>(PhaseState.Focus)
-        .RegisterState<Transition>(PhaseState.ShortBreak)
-        .RegisterState<Transition>(PhaseState.LongBreak);
+      machine.RegisterState<StateTransition>(PhaseState.Idle, PhaseState.Focus, PhaseState.LongBreak, PhaseState.ShortBreak, parentStateId: null)
+             .RegisterState<StateTransition>(PhaseState.Focus)
+             .RegisterState<StateTransition>(PhaseState.ShortBreak)
+             .RegisterState<StateTransition>(PhaseState.LongBreak);
     }
     else
     {
-      var toggle = Running ? PhaseState.Paused : _resumePhase;
-      machine.RegisterState<Transition>(State, onSuccess: toggle, onFailure: PhaseState.Idle)
-        .RegisterState<Transition>(toggle)
-        .RegisterState<Transition>(PhaseState.Idle);
+      // When paused, the next state is determined by the previous phase before pausing.
+      var pausedOrNextState = Running ? PhaseState.Paused : _resumePhaseState;
+
+      machine.RegisterState<StateTransition>(State, onSuccess: pausedOrNextState, onFailure: PhaseState.Idle)
+             .RegisterState<StateTransition>(pausedOrNextState)
+             .RegisterState<StateTransition>(PhaseState.Idle);
     }
 
     await machine.RunAsync(State);
     return step.Destination;
   }
 
-  private sealed class Transition(Result input) : IState<PhaseState>
+  /// <summary>Represents a phase state that captures the entered state and immediately advances using a supplied result.</summary>
+  /// <remarks>Records the current state as the destination before requesting the next state.</remarks>
+  /// <param name="input">Result forwarded to the next state when the transition occurs.</param>
+  private sealed class StateTransition(Result input) : IState<PhaseState>
   {
+    /// <summary>Gets the destination phase state.</summary>
     public PhaseState Destination { get; private set; }
+
+    #region State Entry Point
+
+    public Task OnEntering(Context<PhaseState> context) => Task.CompletedTask;
+
+    #endregion State Entry Point
 
     public Task OnEnter(Context<PhaseState> context)
     {
       Destination = context.CurrentStateId;
       context.NextState(input);
+
       return Task.CompletedTask;
     }
-
-    public Task OnEntering(Context<PhaseState> context) => Task.CompletedTask;
 
     public Task OnExit(Context<PhaseState> context) => Task.CompletedTask;
   }
