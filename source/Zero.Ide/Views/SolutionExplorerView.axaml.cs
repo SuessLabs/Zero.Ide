@@ -29,9 +29,9 @@ public partial class SolutionExplorerView : UserControl
   private TreeViewItem? _dropTarget;
   private WorkspaceNode? _lastClickedNode;
   private ulong _lastClickTimestamp;
-  private bool _movingFile;
+  private bool _movingItem;
   private bool _pendingRename;
-  private WorkspaceNode? _pressedFile;
+  private WorkspaceNode? _pressedItem;
   private Point _pressPosition;
 
   public SolutionExplorerView()
@@ -167,7 +167,7 @@ public partial class SolutionExplorerView : UserControl
   {
     var hit = WorkspaceTree.InputHitTest(e.GetPosition(WorkspaceTree)) as Visual;
     var item = hit as TreeViewItem ?? hit?.FindAncestorOfType<TreeViewItem>();
-    return item?.DataContext is WorkspaceNode target && model.CanMoveFile(file, target) ? item : null;
+    return item?.DataContext is WorkspaceNode target && model.CanMoveItem(file, target) ? item : null;
   }
 
   /// <summary>Clears feedback when a drag leaves the tree or is canceled.</summary>
@@ -291,18 +291,21 @@ public partial class SolutionExplorerView : UserControl
   /// <param name="e">Mouse position and button state.</param>
   private void OnTreePointerMoved(object? sender, PointerEventArgs e)
   {
-    if (_pressedFile is not { ProjectOwner: not null } file ||
+    if (_pressedItem is not { } file || (file.ProjectOwner == null && !file.CanExpand) ||
         DataContext is not SolutionExplorerViewModel model ||
         !e.GetCurrentPoint(WorkspaceTree).Properties.IsLeftButtonPressed)
       return;
 
-    if (!_movingFile)
+    if (!_movingItem)
     {
       if (Point.Distance(_pressPosition, e.GetPosition(WorkspaceTree)) < 5)
         return;
 
+      if (file.IsDirectory && (!model.CanCloseManifest || !model.CanEditFolder(file)))
+        return;
+
       e.Pointer.Capture(WorkspaceTree);
-      _movingFile = true;
+      _movingItem = true;
       _pendingRename = false;
       _lastClickedNode = null;
     }
@@ -338,7 +341,7 @@ public partial class SolutionExplorerView : UserControl
         else if (point.Properties.IsLeftButtonPressed &&
                  item.DataContext is WorkspaceNode { IsPlaceholder: false } node)
         {
-          _pressedFile = node;
+          _pressedItem = node;
           _pressPosition = point.Position;
 
           if (!onFileName && !IsFileNameHit(item, e))
@@ -384,10 +387,10 @@ public partial class SolutionExplorerView : UserControl
   /// <param name="e">Final pointer position.</param>
   private async void OnTreePointerReleasedAsync(object? sender, PointerReleasedEventArgs e)
   {
-    if (_pressedFile is not { } file || DataContext is not SolutionExplorerViewModel model)
+    if (_pressedItem is not { } file || DataContext is not SolutionExplorerViewModel model)
       return;
 
-    if (_movingFile)
+    if (_movingItem)
     {
       var target = MoveTarget(e, file, model)?.DataContext as WorkspaceNode;
 
@@ -396,7 +399,7 @@ public partial class SolutionExplorerView : UserControl
       e.Handled = true;
 
       if (target is not null)
-        await model.MoveFileAsync(file, target);
+        await model.MoveItemAsync(file, target);
     }
     else
     {
@@ -416,9 +419,9 @@ public partial class SolutionExplorerView : UserControl
   /// <summary>Clears the pending click or move when the pointer is released or capture is lost.</summary>
   private void ResetGesture()
   {
-    _pressedFile = null;
+    _pressedItem = null;
     _pendingRename = false;
-    _movingFile = false;
+    _movingItem = false;
     SetDropTarget(null);
   }
 

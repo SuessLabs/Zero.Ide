@@ -164,7 +164,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
       CmdNewFolder = CreateCommand(() => SolutionExplorer!.BeginNewFolderAsync()),
       CreateFolder = (parent, name) => ExecuteCommandAsync(() => CreateFolderAsync(parent, name)),
-      MoveFile = MoveProjectFileAsync,
+      MoveItem = MoveProjectItemAsync,
     };
 
     CmdSaveFolderAsSolution = CreateCommand(SaveFolderAsSolutionAsync, () => SolutionExplorer.CanSaveFolderAsSolution)

@@ -54,6 +54,8 @@ Right-click an existing local folder and choose **Rename**, or click its selecte
 
 ### Drag and drop
 
+Drag a physical folder onto another folder in the same project, or onto the project root. The entire directory moves on disk, including unlisted files and empty subfolders. Solution Explorer expands the destination and selects the moved folder. The IDE updates nested file, folder, include and startup paths in the owning project and keeps unsaved tabs open. It won't merge folders, overwrite an existing destination or move a folder into itself or a descendant.
+
 Drag a declared project file onto another folder within the same project, or onto the project itself to move it back to the root. The IDE moves the file on disk, updates matching file and startup references, and keeps unsaved edits in its open tab. Existing destinations are never overwritten. Linked files outside the project directory cannot be moved this way. References in source code and other projects are unchanged.
 
 Drag one or more local files from your file manager onto a project in Solution Explorer to copy them beside its project file. Drop them onto a physical folder under that project to copy them into that folder instead. The highlighted row determines the destination. Standalone folder workspaces, solution folders and individual file rows do not accept drops.

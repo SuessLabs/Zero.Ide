@@ -117,6 +117,9 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets whether a solution or standalone project is open, regardless of the selected tree item.</summary>
   public bool CanCloseManifest => _manifestPath is not null && Roots.Count > 0;
 
+  /// <summary>Shows Delete for a declared file or an editable physical folder.</summary>
+  public bool CanDeleteItem => IsProjectFileSelected || CanEditFolder(SelectedNode);
+
   /// <summary>Gets whether the selected row represents a writable folder location.</summary>
   public bool CanNewFolder => CmdNewFolder != null && SelectedNode is { } target &&
     (target.IsProject || target.CanExpand && (IsFolderOpen || IsLocalFolder(target)));
@@ -187,9 +190,6 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Indicates whether the current selection is associated with a project file.</summary>
   public bool IsProjectFileSelected => SelectedNode?.ProjectOwner is not null;
 
-  /// <summary>Shows Delete for a declared file or an editable physical folder.</summary>
-  public bool CanDeleteItem => IsProjectFileSelected || CanEditFolder(SelectedNode);
-
   /// <summary>Gets whether the solution root is selected.</summary>
   public bool IsSolutionSelected => SelectedNode is { IsSolution: true };
 
@@ -227,8 +227,8 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Persists the confirmed folder name under its original parent.</summary>
   internal Func<WorkspaceNode, string, Task>? CreateFolder { get; init; }
 
-  /// <summary>Moves a declared source to the requested project directory.</summary>
-  internal Func<WorkspaceNode, WorkspaceNode, Task>? MoveFile { get; init; }
+  /// <summary>Moves a project file or folder to the requested project directory.</summary>
+  internal Func<WorkspaceNode, WorkspaceNode, Task>? MoveItem { get; init; }
 
   /// <summary>Gets the active solution file, if a solution is open.</summary>
   internal string? SolutionPath => Roots.Count > 0 && Roots[0].IsSolution ? _manifestPath : null;
@@ -298,18 +298,21 @@ public sealed class SolutionExplorerViewModel : Tool
   }
 
   /// <summary>Accepts moves only between distinct directories of the same open project.</summary>
-  /// <param name="file">Dragged source row.</param>
+  /// <param name="item">Dragged source file or physical folder.</param>
   /// <param name="target">Destination under the pointer.</param>
-  internal bool CanMoveFile(WorkspaceNode file, WorkspaceNode target)
+  internal bool CanMoveItem(WorkspaceNode item, WorkspaceNode target)
   {
-    return MoveFile != null &&
-      CanDropFiles(target) &&
-      file.ProjectOwner is { } owner &&
-      owner.ProjectFiles?.GetValueOrDefault(file.Path) == file &&
-      FindProject(target) == owner &&
-      IsLocal(owner, file.Path) &&
-      IsLocal(owner, target.DirectoryPath) &&
-      Path.GetRelativePath(target.DirectoryPath, Path.GetDirectoryName(file.Path)!) != ".";
+    if (MoveItem == null || !CanDropFiles(target) || FindProject(target) is not { } owner ||
+        !IsLocal(owner, target.DirectoryPath) || !IsLocal(owner, item.Path) ||
+        Path.GetRelativePath(target.DirectoryPath, Path.GetDirectoryName(item.Path)!) == ".")
+      return false;
+
+    if (!item.IsDirectory)
+      return item.ProjectOwner == owner && owner.ProjectFiles?.GetValueOrDefault(item.Path) == item;
+
+    return CanEditFolder(item) && FindProject(item) == owner &&
+      (target.IsProject || CanEditFolder(target)) &&
+      !ProjectWorkspaceLoader.IsWithinDirectory(item.Path, target.DirectoryPath);
   }
 
   /// <summary>Clears the open workspace and its selection.</summary>
@@ -382,10 +385,10 @@ public sealed class SolutionExplorerViewModel : Tool
   }
 
   /// <summary>Validates the live drop again before invoking the shell.</summary>
-  /// <param name="file">Declared file to move.</param>
+  /// <param name="item">Project file or folder to move.</param>
   /// <param name="target">Destination project or folder.</param>
-  internal Task MoveFileAsync(WorkspaceNode file, WorkspaceNode target) =>
-    CanMoveFile(file, target) ? MoveFile!(file, target) : Task.CompletedTask;
+  internal Task MoveItemAsync(WorkspaceNode item, WorkspaceNode target) =>
+    CanMoveItem(item, target) ? MoveItem!(item, target) : Task.CompletedTask;
 
   /// <summary>Determines whether an item represents a real file that supports file actions.</summary>
   /// <param name="node">The selected workspace item, or null when nothing is selected.</param>

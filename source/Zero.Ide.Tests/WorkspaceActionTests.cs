@@ -28,6 +28,8 @@ namespace Zero.Ide.Tests;
 [DoNotParallelize]
 public class WorkspaceActionTests
 {
+  public TestContext TestContext { get; set; }
+
   /// <summary>Verifies right-click selection, context-menu bindings and icons, and disabled actions for directory selections.</summary>
   [TestMethod]
   public async Task ContextMenuTargetsRightClickedFileAsync()
@@ -203,143 +205,22 @@ public class WorkspaceActionTests
     });
   }
 
-  /// <summary>Checks unique inline folder names and focus-loss confirmation in a loose workspace.</summary>
-  [TestMethod]
-  public async Task NewFolderSelectsUniqueNameAndCommitsOnFocusLossAsync() => await HeadlessTest.RunAsync(async () =>
-    {
-      var root = Directory.CreateTempSubdirectory();
-      using var files = new WorkspaceFixture();
-      using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
-      var explorer = shell.SolutionExplorer;
-      var view = new SolutionExplorerView { DataContext = explorer };
-      var window = new Window { Content = view, Width = 500, Height = 600 };
-      try
-      {
-        root.CreateSubdirectory("New Folder");
-        explorer.LoadFolder(root.FullName);
-        var parent = explorer.Roots.Single();
-        await parent.LoadChildrenAsync();
-        explorer.SelectedNode = parent;
-        window.Show();
-        window.UpdateLayout();
-        explorer.CmdNewFolder!.Execute();
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
-
-        var input = view.GetVisualDescendants()
-          .OfType<TextBox>()
-          .Single(t => t.Name == "RenameEditor" && t.IsEffectivelyVisible);
-
-        Assert.AreEqual("New Folder (2)", input.SelectedText);
-        Assert.IsTrue(view.GetVisualDescendants().OfType<Button>().First().Focus());
-
-        for (var i = 0; shell.IsBusy && i < 500; i++)
-          await Task.Delay(10, TestContext.CancellationToken);
-
-        Assert.IsTrue(Directory.Exists(Path.Combine(root.FullName, "New Folder (2)")));
-        Assert.HasCount(2, parent.Children);
-      }
-      finally
-      {
-        window.Close();
-        root.Delete(true);
-      }
-    });
-
-  /// <summary>Exercises inline folder rename, nested paths, dirty editors and protected startup sources.</summary>
-  [TestMethod]
-  public async Task RenameProjectFolderInlineAsync() => await HeadlessTest.RunAsync(async () =>
-    {
-      var root = Directory.CreateTempSubdirectory();
-      using var files = new WorkspaceFixture();
-      using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
-      var explorer = shell.SolutionExplorer;
-      var view = new SolutionExplorerView { DataContext = explorer };
-      var window = new Window { Content = view, Width = 500, Height = 600 };
-      try
-      {
-        var manifest = Path.Combine(root.FullName, "App.zproj");
-        var source = root.CreateSubdirectory("src.old");
-        var nested = source.CreateSubdirectory("nested");
-        var main = Path.Combine(nested.FullName, "main.zasm");
-        File.WriteAllText(main, "original");
-        File.WriteAllText(Path.Combine(nested.FullName, "lib.zasm"), "library");
-        File.WriteAllText(manifest, """
-          <Project>
-            <Entry Path="src.old/nested/main.zasm" Point="start"/>
-            <File Path="src.old/nested/lib.zasm"/>
-            <Folder Path="src.old"/>
-            <Folder Path="src.old/nested"/>
-            <IncludeDirectory Path="src.old/nested"/>
-            <File Path="src.old2/other.zasm"/>
-          </Project>
-          """);
-        await shell.OpenWorkspaceFileAsync(manifest);
-        await shell.OpenWorkspaceFileAsync(main);
-        var editor = shell.ActiveDocument!;
-        editor.Editor.Text = "unsaved";
-        var project = explorer.Roots.Single();
-        var folder = project.Children.Single(n => n.Name == "src.old");
-        window.Show();
-        window.UpdateLayout();
-        explorer.SelectedNode = folder;
-        Assert.IsTrue(explorer.CmdRenameItem.CanExecute(folder));
-        explorer.CmdRenameItem.Execute(folder);
-        Dispatcher.UIThread.RunJobs();
-        var input = view.GetVisualDescendants().OfType<TextBox>()
-          .Single(t => t.Name == "RenameEditor" && t.IsEffectivelyVisible);
-        Assert.AreEqual("src.old", input.SelectedText);
-        window.KeyTextInput("src");
-        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
-        window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
-        Dispatcher.UIThread.RunJobs();
-        var path = Path.Combine(root.FullName, "src", "nested");
-        var moved = Path.Combine(path, "main.zasm");
-        Assert.AreEqual(moved, editor.File!.TryGetLocalPath());
-        Assert.IsTrue(editor.Editor.IsModified);
-        Assert.AreEqual("unsaved", editor.Editor.Text);
-        Assert.IsTrue(File.Exists(moved));
-        Assert.IsFalse(Directory.Exists(source.FullName));
-        var loaded = shell.Workspaces.Load(manifest).StartupProject!;
-        Assert.AreEqual(moved, loaded.EntryPath);
-        Assert.AreEqual(path, loaded.Options.IncludeDirectories.Single());
-        Assert.Contains(Path.Combine(path, "lib.zasm"), loaded.Files);
-        Assert.Contains("src.old2/other.zasm", File.ReadAllText(manifest));
-        Assert.DoesNotContain("src.old/", File.ReadAllText(manifest));
-        await folder.LoadChildrenAsync();
-        var child = folder.Children.Single();
-        await child.LoadChildrenAsync();
-        Assert.AreEqual(moved, child.Children.Single(n => n.IsProjectEntry).Path);
-        files.Dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
-
-        explorer.SelectedNode = folder;
-        explorer.CmdDeleteFile!.Execute();
-        Assert.IsTrue(File.Exists(moved));
-        files.Dialogs.Verify(d => d.ConfirmDeleteFolderAsync(It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
-      }
-      finally
-      {
-        window.Close();
-        root.Delete(true);
-      }
-    });
-
   /// <summary>Verifies canceled deletion, rename rollback and confirmed removal of nested declarations.</summary>
   [TestMethod]
   public async Task DeleteProjectFolderAsync() => await HeadlessTest.RunAsync(async () =>
-    {
-      var root = Directory.CreateTempSubdirectory();
-      using var files = new WorkspaceFixture();
-      using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
-      var explorer = shell.SolutionExplorer;
-      try
       {
-        var manifest = Path.Combine(root.FullName, "App.zproj");
-        var source = root.CreateSubdirectory("lib");
-        var nested = source.CreateSubdirectory("nested");
-        var file = Path.Combine(nested.FullName, "lib.zasm");
-        File.WriteAllText(file, "original");
-        File.WriteAllText(manifest, """
+        var root = Directory.CreateTempSubdirectory();
+        using var files = new WorkspaceFixture();
+        using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
+        var explorer = shell.SolutionExplorer;
+        try
+        {
+          var manifest = Path.Combine(root.FullName, "App.zproj");
+          var source = root.CreateSubdirectory("lib");
+          var nested = source.CreateSubdirectory("nested");
+          var file = Path.Combine(nested.FullName, "lib.zasm");
+          File.WriteAllText(file, "original");
+          File.WriteAllText(manifest, """
           <Project>
             <Entry Path="main.zasm"/>
             <File Path="lib/nested/lib.zasm"/>
@@ -348,165 +229,165 @@ public class WorkspaceActionTests
             <IncludeDirectory Path="lib/nested"/>
           </Project>
           """);
-        await shell.OpenWorkspaceFileAsync(manifest);
-        await shell.OpenWorkspaceFileAsync(file);
-        var document = shell.ActiveDocument!;
-        document.Editor.Text = "edited";
-        var project = explorer.Roots.Single();
-        var folder = project.Children.Single(n => n.Name == "lib");
-        var saved = File.ReadAllText(manifest);
-        File.WriteAllText(manifest, "<broken>");
-        await shell.RenameWorkspaceFileAsync(folder, "renamed");
-        Assert.IsTrue(File.Exists(file));
-        Assert.AreEqual(file, document.File!.TryGetLocalPath());
-        File.WriteAllText(manifest, saved);
+          await shell.OpenWorkspaceFileAsync(manifest);
+          await shell.OpenWorkspaceFileAsync(file);
+          var document = shell.ActiveDocument!;
+          document.Editor.Text = "edited";
+          var project = explorer.Roots.Single();
+          var folder = project.Children.Single(n => n.Name == "lib");
+          var saved = File.ReadAllText(manifest);
+          File.WriteAllText(manifest, "<broken>");
+          await shell.RenameWorkspaceFileAsync(folder, "renamed");
+          Assert.IsTrue(File.Exists(file));
+          Assert.AreEqual(file, document.File!.TryGetLocalPath());
+          File.WriteAllText(manifest, saved);
 
-        explorer.SelectedNode = folder;
-        Assert.IsTrue(explorer.CanDeleteItem);
-        files.Dialogs.SetupSequence(d => d.ConfirmDeleteFolderAsync(source.FullName, true))
-          .ReturnsAsync(false).ReturnsAsync(true);
-        explorer.CmdDeleteFile!.Execute();
-        Assert.IsTrue(File.Exists(file));
-        Assert.AreEqual(saved, File.ReadAllText(manifest));
-        Assert.Contains(document, shell.Documents);
-        explorer.CmdDeleteFile.Execute();
+          explorer.SelectedNode = folder;
+          Assert.IsTrue(explorer.CanDeleteItem);
+          files.Dialogs.SetupSequence(d => d.ConfirmDeleteFolderAsync(source.FullName, true))
+            .ReturnsAsync(false).ReturnsAsync(true);
+          explorer.CmdDeleteFile!.Execute();
+          Assert.IsTrue(File.Exists(file));
+          Assert.AreEqual(saved, File.ReadAllText(manifest));
+          Assert.Contains(document, shell.Documents);
+          explorer.CmdDeleteFile.Execute();
+          for (var i = 0; shell.IsBusy && i < 500; i++)
+            await Task.Delay(10);
+
+          Assert.IsFalse(Directory.Exists(source.FullName));
+          Assert.DoesNotContain(document, shell.Documents);
+          Assert.AreEqual("main.zasm", project.Children.Single().Name);
+          Assert.DoesNotContain("lib", File.ReadAllText(manifest));
+          Assert.IsEmpty(shell.Workspaces.Load(manifest).StartupProject!.Files);
+        }
+        finally
+        {
+          root.Delete(true);
+        }
+      });
+
+  /// <summary>Routes a multi-file drop to the hovered project and verifies nested physical folder imports.</summary>
+  [TestMethod]
+  public async Task DropFilesIntoProjectAndFolderAsync() => await HeadlessTest.RunAsync(async () =>
+    {
+      var fixture = Directory.CreateTempSubdirectory("zero-project-drop-");
+      using var files = new WorkspaceFixture();
+      using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
+      var explorer = shell.SolutionExplorer;
+      var view = new SolutionExplorerView { DataContext = explorer };
+      var window = new Window { Content = view, Width = 500, Height = 600 };
+      try
+      {
+        var project = Path.Combine(fixture.FullName, "App.zproj");
+        var solution = Path.Combine(fixture.FullName, "App.zero");
+        var include = fixture.CreateSubdirectory("include");
+        var nested = include.CreateSubdirectory("nested");
+        File.WriteAllText(project, """<Project><Entry Path="main.zasm"/><IncludeDirectory Path="include"/></Project>""");
+        File.WriteAllText(solution, """<Solution><Folder Name="Apps"><Project Path="App.zproj"/></Folder></Solution>""");
+        File.WriteAllText(files.Renamed, "second");
+        window.Show();
+        var tree = view.FindControl<TreeView>("WorkspaceTree")!;
+        Assert.IsFalse(DragDrop.GetAllowDrop(tree));
+        await shell.OpenWorkspaceFileAsync(solution);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var root = explorer.Roots.Single();
+        var group = root.Children.Single();
+        var app = group.Children.Single();
+        var folder = app.Children.Single(c => c.CanExpand);
+        Assert.IsTrue(DragDrop.GetAllowDrop(tree));
+        Assert.IsFalse(explorer.CanDropFiles(root));
+        Assert.IsFalse(explorer.CanDropFiles(group));
+        Assert.IsFalse(explorer.CanDropFiles(app.Children[0]));
+        Assert.IsTrue(explorer.CanDropFiles(app));
+        Assert.AreSame(root, explorer.SelectedNode);
+
+        var row = tree.GetVisualDescendants().OfType<TreeViewItem>().Single(i => i.DataContext == app);
+        var transfer = new DataTransfer();
+        foreach (var path in new[] { files.Original, files.Renamed })
+          transfer.Add(DataTransferItem.CreateFile((await files.Dialogs.Object.GetLocalFileAsync(path))!));
+
+        var over = new DragEventArgs(DragDrop.DragOverEvent, transfer, row, default, KeyModifiers.None)
+        { DragEffects = DragDropEffects.Copy };
+        row.RaiseEvent(over);
+        Assert.AreEqual(DragDropEffects.Copy, over.DragEffects);
+        Assert.IsTrue(row.Classes.Contains("file-drop-target"));
+        var drop = new DragEventArgs(DragDrop.DropEvent, transfer, row, default, KeyModifiers.None)
+        { DragEffects = DragDropEffects.Copy };
+        row.RaiseEvent(drop);
+        Assert.IsTrue(drop.Handled);
+        Assert.IsFalse(row.Classes.Contains("file-drop-target"));
         for (var i = 0; shell.IsBusy && i < 500; i++)
           await Task.Delay(10);
 
-        Assert.IsFalse(Directory.Exists(source.FullName));
-        Assert.DoesNotContain(document, shell.Documents);
-        Assert.AreEqual("main.zasm", project.Children.Single().Name);
-        Assert.DoesNotContain("lib", File.ReadAllText(manifest));
-        Assert.IsEmpty(shell.Workspaces.Load(manifest).StartupProject!.Files);
+        Assert.AreEqual("original", File.ReadAllText(Path.Combine(fixture.FullName, "original.zasm")));
+        Assert.AreEqual("second", File.ReadAllText(Path.Combine(fixture.FullName, "renamed.zasm")));
+        Assert.IsTrue(File.Exists(files.Original));
+
+        await folder.LoadChildrenAsync();
+        var target = folder.Children.Single();
+        await explorer.DropFilesAsync(target, [files.Original, files.Renamed]);
+
+        Assert.IsTrue(target.IsExpanded);
+        Assert.HasCount(2, target.Children);
+
+        var loaded = shell.Workspaces.Load(solution).StartupProject!;
+
+        Assert.AreEqual(Path.Combine(fixture.FullName, "main.zasm"), loaded.EntryPath);
+        Assert.HasCount(4, loaded.Files);
+        Assert.Contains(Path.Combine(nested.FullName, "original.zasm"), loaded.Files);
+
+        explorer.LoadFolder(fixture.FullName);
+
+        Assert.IsFalse(explorer.CanDropFiles(explorer.Roots.Single()));
+        Assert.IsFalse(explorer.CanDropFiles(app));
+        files.Dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
       }
       finally
       {
-        root.Delete(true);
+        window.Close();
+        fixture.Delete(true);
       }
     });
 
   /// <summary>Checks folder-only workspaces, including root protection and already expanded children.</summary>
   [TestMethod]
   public async Task EditLooseWorkspaceFolderAsync() => await HeadlessTest.RunAsync(async () =>
-    {
-      var root = Directory.CreateTempSubdirectory();
-      using var files = new WorkspaceFixture();
-      using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
-      var explorer = shell.SolutionExplorer;
-      try
       {
-        var source = root.CreateSubdirectory("before");
-        File.WriteAllText(Path.Combine(source.FullName, "main.zasm"), "original");
-        explorer.LoadFolder(root.FullName);
-        var parent = explorer.Roots.Single();
-        await parent.LoadChildrenAsync();
-        Assert.IsFalse(explorer.CmdRenameItem.CanExecute(parent));
-        var folder = parent.Children.Single();
-        await folder.LoadChildrenAsync();
-        var child = folder.Children.Single();
-        explorer.CmdRenameItem.Execute(folder);
-        folder.RenameText = "after";
-        await explorer.CmdCommitRename.Execute(folder, null);
-        Assert.AreEqual(Path.Combine(root.FullName, "after", "main.zasm"), child.Path);
-        Assert.IsTrue(File.Exists(child.Path));
-        files.Dialogs.Setup(d => d.ConfirmDeleteFolderAsync(folder.Path, false)).ReturnsAsync(true);
-        explorer.CmdDeleteFile!.Execute();
-        for (var i = 0; shell.IsBusy && i < 500; i++)
-          await Task.Delay(10);
+        var root = Directory.CreateTempSubdirectory();
+        using var files = new WorkspaceFixture();
+        using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
+        var explorer = shell.SolutionExplorer;
+        try
+        {
+          var source = root.CreateSubdirectory("before");
+          File.WriteAllText(Path.Combine(source.FullName, "main.zasm"), "original");
+          explorer.LoadFolder(root.FullName);
+          var parent = explorer.Roots.Single();
+          await parent.LoadChildrenAsync();
+          Assert.IsFalse(explorer.CmdRenameItem.CanExecute(parent));
+          var folder = parent.Children.Single();
+          await folder.LoadChildrenAsync();
+          var child = folder.Children.Single();
+          explorer.CmdRenameItem.Execute(folder);
+          folder.RenameText = "after";
+          await explorer.CmdCommitRename.Execute(folder, null);
+          Assert.AreEqual(Path.Combine(root.FullName, "after", "main.zasm"), child.Path);
+          Assert.IsTrue(File.Exists(child.Path));
+          files.Dialogs.Setup(d => d.ConfirmDeleteFolderAsync(folder.Path, false)).ReturnsAsync(true);
+          explorer.CmdDeleteFile!.Execute();
+          for (var i = 0; shell.IsBusy && i < 500; i++)
+            await Task.Delay(10);
 
-        Assert.IsEmpty(parent.Children);
-        Assert.IsFalse(File.Exists(child.Path));
-        Assert.IsTrue(Directory.Exists(root.FullName));
-      }
-      finally
-      {
-        root.Delete(true);
-      }
-    });
-
-  /// <summary>Routes a multi-file drop to the hovered project and verifies nested physical folder imports.</summary>
-  [TestMethod]
-  public async Task DropFilesIntoProjectAndFolderAsync() => await HeadlessTest.RunAsync(async () =>
-  {
-    var fixture = Directory.CreateTempSubdirectory("zero-project-drop-");
-    using var files = new WorkspaceFixture();
-    using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
-    var explorer = shell.SolutionExplorer;
-    var view = new SolutionExplorerView { DataContext = explorer };
-    var window = new Window { Content = view, Width = 500, Height = 600 };
-    try
-    {
-      var project = Path.Combine(fixture.FullName, "App.zproj");
-      var solution = Path.Combine(fixture.FullName, "App.zero");
-      var include = fixture.CreateSubdirectory("include");
-      var nested = include.CreateSubdirectory("nested");
-      File.WriteAllText(project, """<Project><Entry Path="main.zasm"/><IncludeDirectory Path="include"/></Project>""");
-      File.WriteAllText(solution, """<Solution><Folder Name="Apps"><Project Path="App.zproj"/></Folder></Solution>""");
-      File.WriteAllText(files.Renamed, "second");
-      window.Show();
-      var tree = view.FindControl<TreeView>("WorkspaceTree")!;
-      Assert.IsFalse(DragDrop.GetAllowDrop(tree));
-      await shell.OpenWorkspaceFileAsync(solution);
-      Dispatcher.UIThread.RunJobs();
-      window.UpdateLayout();
-      var root = explorer.Roots.Single();
-      var group = root.Children.Single();
-      var app = group.Children.Single();
-      var folder = app.Children.Single(c => c.CanExpand);
-      Assert.IsTrue(DragDrop.GetAllowDrop(tree));
-      Assert.IsFalse(explorer.CanDropFiles(root));
-      Assert.IsFalse(explorer.CanDropFiles(group));
-      Assert.IsFalse(explorer.CanDropFiles(app.Children[0]));
-      Assert.IsTrue(explorer.CanDropFiles(app));
-      Assert.AreSame(root, explorer.SelectedNode);
-
-      var row = tree.GetVisualDescendants().OfType<TreeViewItem>().Single(i => i.DataContext == app);
-      var transfer = new DataTransfer();
-      foreach (var path in new[] { files.Original, files.Renamed })
-        transfer.Add(DataTransferItem.CreateFile((await files.Dialogs.Object.GetLocalFileAsync(path))!));
-
-      var over = new DragEventArgs(DragDrop.DragOverEvent, transfer, row, default, KeyModifiers.None)
-      { DragEffects = DragDropEffects.Copy };
-      row.RaiseEvent(over);
-      Assert.AreEqual(DragDropEffects.Copy, over.DragEffects);
-      Assert.IsTrue(row.Classes.Contains("file-drop-target"));
-      var drop = new DragEventArgs(DragDrop.DropEvent, transfer, row, default, KeyModifiers.None)
-      { DragEffects = DragDropEffects.Copy };
-      row.RaiseEvent(drop);
-      Assert.IsTrue(drop.Handled);
-      Assert.IsFalse(row.Classes.Contains("file-drop-target"));
-      for (var i = 0; shell.IsBusy && i < 500; i++)
-        await Task.Delay(10);
-
-      Assert.AreEqual("original", File.ReadAllText(Path.Combine(fixture.FullName, "original.zasm")));
-      Assert.AreEqual("second", File.ReadAllText(Path.Combine(fixture.FullName, "renamed.zasm")));
-      Assert.IsTrue(File.Exists(files.Original));
-
-      await folder.LoadChildrenAsync();
-      var target = folder.Children.Single();
-      await explorer.DropFilesAsync(target, [files.Original, files.Renamed]);
-
-      Assert.IsTrue(target.IsExpanded);
-      Assert.HasCount(2, target.Children);
-
-      var loaded = shell.Workspaces.Load(solution).StartupProject!;
-
-      Assert.AreEqual(Path.Combine(fixture.FullName, "main.zasm"), loaded.EntryPath);
-      Assert.HasCount(4, loaded.Files);
-      Assert.Contains(Path.Combine(nested.FullName, "original.zasm"), loaded.Files);
-
-      explorer.LoadFolder(fixture.FullName);
-
-      Assert.IsFalse(explorer.CanDropFiles(explorer.Roots.Single()));
-      Assert.IsFalse(explorer.CanDropFiles(app));
-      files.Dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
-    }
-    finally
-    {
-      window.Close();
-      fixture.Delete(true);
-    }
-  });
+          Assert.IsEmpty(parent.Children);
+          Assert.IsFalse(File.Exists(child.Path));
+          Assert.IsTrue(Directory.Exists(root.FullName));
+        }
+        finally
+        {
+          root.Delete(true);
+        }
+      });
 
   /// <summary>Verifies double-click opens files and a slower second click edits the name inline with confirmation and cancellation.</summary>
   /// <param name="action">The gesture or inline editing completion action to exercise.</param>
@@ -602,17 +483,17 @@ public class WorkspaceActionTests
   /// <summary>Verifies text startup and duplicate file references move together without changing other XML.</summary>
   [TestMethod]
   public async Task MoveNsisStartupFileAsync() => await HeadlessTest.RunAsync(async () =>
-  {
-    var root = Directory.CreateTempSubdirectory();
-    using var files = new WorkspaceFixture();
-    using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
-    try
     {
-      var manifest = Path.Combine(root.FullName, "Installer.nsisproj");
-      var source = Path.Combine(root.FullName, "setup.nsi");
+      var root = Directory.CreateTempSubdirectory();
+      using var files = new WorkspaceFixture();
+      using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
+      try
+      {
+        var manifest = Path.Combine(root.FullName, "Installer.nsisproj");
+        var source = Path.Combine(root.FullName, "setup.nsi");
 
-      File.WriteAllText(source, "script");
-      File.WriteAllText(manifest, """
+        File.WriteAllText(source, "script");
+        File.WriteAllText(manifest, """
       <Project>
         <Startup>setup.nsi</Startup>
         <File Path="setup.nsi" />
@@ -620,168 +501,360 @@ public class WorkspaceActionTests
       </Project>
       """);
 
-      root.CreateSubdirectory("tools");
-      await shell.OpenWorkspaceFileAsync(manifest);
+        root.CreateSubdirectory("tools");
+        await shell.OpenWorkspaceFileAsync(manifest);
 
-      var explorer = shell.SolutionExplorer;
-      var project = explorer.Roots.Single();
-      var folder = project.Children.Single(n => n.CanExpand);
-      var entry = project.Children.Single(n => n.IsStartupFile);
+        var explorer = shell.SolutionExplorer;
+        var project = explorer.Roots.Single();
+        var folder = project.Children.Single(n => n.CanExpand);
+        var entry = project.Children.Single(n => n.IsStartupFile);
 
-      await explorer.MoveFileAsync(entry, folder);
-      var xml = System.Xml.Linq.XElement.Load(manifest);
+        await explorer.MoveItemAsync(entry, folder);
+        var xml = System.Xml.Linq.XElement.Load(manifest);
 
-      Assert.AreEqual("tools/setup.nsi", xml.Element("Startup")!.Value);
-      Assert.AreEqual("tools/setup.nsi", xml.Element("File")!.Attribute("Path")!.Value);
-      Assert.AreSame(entry, folder.Children.Single());
-      Assert.IsTrue(entry.IsStartupFile);
-    }
-    finally
-    {
-      root.Delete(true);
-    }
-  });
+        Assert.AreEqual("tools/setup.nsi", xml.Element("Startup")!.Value);
+        Assert.AreEqual("tools/setup.nsi", xml.Element("File")!.Attribute("Path")!.Value);
+        Assert.AreSame(entry, folder.Children.Single());
+        Assert.IsTrue(entry.IsStartupFile);
+      }
+      finally
+      {
+        root.Delete(true);
+      }
+    });
 
   /// <summary>Drags an open entry into a new folder and verifies nested moves, rollback and reopening.</summary>
   [TestMethod]
   public async Task MoveProjectFilesBetweenFoldersAsync() => await HeadlessTest.RunAsync(async () =>
-  {
-    var root = Directory.CreateTempSubdirectory();
-    using var files = new WorkspaceFixture();
-    using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
-    var explorer = shell.SolutionExplorer;
-    var view = new SolutionExplorerView { DataContext = explorer };
-    var window = new Window { Content = view, Width = 500, Height = 600 };
-
-    try
     {
-      var manifest = Path.Combine(root.FullName, "App.zproj");
-      var original = Path.Combine(root.FullName, "main.zasm");
-      File.WriteAllText(original, "original");
-      File.WriteAllText(manifest, """<Project><Entry Path="main.zasm" Point="start"/><File Path="other.zasm"/></Project>""");
-      File.WriteAllText(Path.Combine(root.FullName, "other.zasm"), "other");
+      var root = Directory.CreateTempSubdirectory();
+      using var files = new WorkspaceFixture();
+      using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
+      var explorer = shell.SolutionExplorer;
+      var view = new SolutionExplorerView { DataContext = explorer };
+      var window = new Window { Content = view, Width = 500, Height = 600 };
 
-      await shell.OpenWorkspaceFileAsync(manifest);
-      await shell.OpenWorkspaceFileAsync(original);
-
-      var editor = shell.ActiveDocument!;
-      editor.Editor.Text = "unsaved";
-      var project = explorer.Roots.Single();
-      var entry = project.Children.Single(n => n.IsProjectEntry);
-      var other = project.Children.Single(n => !n.IsProjectEntry);
-      explorer.SelectedNode = project;
-      window.Show();
-      Dispatcher.UIThread.RunJobs();
-      window.UpdateLayout();
-
-      async Task EditFolderAsync(string name, PhysicalKey key)
+      try
       {
-        explorer.CmdNewFolder!.Execute();
-        await WaitAsync();
-        window.UpdateLayout();
+        var manifest = Path.Combine(root.FullName, "App.zproj");
+        var original = Path.Combine(root.FullName, "main.zasm");
+        File.WriteAllText(original, "original");
+        File.WriteAllText(manifest, """<Project><Entry Path="main.zasm" Point="start"/><File Path="other.zasm"/></Project>""");
+        File.WriteAllText(Path.Combine(root.FullName, "other.zasm"), "other");
+
+        await shell.OpenWorkspaceFileAsync(manifest);
+        await shell.OpenWorkspaceFileAsync(original);
+
+        var editor = shell.ActiveDocument!;
+        editor.Editor.Text = "unsaved";
+        var project = explorer.Roots.Single();
+        var entry = project.Children.Single(n => n.IsProjectEntry);
+        var other = project.Children.Single(n => !n.IsProjectEntry);
+        explorer.SelectedNode = project;
+        window.Show();
         Dispatcher.UIThread.RunJobs();
-        var input = view.GetVisualDescendants().OfType<TextBox>()
-          .Single(t => t.Name == "RenameEditor" && t.IsEffectivelyVisible);
+        window.UpdateLayout();
 
-        Assert.IsTrue(input.IsFocused);
-        Assert.AreEqual("New Folder", input.SelectedText);
+        async Task EditFolderAsync(string name, PhysicalKey key)
+        {
+          explorer.CmdNewFolder!.Execute();
+          await WaitAsync();
+          window.UpdateLayout();
+          Dispatcher.UIThread.RunJobs();
+          var input = view.GetVisualDescendants().OfType<TextBox>()
+            .Single(t => t.Name == "RenameEditor" && t.IsEffectivelyVisible);
 
-        window.KeyTextInput(name);
-        window.KeyPressQwerty(key, RawInputModifiers.None);
-        window.KeyReleaseQwerty(key, RawInputModifiers.None);
+          Assert.IsTrue(input.IsFocused);
+          Assert.AreEqual("New Folder", input.SelectedText);
+
+          window.KeyTextInput(name);
+          window.KeyPressQwerty(key, RawInputModifiers.None);
+          window.KeyReleaseQwerty(key, RawInputModifiers.None);
+          await WaitAsync();
+        }
+
+        Assert.IsTrue(explorer.CanNewFolder);
+
+        var before = File.ReadAllText(manifest);
+        await EditFolderAsync("discard", PhysicalKey.Escape);
+        Assert.AreEqual(before, File.ReadAllText(manifest));
+        Assert.IsFalse(Directory.Exists(Path.Combine(root.FullName, "discard")));
+        Assert.AreSame(project, explorer.SelectedNode);
+        Assert.HasCount(2, project.Children);
+
+        await EditFolderAsync("src", PhysicalKey.Enter);
+        var folder = project.Children.Single(n => n.CanExpand);
+
+        Assert.AreSame(folder, explorer.SelectedNode);
+        Assert.IsTrue(explorer.CanNewFolder);
+
+        await EditFolderAsync("nested", PhysicalKey.Enter);
+        var nested = folder.Children.Single();
+        Assert.IsTrue(Directory.Exists(nested.Path));
+        Assert.IsFalse(explorer.CanMoveItem(entry, project));
+
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        Point Center(WorkspaceNode node)
+        {
+          var text = view.GetVisualDescendants().OfType<TextBlock>()
+            .Single(t => t.Name == "FileNameText" && t.DataContext == node);
+          return text.TranslatePoint(new Point(5, text.Bounds.Height / 2), window)!.Value;
+        }
+
+        var from = Center(entry);
+        var to = Center(folder);
+        window.MouseDown(from, MouseButton.Left);
+        Assert.IsTrue(explorer.CanMoveItem(entry, folder));
+
+        window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+        Assert.Contains(row => row.DataContext == folder && row.Classes.Contains("file-drop-target"), view.GetVisualDescendants().OfType<TreeViewItem>());
+
+        window.MouseUp(to, MouseButton.Left);
         await WaitAsync();
+
+        var moved = Path.Combine(folder.Path, "main.zasm");
+
+        Assert.AreEqual(moved, entry.Path);
+        Assert.IsFalse(File.Exists(original));
+        Assert.AreEqual("original", File.ReadAllText(moved));
+        Assert.AreEqual(moved, editor.File!.TryGetLocalPath());
+        Assert.AreEqual("unsaved", editor.Editor.Text);
+        Assert.IsTrue(editor.Editor.IsModified);
+        Assert.AreEqual(moved, shell.Workspaces.Load(manifest).StartupProject!.EntryPath);
+
+        var destination = folder.Children.Single(n => n.CanExpand);
+        await explorer.MoveItemAsync(other, destination);
+        Assert.AreEqual(Path.Combine(destination.Path, "other.zasm"), shell.Workspaces.Load(manifest).StartupProject!.Files.Single());
+
+        await explorer.MoveItemAsync(other, project);
+        Assert.Contains(other, project.Children);
+
+        var saved = File.ReadAllText(manifest);
+        File.WriteAllText(original, "existing");
+        await explorer.MoveItemAsync(entry, project);
+        Assert.AreEqual("existing", File.ReadAllText(original));
+        Assert.AreEqual(saved, File.ReadAllText(manifest));
+
+        File.WriteAllText(manifest, "<broken>");
+        await explorer.MoveItemAsync(other, folder);
+        Assert.IsTrue(File.Exists(Path.Combine(root.FullName, "other.zasm")));
+        Assert.IsFalse(File.Exists(Path.Combine(folder.Path, "other.zasm")));
+
+        File.WriteAllText(manifest, saved);
+        var reopened = shell.Workspaces.Load(manifest).Root.Children.Single(n => n.CanExpand);
+        await reopened.LoadChildrenAsync();
+
+        Assert.Contains(n => n.IsProjectEntry, reopened.Children);
+        Assert.Contains(n => n.Name == "nested", reopened.Children);
+
+        async Task WaitAsync()
+        {
+          for (var i = 0; shell.IsBusy && i < 500; i++)
+            await Task.Delay(10, TestContext.CancellationToken);
+
+          Assert.IsFalse(shell.IsBusy);
+        }
       }
-
-      Assert.IsTrue(explorer.CanNewFolder);
-
-      var before = File.ReadAllText(manifest);
-      await EditFolderAsync("discard", PhysicalKey.Escape);
-      Assert.AreEqual(before, File.ReadAllText(manifest));
-      Assert.IsFalse(Directory.Exists(Path.Combine(root.FullName, "discard")));
-      Assert.AreSame(project, explorer.SelectedNode);
-      Assert.HasCount(2, project.Children);
-
-      await EditFolderAsync("src", PhysicalKey.Enter);
-      var folder = project.Children.Single(n => n.CanExpand);
-
-      Assert.AreSame(folder, explorer.SelectedNode);
-      Assert.IsTrue(explorer.CanNewFolder);
-
-      await EditFolderAsync("nested", PhysicalKey.Enter);
-      var nested = folder.Children.Single();
-      Assert.IsTrue(Directory.Exists(nested.Path));
-      Assert.IsFalse(explorer.CanMoveFile(entry, project));
-
-      Dispatcher.UIThread.RunJobs();
-      window.UpdateLayout();
-
-      Point Center(WorkspaceNode node)
+      finally
       {
-        var text = view.GetVisualDescendants().OfType<TextBlock>()
-          .Single(t => t.Name == "FileNameText" && t.DataContext == node);
-        return text.TranslatePoint(new Point(5, text.Bounds.Height / 2), window)!.Value;
+        window.Close();
+        root.Delete(true);
       }
+    });
 
-      var from = Center(entry);
-      var to = Center(folder);
-      window.MouseDown(from, MouseButton.Left);
-      Assert.IsTrue(explorer.CanMoveFile(entry, folder));
-
-      window.MouseMove(to, RawInputModifiers.LeftMouseButton);
-      Assert.Contains(row => row.DataContext == folder && row.Classes.Contains("file-drop-target"), view.GetVisualDescendants().OfType<TreeViewItem>());
-
-      window.MouseUp(to, MouseButton.Left);
-      await WaitAsync();
-
-      var moved = Path.Combine(folder.Path, "main.zasm");
-
-      Assert.AreEqual(moved, entry.Path);
-      Assert.IsFalse(File.Exists(original));
-      Assert.AreEqual("original", File.ReadAllText(moved));
-      Assert.AreEqual(moved, editor.File!.TryGetLocalPath());
-      Assert.AreEqual("unsaved", editor.Editor.Text);
-      Assert.IsTrue(editor.Editor.IsModified);
-      Assert.AreEqual(moved, shell.Workspaces.Load(manifest).StartupProject!.EntryPath);
-
-      var destination = folder.Children.Single(n => n.CanExpand);
-      await explorer.MoveFileAsync(other, destination);
-      Assert.AreEqual(Path.Combine(destination.Path, "other.zasm"), shell.Workspaces.Load(manifest).StartupProject!.Files.Single());
-
-      await explorer.MoveFileAsync(other, project);
-      Assert.Contains(other, project.Children);
-
-      var saved = File.ReadAllText(manifest);
-      File.WriteAllText(original, "existing");
-      await explorer.MoveFileAsync(entry, project);
-      Assert.AreEqual("existing", File.ReadAllText(original));
-      Assert.AreEqual(saved, File.ReadAllText(manifest));
-
-      File.WriteAllText(manifest, "<broken>");
-      await explorer.MoveFileAsync(other, folder);
-      Assert.IsTrue(File.Exists(Path.Combine(root.FullName, "other.zasm")));
-      Assert.IsFalse(File.Exists(Path.Combine(folder.Path, "other.zasm")));
-
-      File.WriteAllText(manifest, saved);
-      var reopened = shell.Workspaces.Load(manifest).Root.Children.Single(n => n.CanExpand);
-      await reopened.LoadChildrenAsync();
-
-      Assert.Contains(n => n.IsProjectEntry, reopened.Children);
-      Assert.Contains(n => n.Name == "nested", reopened.Children);
-
-      async Task WaitAsync()
+  /// <summary>Drags a directory with a dirty startup source, collapsed children and include paths.</summary>
+  [TestMethod]
+  public async Task MoveProjectFolderTreeAsync() => await HeadlessTest.RunAsync(async () =>
       {
-        for (var i = 0; shell.IsBusy && i < 500; i++)
-          await Task.Delay(10, TestContext.CancellationToken);
+        var root = Directory.CreateTempSubdirectory();
+        using var files = new WorkspaceFixture();
+        using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
+        var explorer = shell.SolutionExplorer;
+        var view = new SolutionExplorerView { DataContext = explorer };
+        var window = new Window { Content = view, Width = 500, Height = 600 };
+        try
+        {
+          var manifest = Path.Combine(root.FullName, "App.zproj");
+          var src = root.CreateSubdirectory("src");
+          var nested = src.CreateSubdirectory("sub");
+          nested.CreateSubdirectory("empty");
+          var original = Path.Combine(nested.FullName, "main.zasm");
+          File.WriteAllText(original, "original");
+          File.WriteAllText(Path.Combine(nested.FullName, "lib.zasm"), "library");
+          File.WriteAllText(Path.Combine(src.FullName, "notes.txt"), "unlisted");
+          var output = root.CreateSubdirectory("dest");
+          File.WriteAllText(manifest, """
+          <Project>
+            <Entry Path="src/sub/main.zasm" Point="start"/>
+            <File Path="src/sub/lib.zasm"/>
+            <Folder Path="src"/>
+            <Folder Path="src/sub/empty"/>
+            <Folder Path="dest"/>
+            <IncludeDirectory Path="src/sub"/>
+          </Project>
+          """);
+          await shell.OpenWorkspaceFileAsync(manifest);
+          await shell.OpenWorkspaceFileAsync(original);
+          var editor = shell.ActiveDocument!;
+          editor.Editor.Text = "unsaved";
+          var project = explorer.Roots.Single();
+          var folder = project.Children.Single(n => n.Name == "src");
+          var target = project.Children.Single(n => n.Name == "dest");
+          await folder.LoadChildrenAsync();
+          var sub = folder.Children.Single(n => n.IsDirectory);
+          Assert.IsFalse(explorer.CanMoveItem(folder, sub));
+          Assert.IsFalse(explorer.CanMoveItem(folder, folder));
+          Assert.IsFalse(explorer.CanMoveItem(folder, project));
+          window.Show();
+          Dispatcher.UIThread.RunJobs();
+          window.UpdateLayout();
 
-        Assert.IsFalse(shell.IsBusy);
-      }
-    }
-    finally
-    {
-      window.Close();
-      root.Delete(true);
-    }
-  });
+          Point Center(WorkspaceNode node)
+          {
+            var label = view.GetVisualDescendants().OfType<TextBlock>()
+              .Single(t => t.Name == "FileNameText" && t.DataContext == node);
+            return label.TranslatePoint(new Point(5, label.Bounds.Height / 2), window)!.Value;
+          }
+
+          var to = Center(target);
+          window.MouseDown(Center(folder), MouseButton.Left);
+          window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+          Assert.Contains(row => row.DataContext == target && row.Classes.Contains("file-drop-target"),
+            view.GetVisualDescendants().OfType<TreeViewItem>());
+          window.MouseUp(to, MouseButton.Left);
+          for (var i = 0; shell.IsBusy && i < 500; i++)
+            await Task.Delay(10);
+
+          var moved = Path.Combine(output.FullName, "src");
+          var movedSub = Path.Combine(moved, "sub");
+          Assert.IsFalse(Directory.Exists(src.FullName));
+          Assert.IsTrue(File.Exists(Path.Combine(moved, "notes.txt")));
+          Assert.AreSame(folder, target.Children.Single());
+          Assert.AreSame(folder, explorer.SelectedNode);
+          Assert.IsTrue(target.IsExpanded);
+          Assert.AreEqual(movedSub, sub.Path);
+          await sub.LoadChildrenAsync();
+          Assert.AreSame(project, sub.Children.Single(n => n.IsProjectEntry).ProjectOwner);
+          var loaded = shell.Workspaces.Load(manifest).StartupProject!;
+          Assert.AreEqual(Path.Combine(movedSub, "main.zasm"), loaded.EntryPath);
+          Assert.AreEqual(loaded.EntryPath, editor.File!.TryGetLocalPath());
+          Assert.AreEqual("unsaved", editor.Editor.Text);
+          Assert.IsTrue(editor.Editor.IsModified);
+          Assert.AreEqual(Path.Combine(movedSub, "lib.zasm"), loaded.Files.Single());
+          Assert.AreEqual(movedSub, loaded.Options.IncludeDirectories.Single());
+          Assert.Contains("dest/src/sub/empty", File.ReadAllText(manifest));
+          files.Dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+
+          var saved = File.ReadAllText(manifest);
+          root.CreateSubdirectory("src");
+          await explorer.MoveItemAsync(folder, project);
+          Assert.AreEqual(saved, File.ReadAllText(manifest));
+          Assert.AreEqual(moved, folder.Path);
+          Directory.Delete(src.FullName);
+          await explorer.MoveItemAsync(folder, project);
+          Assert.AreEqual(original, editor.File!.TryGetLocalPath());
+          Assert.Contains(folder, project.Children);
+          Assert.IsEmpty(target.Children);
+        }
+        finally
+        {
+          window.Close();
+          root.Delete(true);
+        }
+      });
+
+  /// <summary>Protects project boundaries, restores failed moves and persists a previously unlisted empty folder.</summary>
+  [TestMethod]
+  public async Task MoveProjectFolderValidatesManifestAsync() => await HeadlessTest.RunAsync(async () =>
+      {
+        var root = Directory.CreateTempSubdirectory();
+        using var files = new WorkspaceFixture();
+        using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
+        var explorer = shell.SolutionExplorer;
+        try
+        {
+          var solution = Path.Combine(root.FullName, "App.zero");
+          var manifest = Path.Combine(root.FullName, "App.zproj");
+          var source = root.CreateSubdirectory("src").CreateSubdirectory("empty");
+          var destination = Path.Combine(root.FullName, "empty");
+          File.WriteAllText(solution, """<Solution><Project Path="App.zproj"/><Project Path="Other.zproj"/></Solution>""");
+          File.WriteAllText(manifest, """<Project><Entry Path="main.zasm"/><Folder Path="src"/></Project>""");
+          File.WriteAllText(Path.Combine(root.FullName, "Other.zproj"), """<Project><Entry Path="other.zasm"/></Project>""");
+          await shell.OpenWorkspaceFileAsync(solution);
+          var projects = explorer.Roots.Single().Children;
+          var project = projects[0];
+          var parent = project.Children.Single(n => n.CanExpand);
+          await parent.LoadChildrenAsync();
+          var folder = parent.Children.Single();
+          Assert.IsFalse(explorer.CanMoveItem(folder, projects[1]));
+          Assert.IsFalse(explorer.CanMoveItem(folder, explorer.Roots.Single()));
+          Assert.IsTrue(explorer.CanMoveItem(folder, project));
+
+          var saved = File.ReadAllText(manifest);
+          File.WriteAllText(manifest, "<broken>");
+          await explorer.MoveItemAsync(folder, project);
+          Assert.IsTrue(Directory.Exists(source.FullName));
+          Assert.IsFalse(Directory.Exists(destination));
+          Assert.AreSame(folder, parent.Children.Single());
+          Assert.AreEqual(source.FullName, folder.Path);
+
+          File.WriteAllText(manifest, saved);
+          await explorer.MoveItemAsync(folder, project);
+          Assert.IsTrue(Directory.Exists(destination));
+          Assert.IsFalse(Directory.Exists(source.FullName));
+          var reopened = shell.Workspaces.Load(manifest).Root;
+          Assert.Contains(n => n.CanExpand && n.Path == destination, reopened.Children);
+        }
+        finally
+        {
+          root.Delete(true);
+        }
+      });
+
+  /// <summary>Checks unique inline folder names and focus-loss confirmation in a loose workspace.</summary>
+  [TestMethod]
+  public async Task NewFolderSelectsUniqueNameAndCommitsOnFocusLossAsync() => await HeadlessTest.RunAsync(async () =>
+      {
+        var root = Directory.CreateTempSubdirectory();
+        using var files = new WorkspaceFixture();
+        using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
+        var explorer = shell.SolutionExplorer;
+        var view = new SolutionExplorerView { DataContext = explorer };
+        var window = new Window { Content = view, Width = 500, Height = 600 };
+        try
+        {
+          root.CreateSubdirectory("New Folder");
+          explorer.LoadFolder(root.FullName);
+          var parent = explorer.Roots.Single();
+          await parent.LoadChildrenAsync();
+          explorer.SelectedNode = parent;
+          window.Show();
+          window.UpdateLayout();
+          explorer.CmdNewFolder!.Execute();
+          window.UpdateLayout();
+          Dispatcher.UIThread.RunJobs();
+
+          var input = view.GetVisualDescendants()
+            .OfType<TextBox>()
+            .Single(t => t.Name == "RenameEditor" && t.IsEffectivelyVisible);
+
+          Assert.AreEqual("New Folder (2)", input.SelectedText);
+          Assert.IsTrue(view.GetVisualDescendants().OfType<Button>().First().Focus());
+
+          for (var i = 0; shell.IsBusy && i < 500; i++)
+            await Task.Delay(10, TestContext.CancellationToken);
+
+          Assert.IsTrue(Directory.Exists(Path.Combine(root.FullName, "New Folder (2)")));
+          Assert.HasCount(2, parent.Children);
+        }
+        finally
+        {
+          window.Close();
+          root.Delete(true);
+        }
+      });
 
   /// <summary>Verifies the Prism rename dialog returns the entered filename only after confirmation.</summary>
   /// <param name="button">The modal dialog's completion button.</param>
@@ -826,6 +899,84 @@ public class WorkspaceActionTests
 
     Assert.AreEqual(button == ButtonResult.OK ? "renamed.zasm" : null, await pending);
   }
+
+  /// <summary>Exercises inline folder rename, nested paths, dirty editors and protected startup sources.</summary>
+  [TestMethod]
+  public async Task RenameProjectFolderInlineAsync() => await HeadlessTest.RunAsync(async () =>
+      {
+        var root = Directory.CreateTempSubdirectory();
+        using var files = new WorkspaceFixture();
+        using var shell = new MainWindowViewModel(new EditorViewModel(), files.Dialogs.Object);
+        var explorer = shell.SolutionExplorer;
+        var view = new SolutionExplorerView { DataContext = explorer };
+        var window = new Window { Content = view, Width = 500, Height = 600 };
+        try
+        {
+          var manifest = Path.Combine(root.FullName, "App.zproj");
+          var source = root.CreateSubdirectory("src.old");
+          var nested = source.CreateSubdirectory("nested");
+          var main = Path.Combine(nested.FullName, "main.zasm");
+          File.WriteAllText(main, "original");
+          File.WriteAllText(Path.Combine(nested.FullName, "lib.zasm"), "library");
+          File.WriteAllText(manifest, """
+          <Project>
+            <Entry Path="src.old/nested/main.zasm" Point="start"/>
+            <File Path="src.old/nested/lib.zasm"/>
+            <Folder Path="src.old"/>
+            <Folder Path="src.old/nested"/>
+            <IncludeDirectory Path="src.old/nested"/>
+            <File Path="src.old2/other.zasm"/>
+          </Project>
+          """);
+          await shell.OpenWorkspaceFileAsync(manifest);
+          await shell.OpenWorkspaceFileAsync(main);
+          var editor = shell.ActiveDocument!;
+          editor.Editor.Text = "unsaved";
+          var project = explorer.Roots.Single();
+          var folder = project.Children.Single(n => n.Name == "src.old");
+          window.Show();
+          window.UpdateLayout();
+          explorer.SelectedNode = folder;
+          Assert.IsTrue(explorer.CmdRenameItem.CanExecute(folder));
+          explorer.CmdRenameItem.Execute(folder);
+          Dispatcher.UIThread.RunJobs();
+          var input = view.GetVisualDescendants().OfType<TextBox>()
+            .Single(t => t.Name == "RenameEditor" && t.IsEffectivelyVisible);
+          Assert.AreEqual("src.old", input.SelectedText);
+          window.KeyTextInput("src");
+          window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+          window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+          Dispatcher.UIThread.RunJobs();
+          var path = Path.Combine(root.FullName, "src", "nested");
+          var moved = Path.Combine(path, "main.zasm");
+          Assert.AreEqual(moved, editor.File!.TryGetLocalPath());
+          Assert.IsTrue(editor.Editor.IsModified);
+          Assert.AreEqual("unsaved", editor.Editor.Text);
+          Assert.IsTrue(File.Exists(moved));
+          Assert.IsFalse(Directory.Exists(source.FullName));
+          var loaded = shell.Workspaces.Load(manifest).StartupProject!;
+          Assert.AreEqual(moved, loaded.EntryPath);
+          Assert.AreEqual(path, loaded.Options.IncludeDirectories.Single());
+          Assert.Contains(Path.Combine(path, "lib.zasm"), loaded.Files);
+          Assert.Contains("src.old2/other.zasm", File.ReadAllText(manifest));
+          Assert.DoesNotContain("src.old/", File.ReadAllText(manifest));
+          await folder.LoadChildrenAsync();
+          var child = folder.Children.Single();
+          await child.LoadChildrenAsync();
+          Assert.AreEqual(moved, child.Children.Single(n => n.IsProjectEntry).Path);
+          files.Dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+
+          explorer.SelectedNode = folder;
+          explorer.CmdDeleteFile!.Execute();
+          Assert.IsTrue(File.Exists(moved));
+          files.Dialogs.Verify(d => d.ConfirmDeleteFolderAsync(It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
+        }
+        finally
+        {
+          window.Close();
+          root.Delete(true);
+        }
+      });
 
   /// <summary>Verifies renaming preserves dirty text and undo history and redirects subsequent saves to the new filename.</summary>
   [TestMethod]
@@ -1026,6 +1177,4 @@ public class WorkspaceActionTests
       Directory.Delete(_root);
     }
   }
-
-  public TestContext TestContext { get; set; }
 }
