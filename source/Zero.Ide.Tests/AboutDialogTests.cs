@@ -1,8 +1,14 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.VisualTree;
 using Moq;
 using Prism.Dialogs;
 using Zero.Ide.Services;
@@ -14,6 +20,27 @@ namespace Zero.Ide.Tests;
 [TestClass]
 public class AboutDialogTests
 {
+  [TestMethod]
+  public Task AboutLoadsTheFullVectorLogoAsync() => HeadlessTest.RunAsync(() =>
+  {
+    var view = new AboutDialogView();
+    var window = new Window { Content = view, Width = 560, Height = 620 };
+    try
+    {
+      window.Show();
+      window.UpdateLayout();
+      var logo = view.GetVisualDescendants().OfType<Image>()
+        .Single(image => AutomationProperties.GetName(image) == "Zero IDE logo");
+
+      Assert.IsInstanceOfType<DrawingImage>(logo.Source);
+      Assert.AreEqual(new Size(2172, 724), logo.Source.Size);
+    }
+    finally
+    {
+      window.Close();
+    }
+  });
+
   [TestMethod]
   public async Task AboutUsesDedicatedModalDialogAndWaitsForCloseAsync()
   {

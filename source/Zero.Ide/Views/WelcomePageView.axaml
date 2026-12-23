@@ -6,6 +6,14 @@
              xmlns:views="using:Zero.Ide.Views"
              x:Class="Zero.Ide.Views.WelcomePageView"
              x:DataType="dock:WelcomePageDocument">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Zero.Ide/Themes/ToolbarIcons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
   <ScrollViewer Background="{DynamicResource IdeEditorBrush}" HorizontalScrollBarVisibility="Disabled">
     <StackPanel MaxWidth="1080"
                 Margin="20,32,20,24"
@@ -20,7 +28,7 @@
                 CornerRadius="10">
           <Image Width="34"
                  Height="34"
-                 Source="avares://Zero.Ide/Assets/zero-logo.ico" />
+                 Source="{StaticResource ZeroBadgeImage}" />
         </Border>
         <StackPanel Grid.Column="1" Spacing="8">
           <TextBlock Text="{Binding Page.Heading}"
@@ -43,7 +51,7 @@
             <Setter Property="Background" Value="{DynamicResource IdeWelcomeColumnBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource IdeBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="CornerRadius" Value="6" />
           </Style>
           <Style Selector="TextBlock.welcome-heading">
             <Setter Property="FontSize" Value="17" />

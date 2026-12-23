@@ -40,7 +40,7 @@
     <Grid Grid.Row="1" ColumnDefinitions="3*,8,2*">
       <Border BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
               BorderThickness="1"
-              CornerRadius="6">
+              CornerRadius="3">
         <Grid RowDefinitions="Auto,*">
           <Grid Margin="12,9"
                 ColumnDefinitions="*,Auto,Auto"
@@ -110,7 +110,7 @@
               Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
               BorderThickness="1"
-              CornerRadius="6">
+              CornerRadius="3">
         <Grid RowDefinitions="*,Auto" RowSpacing="14">
           <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <Grid>

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {% seo %}
     <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}">
-    <link rel="icon" href="{{ '/images/z3-16-48.ico' | relative_url }}" sizes="any">
+    <link rel="icon" href="{{ '/images/zero-badge.svg' | relative_url }}" type="image/svg+xml" sizes="any">
   </head>
   <body>
     <a class="skip-link" href="#main_content">Skip to content</a>
@@ -14,7 +14,7 @@
       <header class="inner site-header">
         <div class="brand-row">
           <a class="brand" href="{{ '/' | relative_url }}" aria-label="Zero IDE documentation home">
-            <img src="{{ site.logo | relative_url }}" alt="Zero" width="2172" height="724">
+            <img src="{{ site.logo | relative_url }}" alt="Zero IDE" width="2172" height="724">
           </a>
           <div class="header-links">
             <a href="https://github.com/{{ site.repository }}">View source</a>
@@ -28,6 +28,7 @@
           <a href="{{ '/ide/building.html' | relative_url }}"{% if page.url == '/ide/building.html' %} aria-current="page"{% endif %}>Build from source</a>
           <a href="{{ '/ide/ide-architecture.html' | relative_url }}"{% if page.url == '/ide/ide-architecture.html' %} aria-current="page"{% endif %}>Architecture</a>
           <a href="{{ '/ide/ide-execution.html' | relative_url }}"{% if page.url == '/ide/ide-execution.html' %} aria-current="page"{% endif %}>Execution diagrams</a>
+          <a href="{{ '/ide/design.html' | relative_url }}"{% if page.url == '/ide/design.html' %} aria-current="page"{% endif %}>Design</a>
           <a href="{{ site.compiler_docs_url }}">Zero Compiler Docs</a>
         </nav>
       </header>

@@ -261,6 +261,16 @@ tbody tr:nth-child(even) {
   background: #f5f8fa;
 }
 
+.color-swatch {
+  display: inline-block;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: 0.45rem;
+  border: 1px solid #6e7681;
+  border-radius: 3px;
+  vertical-align: middle;
+}
+
 blockquote {
   padding: 0.8rem 1.25rem;
   border-left: 3px solid #008da6;
