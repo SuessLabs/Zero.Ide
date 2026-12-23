@@ -7,6 +7,9 @@
 !define VERSION "${IDE_VERSION}"
 !define MUI_ICON "${__FILEDIR__}\..\..\source\Zero.Ide\Assets\zero-logo.ico"
 !define MUI_UNICON "${MUI_ICON}"
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_TEXT "Launch Zero IDE"
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchIde
 !define IDE_CAPABILITIES "Software\SuessLabs\Zero\Ide\Capabilities"
 !define IDE_FILE_ICON_DIR "file-icons"
 
@@ -14,6 +17,17 @@
 Name "Zero IDE ${VERSION}"
 OutFile "${OUTPUT}"
 !include "common.nsh"
+
+Function LaunchIde
+  ; Open the Start menu shortcut through Explorer so the IDE can run in the desktop session.
+  ClearErrors
+
+  ExecShell "open" "$WINDIR\explorer.exe" '$\"$SMPROGRAMS\SuessLabs Zero\Zero IDE.lnk$\"'
+
+  ${If} ${Errors}
+    MessageBox MB_ICONINFORMATION "Zero IDE was installed. Open Zero IDE from the Start menu."
+  ${EndIf}
+FunctionEnd
 
 !macro RegisterIdeFileType EXTENSION PROGID DESCRIPTION ICON
   File "${__FILEDIR__}\${IDE_FILE_ICON_DIR}\${ICON}"

@@ -18,9 +18,10 @@ SetCompressor /SOLID lzma
   !define PRODUCT_NAME "Zero IDE"
 !endif
 
-!define PUBLISHER "Xeno Innovations"
+!define PUBLISHER "Xeno Innovations, Inc."
 !define AUTHOR "Damian Suess"
 !define /date COPYRIGHT_YEAR "%Y"
+
 BrandingText "${PUBLISHER} - Created by ${AUTHOR}"
 
 ; Windows requires four numeric components. Pad three-part package versions.
@@ -32,7 +33,7 @@ VIAddVersionKey /LANG=1033 "CompanyName" "${PUBLISHER}"
 VIAddVersionKey /LANG=1033 "Publisher" "${PUBLISHER}"
 VIAddVersionKey /LANG=1033 "Author" "${AUTHOR}"
 VIAddVersionKey /LANG=1033 "Comments" "Created by ${AUTHOR}"
-VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright ${U+00A9} Xeno Innovations, Inc. 2001-${COPYRIGHT_YEAR}"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright ${U+00A9} ${PUBLISHER} 2001-${COPYRIGHT_YEAR}"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 
