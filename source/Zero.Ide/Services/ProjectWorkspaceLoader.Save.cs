@@ -11,6 +11,106 @@ namespace Zero.Ide.Services;
 
 internal sealed partial class ProjectWorkspaceLoader
 {
+  /// <summary>Creates a physical directory and persists its project-relative path even when empty.</summary>
+  /// <param name="projectPath">Owning manifest, or null in a folder workspace.</param>
+  /// <param name="directory">Selected parent directory.</param>
+  /// <param name="name">Single directory name entered by the user.</param>
+  internal static string CreateFolder(string? projectPath, string directory, string name)
+  {
+    var path = Path.Combine(directory, TemplatePath.Validate(name, singleName: true));
+    if (!Directory.Exists(directory) || Path.Exists(path))
+      throw new IOException("The parent folder is missing or the new name is already in use.");
+
+    Directory.CreateDirectory(path);
+    try
+    {
+      if (projectPath is not null)
+      {
+        var relative = TemplatePath.Validate(RelativePath(projectPath, path));
+        var root = ReadRoot(projectPath, XmlRootProject);
+
+        foreach (var folder in root.Elements(XmlRootFolder))
+          if (PathComparer.Equals(path, ResolvePath(Path.GetDirectoryName(projectPath)!, Required(folder, XmlAttrPath))))
+            return path;
+
+        AppendProjectFile(root, relative, XmlRootFolder);
+        WriteManifest(projectPath, root);
+      }
+
+      return path;
+    }
+    catch
+    {
+      Directory.Delete(path);
+      throw;
+    }
+  }
+
+  /// <summary>Checks whether a local file belongs to a directory or one of its subdirectories.</summary>
+  /// <param name="directory">The candidate parent directory.</param>
+  /// <param name="path">The absolute path to the open file.</param>
+  /// <returns>Whether the file falls inside the directory.</returns>
+  internal static bool IsWithinDirectory(string directory, string path)
+  {
+    var relative = Path.GetRelativePath(directory, path);
+    return
+      !Path.IsPathRooted(relative) &&
+      relative != ".." &&
+      !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+  }
+
+  /// <summary>Rewrites or removes declarations in a directory, including sources in unloaded subfolders.</summary>
+  /// <param name="projectPath">Manifest owning the directory.</param>
+  /// <param name="oldPath">Original directory path.</param>
+  /// <param name="newPath">New directory path, or null for deletion.</param>
+  internal ZeroProject UpdateFolderReferences(string projectPath, string oldPath, string? newPath)
+  {
+    var root = ReadRoot(projectPath, XmlRootProject);
+    var project = ReadProject(projectPath, root);
+    var directory = Path.GetDirectoryName(projectPath)!;
+    var entry = root.Element(Bindings.Project(Path.GetExtension(projectPath))!.EntryElement);
+    var changed = false;
+    foreach (var item in new List<XElement>(root.Elements()))
+    {
+      if (item != entry && item.Name != XmlRootFile && item.Name != XmlRootFolder && item.Name != "IncludeDirectory")
+        continue;
+
+      var path = item == entry ? project.EntryPath : ResolvePath(directory, Required(item, XmlAttrPath));
+      if (!IsWithinDirectory(oldPath, path))
+      {
+        if (newPath != null && IsWithinDirectory(newPath, path))
+          throw new IOException("The project already references the destination folder.");
+
+        continue;
+      }
+
+      if (newPath is null)
+      {
+        if (item == entry)
+          throw new InvalidOperationException("The folder contains the required startup file.");
+
+        item.Remove();
+      }
+      else
+      {
+        var relative = RelativePath(projectPath, Path.GetFullPath(Path.GetRelativePath(oldPath, path), newPath));
+        if (item.Attribute(XmlAttrPath) is { } attribute)
+          attribute.Value = relative;
+        else
+          item.Value = relative;
+      }
+
+      changed = true;
+    }
+
+    if (!changed)
+      return project;
+
+    var updated = ReadProject(projectPath, root);
+    WriteManifest(projectPath, root);
+    return updated;
+  }
+
   /// <summary>Validates a batch, optionally copies it and saves the new references together.</summary>
   /// <param name="projectPath">Manifest of the project receiving the files.</param>
   /// <param name="paths">Local source files selected or dropped by the user.</param>
@@ -207,6 +307,52 @@ internal sealed partial class ProjectWorkspaceLoader
     return updated;
   }
 
+  /// <summary>Retargets every declaration of a moved source, preserving entry options and binding-specific XML.</summary>
+  /// <param name="projectPath">Manifest owning the source.</param>
+  /// <param name="oldPath">Previous absolute file path.</param>
+  /// <param name="newPath">New absolute file path.</param>
+  /// <returns>The updated project with the new source path.</returns>
+  internal ZeroProject RetargetFile(string projectPath, string oldPath, string newPath)
+  {
+    var root = ReadRoot(projectPath, XmlRootProject);
+    var project = ReadProject(projectPath, root);
+    var directory = Path.GetDirectoryName(projectPath)!;
+    var relative = RelativePath(projectPath, newPath);
+    var found = PathComparer.Equals(project.EntryPath, oldPath);
+
+    if (found)
+    {
+      var binding = Bindings.Project(Path.GetExtension(projectPath))!;
+      var entry = root.Element(binding.EntryElement)!;
+
+      if (entry.Attribute(XmlAttrPath) is { } attribute)
+        attribute.Value = relative;
+      else
+        entry.Value = relative;
+    }
+    else if (PathComparer.Equals(project.EntryPath, newPath))
+      throw new IOException("The destination is already the project entry.");
+
+    foreach (var file in root.Elements(XmlRootFile))
+    {
+      var path = ResolvePath(directory, Required(file, XmlAttrPath));
+      if (PathComparer.Equals(path, oldPath))
+      {
+        file.SetAttributeValue(XmlAttrPath, relative);
+        found = true;
+      }
+      else if (PathComparer.Equals(path, newPath))
+        throw new IOException("The destination is already listed in this project.");
+    }
+
+    if (!found)
+      throw new InvalidDataException("The source is no longer listed in this project.");
+
+    var updated = ReadProject(projectPath, root);
+    WriteManifest(projectPath, root);
+    return updated;
+  }
+
   /// <summary>Creates a solution from registered projects and loose source files in a folder workspace.</summary>
   /// <param name="folder">The open folder to scan.</param>
   /// <param name="destination">The solution file to write.</param>
@@ -360,13 +506,14 @@ internal sealed partial class ProjectWorkspaceLoader
     throw new InvalidDataException("The selected startup project is no longer listed in the solution.");
   }
 
-  /// <summary>Appends a `File` element with a `Path` attribute to the specified XML element.</summary>
+  /// <summary>Appends a project item with a `Path` attribute to the specified XML element.</summary>
   /// <remarks>If the last node is trailing whitespace text, inserts the new element before it and preserves line indentation.</remarks>
-  /// <param name="root">The XML element to append the `File` element to.</param>
+  /// <param name="root">The project element receiving the item.</param>
   /// <param name="name">The value to assign to the `Path` attribute.</param>
-  private static void AppendProjectFile(XElement root, string name)
+  /// <param name="element">The project item type, File or Folder.</param>
+  private static void AppendProjectFile(XElement root, string name, string element = XmlRootFile)
   {
-    var item = new XElement(XmlRootFile, new XAttribute(XmlAttrPath, name));
+    var item = new XElement(element, new XAttribute(XmlAttrPath, name));
     if (root.LastNode is XText trailing && string.IsNullOrWhiteSpace(trailing.Value))
       trailing.AddBeforeSelf(new XText("\n  "), item);
     else

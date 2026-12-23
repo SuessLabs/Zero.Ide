@@ -8,6 +8,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Models;
+using Zero.Ide.Templates;
 
 namespace Zero.Ide.Services;
 
@@ -21,6 +22,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
   private const string XmlAttrPath = "Path";
   private const string XmlAttrStartupProject = "StartupProject";
   private const string XmlRootFile = "File";
+  private const string XmlRootFolder = "Folder";
   private const string XmlRootProject = "Project";
   private const string XmlRootSolution = "Solution";
   private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -37,6 +39,78 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
         patterns.Add("*" + extension);
 
       return patterns;
+    }
+  }
+
+  /// <summary>Exposes a physical directory once, even when several files share it.</summary>
+  /// <param name="project">Owning project row.</param>
+  /// <param name="path">Directory to display.</param>
+  /// <param name="include">Whether to show unlisted files from an include directory.</param>
+  internal static void AddFolderNode(WorkspaceNode project, string path, bool include = false)
+  {
+    foreach (var child in project.Children)
+      if (child.CanExpand && PathComparer.Equals(child.Path, path))
+      {
+        child.ShowUnlistedFiles |= include;
+        return;
+      }
+
+    project.Children.Add(new WorkspaceNode(path, true)
+    {
+      ProjectFiles = project.ProjectFiles,
+      ShowUnlistedFiles = include,
+    });
+  }
+
+  /// <summary>Registers a source for lazy folder scans, keeping linked files at the project root.</summary>
+  /// <param name="project">Owning project row.</param>
+  /// <param name="path">Absolute file path.</param>
+  /// <param name="isEntry">Whether the source is the startup file.</param>
+  internal void AddFileNode(WorkspaceNode project, string path, bool isEntry = false)
+  {
+    var file = ProjectFileNode(project, path, isEntry);
+    project.ProjectFiles![path] = file;
+    var relative = RelativePath(project.Path, path);
+    var separator = relative.IndexOf('/');
+
+    if (separator < 0 || relative.StartsWith("../", StringComparison.Ordinal) || !File.Exists(path))
+    {
+      project.Children.Add(file);
+    }
+    else
+    {
+      AddFolderNode(project, Path.Combine(project.DirectoryPath, relative[..separator]));
+      AttachToLoadedFolder(project);
+
+      void AttachToLoadedFolder(WorkspaceNode parent)
+      {
+        foreach (var folder in parent.Children)
+        {
+          if (!folder.CanExpand)
+            continue;
+
+          if (!PathComparer.Equals(folder.Path, Path.GetDirectoryName(path)))
+          {
+            AttachToLoadedFolder(folder);
+            continue;
+          }
+
+          for (var i = 0; i < folder.Children.Count; i++)
+          {
+            if (folder.Children[i].IsPlaceholder)
+              return;
+
+            if (PathComparer.Equals(folder.Children[i].Path, path))
+            {
+              folder.Children[i] = file;
+              return;
+            }
+          }
+
+          folder.Children.Add(file);
+          return;
+        }
+      }
     }
   }
 
@@ -203,13 +277,17 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
   {
     var node = WorkspaceNode.CreateGroup(project.Path, Path.GetFileName(project.Path), []);
     node.IsProject = true;
-    node.Children.Add(ProjectFileNode(node, project.EntryPath, isEntry: true));
+    node.ProjectFiles = new(PathComparer);
+    AddFileNode(node, project.EntryPath, isEntry: true);
 
     foreach (var file in project.Files)
-      node.Children.Add(ProjectFileNode(node, file));
+      AddFileNode(node, file);
+
+    foreach (var path in project.Folders)
+      AddFolderNode(node, path);
 
     foreach (var path in project.Options.IncludeDirectories)
-      node.Children.Add(new WorkspaceNode(path, true));
+      AddFolderNode(node, path, include: true);
 
     return node;
   }
@@ -242,10 +320,18 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
     foreach (var file in root.Elements(XmlRootFile))
       sources.Add(ResolvePath(directory, Required(file, XmlAttrPath)));
 
+    var folders = new HashSet<string>(PathComparer);
+    foreach (var folder in root.Elements(XmlRootFolder))
+    {
+      var relative = TemplatePath.Validate(Required(folder, XmlAttrPath));
+      folders.Add(ResolvePath(directory, relative.Split('/')[0]));
+    }
+
     sources.Remove(source);
     return new ZeroProject(path, source, new ProjectBuildOptions(includes, entry.Point))
     {
       Files = [.. sources],
+      Folders = [.. folders],
     };
   }
 }
@@ -261,5 +347,7 @@ internal sealed record ProjectWorkspace(WorkspaceNode Root, ZeroProject? Startup
 /// <param name="Options">The include directories and entry label.</param>
 internal sealed record ZeroProject(string Path, string EntryPath, ProjectBuildOptions Options)
 {
+  public IReadOnlyList<string> Folders { get; init; } = [];
+
   public IReadOnlyList<string> Files { get; init; } = [];
 }

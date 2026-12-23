@@ -44,7 +44,17 @@ Solution with specified Startup Project:
 </Solution>
 ```
 
+### Project folders
+
+Right-click a project or a local folder and choose **New Folder**. The name is selected in the tree. Type a name and press **Enter** or click away to create the directory. Press **Escape** to cancel. The project records relative paths such as `<Folder Path="src/shared" />` so empty folders stay visible when you reopen the project. A standalone folder workspace creates the directory directly. Virtual solution groups do not represent directories.
+
+Right-click an existing local folder and choose **Rename**, or click its selected name again after the double-click interval. The editor selects the entire folder name. Press **Enter** to rename it or **Escape** to cancel. Renaming updates the owning project's folder, file, startup and include paths, including references in collapsed subfolders. Open tabs retain their unsaved changes. References in source code and other projects are unchanged.
+
+**Delete** asks for confirmation before permanently removing the folder and **all** its contents, including files hidden from Solution Explorer. Confirming closes affected tabs, discards their unsaved changes and removes the corresponding project references. A folder containing the project's required startup file cannot be deleted. Workspace roots and virtual solution groups do not offer these folder actions.
+
 ### Drag and drop
+
+Drag a declared project file onto another folder within the same project, or onto the project itself to move it back to the root. The IDE moves the file on disk, updates matching file and startup references, and keeps unsaved edits in its open tab. Existing destinations are never overwritten. Linked files outside the project directory cannot be moved this way. References in source code and other projects are unchanged.
 
 Drag one or more local files from your file manager onto a project in Solution Explorer to copy them beside its project file. Drop them onto a physical folder under that project to copy them into that folder instead. The highlighted row determines the destination. Standalone folder workspaces, solution folders and individual file rows do not accept drops.
 

@@ -26,6 +26,11 @@ public interface IEditorDialogService
 
   Task<bool> ConfirmDeleteAsync(string path, string projectName, bool hasUnsavedChanges);
 
+  /// <summary>Confirms permanent recursive deletion of a physical directory.</summary>
+  /// <param name="path">Full directory path.</param>
+  /// <param name="hasUnsavedChanges">Whether deletion discards edits in open tabs.</param>
+  Task<bool> ConfirmDeleteFolderAsync(string path, bool hasUnsavedChanges);
+
   Task<SaveChangesChoice> ConfirmSaveAsync(string fileName);
 
   Task<bool> ConfirmUpdateAsync(string currentVersion, string latestVersion);
