@@ -222,6 +222,13 @@
 
       <!-- Help Menu -->
       <MenuItem Header="_Help">
+        <MenuItem Click="OnHelpLinkClickAsync"
+                  Header="_Zero IDE"
+                  Tag="https://suesslabs.github.io/Zero.Ide/" />
+        <MenuItem Click="OnHelpLinkClickAsync"
+                  Header="Zero _Language"
+                  Tag="https://suesslabs.github.io/ZeroCompiler/" />
+        <Separator />
         <MenuItem Command="{Binding CmdCheckForUpdates}" Header="Check for _Updates..." />
         <Separator />
         <MenuItem Command="{Binding CmdAbout}" Header="_About" />

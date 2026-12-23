@@ -2,9 +2,11 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Diagnostics;
 using System.IO;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Zero.Ide.ViewModels;
 
@@ -105,6 +107,21 @@ public partial class MainWindow : Window
     finally
     {
       _confirmingClose = false;
+    }
+  }
+
+  private async void OnHelpLinkClickAsync(object? sender, RoutedEventArgs e)
+  {
+    if (sender is not MenuItem { Tag: string address })
+      return;
+
+    try
+    {
+      await Launcher.LaunchUriAsync(new Uri(address));
+    }
+    catch (Exception ex)
+    {
+      Trace.TraceWarning($"Could not open {address}: {ex.Message}");
     }
   }
 }
