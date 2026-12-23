@@ -15,14 +15,32 @@ public sealed class ShowGitCommand : IIdeCommand
 {
   private readonly CancellationTokenSource _lifetime = new();
 
+  private IIdeTreePanel? _panel;
   private string? _inputWorkspacePath;
   private bool _mutatingRepository;
   private CancellationTokenSource? _refresh;
   private IDisposable? _workspaceSubscription;
+  private IDisposable? _repositorySubscription;
+  private GitChanges? _lastStatus;
+  private bool _refreshPending;
 
   /// <summary>Stops receiving workspace changes and cancels any in-progress status request.</summary>
   public void Dispose()
   {
+    StopWatching();
+    _lifetime.Cancel();
+    _lifetime.Dispose();
+  }
+
+  private void StopWatching()
+  {
+    if (_panel is not null)
+      _panel.Hidden -= StopWatching;
+
+    _panel = null;
+    _refreshPending = false;
+    _repositorySubscription?.Dispose();
+    _repositorySubscription = null;
     _workspaceSubscription?.Dispose();
     _workspaceSubscription = null;
 
@@ -30,8 +48,6 @@ public sealed class ShowGitCommand : IIdeCommand
     _refresh = null;
 
     refresh?.Cancel();
-    _lifetime.Cancel();
-    _lifetime.Dispose();
   }
 
   /// <summary>Shows the Git panel and refreshes it for the open workspace.</summary>
@@ -41,7 +57,13 @@ public sealed class ShowGitCommand : IIdeCommand
     var panel = context.ShowTreePanel("Zero.Ide.Git.Status", "Git");
     panel.Input ??= new IdeTreePanelInput("Commit message", "Commit", message => _ = CommitAsync(panel, context, message));
 
-    _workspaceSubscription ??= context.SubscribeToWorkspaceChanges(() => _ = RefreshAsync(panel, context));
+    if (_panel is null)
+    {
+      _panel = panel;
+      panel.Hidden += StopWatching;
+      _workspaceSubscription = context.SubscribeToWorkspaceChanges(() => _ = RefreshAsync(panel, context));
+    }
+
     _ = RefreshAsync(panel, context);
   }
 
@@ -110,19 +132,36 @@ public sealed class ShowGitCommand : IIdeCommand
   /// <param name="panel">The docked panel to update on the IDE thread.</param>
   /// <param name="context">The IDE context used for workspace changes and opening diff tabs.</param>
   /// <param name="notice">The optional operation result to display alongside the refreshed status.</param>
-  private async Task RefreshAsync(IIdeTreePanel panel, IIdeExtensionContext context, string? notice = null)
+  /// <param name="automatic">Preserve the current tree and draft while reading a filesystem update.</param>
+  private async Task RefreshAsync(IIdeTreePanel panel, IIdeExtensionContext context, string? notice = null, bool automatic = false)
   {
+    if (_panel is null)
+      return;
+
+    if (automatic && (_mutatingRepository || _refresh is not null))
+    {
+      _refreshPending = true;
+      return;
+    }
+
+    _refreshPending = false;
     var previous = _refresh;
     _refresh = null;
 
     previous?.Cancel();
-    panel.Items = [];
+    if (!automatic)
+    {
+      panel.Items = [];
+      _lastStatus = null;
+      SetCommitAvailability(panel, false);
+    }
 
-    SetCommitAvailability(panel, false);
     var workspacePath = context.WorkspacePath;
 
     if (_inputWorkspacePath != workspacePath)
     {
+      _repositorySubscription?.Dispose();
+      _repositorySubscription = null;
       _inputWorkspacePath = workspacePath;
       panel.InputText = string.Empty;
     }
@@ -133,16 +172,24 @@ public sealed class ShowGitCommand : IIdeCommand
       return;
     }
 
+    _repositorySubscription ??= GitRepositoryWatch.Subscribe(workspacePath, GitChangeKind.All,
+      () => _ = RefreshAsync(panel, context, automatic: true));
+
     using var refresh = new CancellationTokenSource(TimeSpan.FromSeconds(15));
     _refresh = refresh;
-    panel.Text = "Reading Git status…";
+    if (!automatic)
+      panel.Text = "Reading Git status…";
 
     try
     {
       var status = await GitStatus.ReadAsync(workspacePath, refresh.Token);
-      if (!ReferenceEquals(_refresh, refresh))
+      if (!ReferenceEquals(_refresh, refresh) || (automatic && _mutatingRepository))
         return;
 
+      if (automatic && _lastStatus is { } last && SameStatus(last, status))
+        return;
+
+      _lastStatus = status;
       panel.Text = notice is null ? status.Heading : $"{status.Heading}\n{notice}";
       List<IdeTreeItem> staged = [], unstaged = [];
       foreach (var change in status.Files)
@@ -174,8 +221,24 @@ public sealed class ShowGitCommand : IIdeCommand
     finally
     {
       if (ReferenceEquals(_refresh, refresh))
+      {
         _refresh = null;
+        if (_refreshPending && !_mutatingRepository)
+          _ = RefreshAsync(panel, context, automatic: true);
+      }
     }
+  }
+
+  private static bool SameStatus(GitChanges previous, GitChanges current)
+  {
+    if (previous.Heading != current.Heading || previous.Files.Count != current.Files.Count)
+      return false;
+
+    for (var i = 0; i < current.Files.Count; i++)
+      if (previous.Files[i] != current.Files[i])
+        return false;
+
+    return true;
   }
 
   /// <summary>Runs one repository change at a time and refreshes the Git tree when it completes.</summary>

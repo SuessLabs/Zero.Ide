@@ -69,7 +69,7 @@ on the IDE executable or its internal view models.
 
 ## Add-ins
 
-[Zero IDE Add-ins](ide-addins.md)
+[Zero IDE Add-ins](ide-addins.md) · [Shared IDE commands](ide-addins--commands.md)
 
 ## Stored Data
 
@@ -136,5 +136,7 @@ Zero compiler support ships as the default add-in.
 * Staged diffs compare HEAD with the index, and unstaged diffs compare the index with the working tree.
 * Right-click a file to Stage or Unstage it.
 * Enter a commit message and click **Commit** to commit staged files. A successful commit clears the message.
-* The panel refreshes after staging, unstaging, or committing, when the workspace changes, or when the command is used again.
+* The Git panel and editor margins share a filesystem watcher per working tree. Linked worktrees may need an additional watch for metadata outside their root. The add-in combines bursts of writes and publishes a local Lite.EventIPC notification for the affected repository.
+* The panel follows working tree, index, and branch changes. Editor margins refresh their comparison text on index or HEAD changes, including external commits. Typing uses the editor's local change tracking.
+* Opening **Tools > Git** also refreshes the panel manually.
 * The add-in uses the Git executable on the system PATH.

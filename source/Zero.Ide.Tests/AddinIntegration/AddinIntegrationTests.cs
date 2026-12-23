@@ -21,6 +21,7 @@ using Prism.Mvvm;
 using Zero.Ide.Addins;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
+using Zero.Ide.Extensibility;
 using Zero.Ide.Services;
 using Zero.Ide.Templates;
 using Zero.Ide.Tests.Helpers;
@@ -49,7 +50,10 @@ public class AddinIntegrationTests
     {
       using var events = new IdeEventService();
       using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>(), events: events);
-      var context = new AddinContext(shell.DockFactory, events);
+      var context = new AddinContext(shell, events);
+      var action = shell.Commands.Register(command, context);
+      Assert.IsNotNull(action);
+      Assert.AreSame(action, context.Commands.Find("Zero.Ide.Sample.ShowBuildMonitor"));
 
       var window = new Window
       {
@@ -61,7 +65,7 @@ public class AddinIntegrationTests
       try
       {
         window.Show();
-        command.Execute(context);
+        Assert.IsTrue(context.Commands.Execute("Zero.Ide.Sample.ShowBuildMonitor"));
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
@@ -510,6 +514,54 @@ public class AddinIntegrationTests
   }
 
   [TestMethod]
+  public async Task StatusBarSharesWindowCommandsAsync() => await HeadlessTest.RunAsync(() =>
+  {
+    using var events = new IdeEventService();
+    var dialogs = new Mock<IEditorDialogService>();
+    using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
+    var context = new AddinContext(shell, events);
+    var commands = context.Commands;
+    Assert.AreSame(shell.Commands, commands);
+
+    Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.Save));
+    Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.Start));
+    Assert.IsFalse(commands.Execute("Missing.Command"));
+    Assert.IsFalse(commands.CanExecute(IdeCommandId.DebugStop));
+    Assert.IsFalse(commands.Execute(IdeCommandId.DebugStop));
+
+    var item = new OptionsButton();
+    AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarRight, context);
+    Assert.AreSame(shell.CmdOptions, item.Command);
+    item.Activate();
+    dialogs.Verify(d => d.ShowOptionsAsync(), Times.Once);
+
+    var duplicate = new AddinCommand(IdeCommandId.Options, "Duplicate", _ => Assert.Fail());
+    Assert.IsNull(shell.Commands.Register(duplicate, context));
+    Assert.IsTrue(commands.Execute(IdeCommandId.Options));
+    dialogs.Verify(d => d.ShowOptionsAsync(), Times.Exactly(2));
+  });
+
+  [TestMethod]
+  public async Task StatusBarSuppliesContextAndLeavesActivationToTheItemAsync() => await HeadlessTest.RunAsync(() =>
+  {
+    var context = new Mock<IIdeExtensionContext>();
+    var item = new PanelButton();
+    AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarLeft, context.Object);
+
+    Assert.AreSame(item, item.ContextMenu!.PlacementTarget);
+    Assert.AreEqual(PlacementMode.TopEdgeAlignedLeft, item.ContextMenu.Placement);
+
+    context.VerifyNoOtherCalls();
+    item.Activate();
+    context.Verify(c => c.ShowTextPanel("Test.Output", "Output"), Times.Once);
+    Assert.IsFalse(item.ContextMenu.IsOpen);
+
+    var plain = new Button();
+    AddinHost.ConfigureStatusBarItem(plain, AddinPath.IdeStatusBarRight, null);
+    Assert.IsNull(plain.ContextMenu);
+  });
+
+  [TestMethod]
   [DataRow(true, "Welcome to Zero IDE")]
   [DataRow(false, "Welcome to Zero IDE")]
   public async Task WelcomePageCreatesAndReopensWorkspacesAsync(bool useAddin, string heading)
@@ -662,5 +714,23 @@ public class AddinIntegrationTests
 
     static IStorageFile StorageFile(string path) =>
       Mock.Of<IStorageFile>(file => file.Path == new Uri(path) && file.Name == Path.GetFileName(path));
+  }
+
+  private sealed class OptionsButton : Button, IIdeContextAware
+  {
+    public void Activate() => OnClick();
+
+    public void Initialize(IIdeExtensionContext context) => Command = context.Commands.Find(IdeCommandId.Options);
+  }
+
+  private sealed class PanelButton : Button, IIdeContextAware
+  {
+    public void Activate() => OnClick();
+
+    public void Initialize(IIdeExtensionContext context)
+    {
+      ContextMenu = new ContextMenu();
+      Click += (_, _) => context.ShowTextPanel("Test.Output", "Output");
+    }
   }
 }

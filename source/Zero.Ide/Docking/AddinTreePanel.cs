@@ -11,9 +11,9 @@ namespace Zero.Ide.Docking;
 /// <summary>Exposes tree items and a header for a host-owned add-in tool.</summary>
 internal sealed class AddinTreePanel : AddinTextPanel, IIdeTreePanel
 {
-  private IReadOnlyList<IdeTreeItem> _items = [];
   private IdeTreePanelInput? _input;
   private string _inputText = string.Empty;
+  private IReadOnlyList<IdeTreeItem> _items = [];
 
   /// <summary>Creates the panel and binds its submit command to the input state.</summary>
   public AddinTreePanel()
@@ -24,8 +24,14 @@ internal sealed class AddinTreePanel : AddinTextPanel, IIdeTreePanel
       .ObservesProperty(() => InputText);
   }
 
+  /// <inheritdoc />
+  public event Action? Hidden;
+
   /// <summary>Submits the entered text when the input and its action are ready.</summary>
   public DelegateCommand CmdSubmitInput { get; }
+
+  /// <summary>Gets whether the panel has a text input to display.</summary>
+  public bool HasInput => Input is not null;
 
   /// <inheritdoc />
   public IdeTreePanelInput? Input
@@ -37,9 +43,6 @@ internal sealed class AddinTreePanel : AddinTextPanel, IIdeTreePanel
         OnPropertyChanged(nameof(HasInput));
     }
   }
-
-  /// <summary>Gets whether the panel has a text input to display.</summary>
-  public bool HasInput => Input is not null;
 
   /// <inheritdoc />
   public string InputText
@@ -54,4 +57,6 @@ internal sealed class AddinTreePanel : AddinTextPanel, IIdeTreePanel
     get => _items;
     set => SetProperty(ref _items, value);
   }
+
+  internal void NotifyHidden() => Hidden?.Invoke();
 }

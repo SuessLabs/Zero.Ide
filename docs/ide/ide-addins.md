@@ -10,7 +10,7 @@ Zero IDE makes use of the Lite.Addins library, a hard-fork of the vererable Mono
 
 | Extension path                | Nodes               | Description |
 | ----------------------------- | ------------------- | --------------- |
-| `/Zero/Ide/Commands`          | `Command`           | Commands, menu placement, shortcuts, and icons. |
+| `/Zero/Ide/Commands`          | `Command`           | [Shared IDE commands](ide-addins--commands.md) and Tools menu placement. |
 | `/Zero/Ide/ProjectTemplates`  | `ProjectTemplate`   | [New Project wizard definitions](ide-addins--project-templates.md) in `.xpt.xml` files. |
 | `/Zero/Ide/FileTemplates`     | `FileTemplate`      | [New File choices and reusable project sources](ide-addins--project-templates.md) in `.xft.xml` files. |
 | `/Zero/Ide/ToolWindows`       |                     | Docked panels such as Git or diagnostics. |
@@ -27,7 +27,7 @@ Zero IDE makes use of the Lite.Addins library, a hard-fork of the vererable Mono
 
 ## `/Zero/Ide/Commands` (Command)
 
-Commands, menu placement, shortcuts, and icons.
+Register Tools menu actions at `/Zero/Ide/Commands`. See [Shared IDE commands](ide-addins--commands.md) for manifest examples, status bar controls, keyboard bindings, and the full list of command IDs.
 
 ## Project bindings
 
@@ -98,6 +98,21 @@ assembler's Windows x86 default.
 ## Status bar
 
 Each `Item` class is a public Avalonia `Control` with a parameterless constructor. The IDE creates a control per window on the UI thread. Release timers and subscriptions when the control detaches from the visual tree.
+
+The IDE positions the control's `ContextMenu` above the item, aligning the left edge in the left region and the right edge in the right region. Assign the menu directly to the control during construction or initialization. The add-in decides what a click does. For example, Pomodoro calls `ContextMenu.Open(this)` on left-click, while a different button could open a dialog or activate a docked panel.
+
+Implement `IIdeContextAware` when a status bar item needs IDE services. The IDE calls `Initialize(IIdeExtensionContext context)` once on the UI thread before positioning the menu and attaching the control. The context is shared with Tools commands in the same window.
+
+```csharp
+public sealed class OutputButton : Button, IIdeContextAware
+{
+  public void Initialize(IIdeExtensionContext context)
+  {
+    Content = "Output";
+    Click += (_, _) => context.ShowTextPanel("Example.Output", "Output");
+  }
+}
+```
 
 ### Sample
 

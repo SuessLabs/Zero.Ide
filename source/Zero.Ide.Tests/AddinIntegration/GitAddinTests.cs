@@ -82,7 +82,7 @@ public class GitAddinTests
       dialogs.SetupSequence(d => d.OpenFolderAsync()).ReturnsAsync(workspace).ReturnsAsync(outside);
 
       using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
-      var context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
+      var context = new AddinContext(shell, events);
 
       var window = new Window
       {
@@ -180,7 +180,28 @@ public class GitAddinTests
         Assert.AreEqual(commitMessage, (await RunGitAsync(workspace, "log", "-1", "--format=%B")).TrimEnd().Replace("\r\n", "\n"));
         Assert.AreEqual("ret\nnop", await RunGitAsync(workspace, "show", "HEAD:tracked.zasm"));
 
+        var external = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ((INotifyPropertyChanged)panel).PropertyChanged += (_, e) =>
+        {
+          if (e.PropertyName == nameof(panel.Items) && panel.Items.LastOrDefault()?.Children?.Any(
+                item => item.Label.StartsWith("external.zasm", StringComparison.Ordinal)) == true)
+            external.TrySetResult();
+        };
+
+        File.WriteAllText(Path.Combine(workspace, "external.zasm"), "ret");
+        await external.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.AreEqual("Another commit", message.Text);
+
+        var hidden = false;
+        panel.Hidden += () => hidden = true;
+        shell.DockFactory.HideDockable(panel);
+
+        Assert.IsTrue(hidden);
+
+        await WaitForPanelAsync(panel, "Branch: topic", () => command.Execute(context));
         await WaitForPanelAsync(panel, "not in a Git repository", shell.CmdOpenFolder.Execute);
+
         Assert.DoesNotContain("Branch: topic", panel.Text);
         Assert.IsEmpty(panel.Items);
 
@@ -310,6 +331,87 @@ public class GitAddinTests
         await Task.Delay(20);
       }
     }
+  }
+
+  [TestMethod]
+  public async Task LinkedWorktreeFollowsSharedBranchRefsAsync()
+  {
+    using var fixture = new TemporaryDirectory();
+    var root = Directory.CreateDirectory(Path.Combine(fixture.Path, "main")).FullName;
+    var linked = Path.Combine(fixture.Path, "linked");
+    await InitializeRepositoryAsync(root);
+    File.WriteAllText(Path.Combine(root, "tracked.zasm"), "ret");
+    await RunGitAsync(root, "add", ".");
+    await RunGitAsync(root, "commit", "-m", "Initial");
+    await RunGitAsync(root, "worktree", "add", "-b", "linked", linked);
+    File.WriteAllText(Path.Combine(root, "tracked.zasm"), "nop");
+    await RunGitAsync(root, "commit", "-am", "New revision");
+
+    await HeadlessTest.RunAsync(async () =>
+    {
+      var provider = new global::Zero.Ide.Addins.Git.GitEditorChangeBaseline();
+      var file = Path.Combine(linked, "tracked.zasm");
+      var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+      using var watch = provider.WatchBaseline(file, () => changed.TrySetResult());
+      Assert.IsNotNull(watch);
+      await RunGitAsync(root, "update-ref", "refs/heads/linked", "HEAD");
+      await changed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+      Assert.AreEqual("nop", await provider.ReadBaselineAsync(file, default));
+    });
+  }
+
+  [TestMethod]
+  public async Task RepositoryNotificationsFollowExternalGitChangesAsync()
+  {
+    using var fixture = new TemporaryDirectory();
+    var root = Directory.CreateDirectory(Path.Combine(fixture.Path, "repo")).FullName;
+    var nested = Directory.CreateDirectory(Path.Combine(root, "nested")).FullName;
+    var file = Path.Combine(nested, "tracked.zasm");
+    await InitializeRepositoryAsync(root);
+
+    File.WriteAllText(file, "ret");
+
+    await RunGitAsync(root, "add", ".");
+    await RunGitAsync(root, "commit", "-m", "Initial");
+
+    await HeadlessTest.RunAsync(async () =>
+    {
+      IEditorChangeBaselineProvider provider = new global::Zero.Ide.Addins.Git.GitEditorChangeBaseline();
+      var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+      var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+      var calls = 0;
+
+      using var one = provider.WatchBaseline(file, () =>
+      {
+        calls++;
+        first.TrySetResult();
+      });
+
+      using var two = provider.WatchBaseline(Path.Combine(root, "another.zasm"), () => second.TrySetResult());
+      Assert.IsNotNull(one);
+      Assert.IsNotNull(two);
+      Assert.IsNull(provider.WatchBaseline(Path.Combine(fixture.Path, "outside.zasm"), () => Assert.Fail()));
+
+      File.WriteAllText(file, "nop");
+      await RunGitAsync(root, "add", ".");
+      await Task.WhenAll(first.Task, second.Task).WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+
+      Assert.AreEqual("ret", await provider.ReadBaselineAsync(file, default));
+
+      one.Dispose();
+      var before = calls;
+      second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+      await RunGitAsync(root, "commit", "-m", "External commit");
+      await second.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+
+      Assert.AreEqual(before, calls);
+      Assert.AreEqual("nop", await provider.ReadBaselineAsync(file, default));
+
+      second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+      await RunGitAsync(root, "update-ref", "refs/heads/topic", "HEAD~1");
+      await second.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+      Assert.AreEqual("ret", await provider.ReadBaselineAsync(file, default));
+    });
   }
 
   /// <summary>Finds a rendered file row and its input position in the window.</summary>

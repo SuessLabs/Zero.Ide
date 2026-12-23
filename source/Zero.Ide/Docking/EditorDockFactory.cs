@@ -10,8 +10,8 @@ using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.Mvvm;
 using Dock.Model.Mvvm.Controls;
-using Zero.Ide.Input;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Input;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Docking;
@@ -33,6 +33,7 @@ public sealed class EditorDockFactory : Factory
 
     HideDocumentsOnClose = false;
     HideToolsOnClose = true;
+    DockableHidden += (_, e) => (e.Dockable as AddinTreePanel)?.NotifyHidden();
     DefaultHostWindowLocator = CreateHostWindow;
   }
 

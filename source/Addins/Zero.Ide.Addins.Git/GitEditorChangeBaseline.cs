@@ -82,4 +82,8 @@ public sealed class GitEditorChangeBaseline : IEditorChangeBaselineProvider, IEd
 
     return string.Empty;
   }
+
+  /// <inheritdoc />
+  public IDisposable? WatchBaseline(string filePath, Action changed) =>
+    GitRepositoryWatch.Subscribe(Path.GetDirectoryName(filePath)!, GitChangeKind.Head | GitChangeKind.Index, changed);
 }

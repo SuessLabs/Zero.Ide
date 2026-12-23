@@ -25,7 +25,7 @@ namespace Zero.Ide.Controls;
 /// </summary>
 /// <remarks>
 ///   Uses the opened snapshot or a Git baseline to compute markers for unsaved, saved, and deleted lines.
-///   Updates are driven by editor state changes and timed refreshes, and visibility follows the configured
+///   Updates are driven by editor and repository notifications, and visibility follows the configured
 ///   change-tracking option.
 /// </remarks>
 internal sealed class ChangeMargin : AbstractMargin
@@ -38,12 +38,13 @@ internal sealed class ChangeMargin : AbstractMargin
   private static readonly IBrush UnsavedBrush = new SolidColorBrush(Color.Parse("#E6B422"));
 
   private readonly DispatcherTimer _editTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
-  private readonly DispatcherTimer _gitTimer = new() { Interval = TimeSpan.FromSeconds(5) };
   private readonly Lazy<IEditorChangeBaselineProvider?> _provider;
 
+  private IDisposable? _baselineWatch;
   private EditorLineChanges _changes = new();
   private EditorViewModel? _editor;
   private string? _gitBaseline;
+  private bool _refreshPending;
   private CancellationTokenSource? _request;
 
   public ChangeMargin(Func<IEditorChangeBaselineProvider?> getProvider)
@@ -58,8 +59,6 @@ internal sealed class ChangeMargin : AbstractMargin
       _editTimer.Stop();
       UpdateMarkers();
     };
-
-    _gitTimer.Tick += (_, _) => RefreshBaselineAsync();
   }
 
   public override void Render(DrawingContext context)
@@ -364,8 +363,14 @@ internal sealed class ChangeMargin : AbstractMargin
 
   private async void RefreshBaselineAsync()
   {
-    if (!IsVisible || _request is not null || _editor?.LocalFilePath is not { } path)
+    if (!IsVisible || _editor?.LocalFilePath is not { } path)
       return;
+
+    if (_request is not null)
+    {
+      _refreshPending = true;
+      return;
+    }
 
     using var request = new CancellationTokenSource(TimeSpan.FromSeconds(4));
     _request = request;
@@ -373,10 +378,7 @@ internal sealed class ChangeMargin : AbstractMargin
     try
     {
       if (_provider.Value is not { } provider)
-      {
-        _gitTimer.Stop();
         return;
-      }
 
       var baseline = await provider.ReadBaselineAsync(path, request.Token);
       if (ReferenceEquals(_request, request) && _gitBaseline != baseline)
@@ -395,23 +397,41 @@ internal sealed class ChangeMargin : AbstractMargin
     finally
     {
       if (ReferenceEquals(_request, request))
+      {
         _request = null;
+
+        if (_refreshPending)
+        {
+          _refreshPending = false;
+          RefreshBaselineAsync();
+        }
+      }
     }
   }
 
   private void ResetBaseline()
   {
     _editTimer.Stop();
-    _gitTimer.Stop();
+    _baselineWatch?.Dispose();
+    _baselineWatch = null;
+    _refreshPending = false;
     _request?.Cancel();
     _request = null;
     _gitBaseline = null;
 
     UpdateMarkers();
 
-    if (IsVisible && _editor?.LocalFilePath is not null)
+    if (IsVisible && _editor?.LocalFilePath is { } path)
     {
-      _gitTimer.Start();
+      try
+      {
+        _baselineWatch = _provider.Value?.WatchBaseline(path, RefreshBaselineAsync);
+      }
+      catch (Exception ex)
+      {
+        Trace.TraceWarning($"Could not watch the editor change baseline: {ex.Message}");
+      }
+
       RefreshBaselineAsync();
     }
   }
