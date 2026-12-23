@@ -12,6 +12,7 @@ namespace Zero.Ide.Extensibility;
 public interface IWelcomeNewsProvider
 {
   string OptionsKey { get; }
+
   Task<IdeWelcomeNews> ReadNewsAsync(IReadOnlyDictionary<string, string> settings, CancellationToken cancellationToken);
 }
 

@@ -36,7 +36,9 @@ internal sealed class WelcomePageDocument(MainWindowViewModel shell, IdeWelcomeP
 
   public ICommand? NewsSettings { get; } = newsProvider is null
     ? null
-    : shell.CreateWelcomeNewsSettingsCommand(newsProvider.OptionsKey);
+    : shell.Commands.Find(IdeCommandId.Options);
+
+  public string? NewsSettingsKey => newsProvider?.OptionsKey;
 
   public string NewsStatus
   {
@@ -66,8 +68,11 @@ internal sealed class WelcomePageDocument(MainWindowViewModel shell, IdeWelcomeP
 
     var result = await newsProvider.ReadNewsAsync(settings.ReadAddinOptions(newsProvider.OptionsKey), cancellationToken);
     cancellationToken.ThrowIfCancellationRequested();
+
     Articles = result.Articles;
-    NewsStatus = result.HasUnavailableFeed ? "Some news feeds could not be loaded."
+
+    NewsStatus = result.HasUnavailableFeed
+      ? "Some news feeds could not be loaded."
       : Articles.Count == 0 ? "No news is good news..." : string.Empty;
   }
 

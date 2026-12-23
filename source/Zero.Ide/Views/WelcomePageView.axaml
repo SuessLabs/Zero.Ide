@@ -10,7 +10,9 @@
     <StackPanel MaxWidth="1080"
                 Margin="20,32,20,24"
                 Spacing="22">
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
+      <Grid HorizontalAlignment="Center"
+            ColumnDefinitions="Auto,*"
+            ColumnSpacing="18">
         <Border Width="52"
                 Height="52"
                 VerticalAlignment="Top"
@@ -103,9 +105,16 @@
                       Grid.Column="1"
                       Padding="6,2"
                       AutomationProperties.Name="Welcome Page settings"
-                      Command="{Binding NewsSettings}"
                       FontSize="17"
-                      IsEnabled="{Binding HasNewsProvider}" />
+                      IsEnabled="{Binding HasNewsProvider}">
+                <Button.Flyout>
+                  <MenuFlyout>
+                    <MenuItem Header="Options..."
+                              Command="{Binding NewsSettings}"
+                              CommandParameter="{Binding NewsSettingsKey}" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
             </Grid>
             <TextBlock Text="{Binding NewsStatus}"
                        Foreground="{DynamicResource IdeSecondaryBrush}"
