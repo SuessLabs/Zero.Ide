@@ -25,6 +25,8 @@ namespace Zero.Ide.Tests.AddinIntegration;
 [DoNotParallelize]
 public class PomodoroTests
 {
+  public TestContext TestContext { get; set; }
+
   [TestMethod]
   public async Task AllTimersPauseResumeStopAndExpireAsync()
   {
@@ -78,123 +80,129 @@ public class PomodoroTests
 
   [TestMethod]
   public async Task EnvironmentOptionsUpdateMenuAndPersistForNewSessionsAsync() => await HeadlessTest.RunAsync(async () =>
-  {
-    var folder = Directory.CreateTempSubdirectory();
-    var host = AddinHost.Default;
-    var path = Path.Combine(folder.FullName, "settings.ini");
-    var settings = new IniSettingsService(path);
-    var view = host.CreateStatusBarItems(AddinPath.IdeStatusBarRight, settings).OfType<PomodoroView>().Single();
-    var window = new Window { Content = view, Width = 170, Height = 40 };
-    try
     {
-      window.Show();
-      Dispatcher.UIThread.RunJobs();
-      var label = view.GetVisualDescendants().OfType<TextBlock>().Single();
-      var items = view.ContextMenu!.Items.OfType<MenuItem>().ToArray();
-      var options = new OptionsDialogViewModel(settings, host);
-      options.OnDialogOpened(new DialogParameters());
-      var category = options.Categories.Single(c => c.Title == "Environment").Children.Single(c => c.Title == "Pomodoro");
-      var fields = ((AddinOptionsViewModel)category.Page).Fields;
-      Assert.AreSequenceEqual(["25", "5", "15"], [.. fields.Select(f => f.Value)]);
-
-      foreach (var invalid in new[] { "0", "-1", "1.5", "1441", "" })
-      {
-        fields[0].Value = invalid;
-        options.CmdApply.Execute();
-        Assert.AreSame(category, options.SelectedCategory);
-        Assert.IsFalse(string.IsNullOrEmpty(options.ErrorMessage));
-        Assert.AreEqual("Start (25 min)", items[0].Header);
-      }
-
-      fields[0].Value = "40";
-      fields[1].Value = "8";
-      fields[2].Value = "20";
-      options.CmdApply.Execute();
-      Assert.AreSequenceEqual(["Start (40 min)", "Take short break (8 min)", "Take long break (20 min)"],
-        [.. items.Take(3).Select(item => (string)item.Header!)]);
-
-      var saved = new IniSettingsService(path).ReadAddinOptions("Pomodoro");
-      Assert.AreEqual(new Durations(40, 8, 20), PomodoroOptions.Read(saved));
-
-      await SelectAsync(items, label, 0, "40:00");
-      await SelectAsync(items, label, 3, "\u23F8 40:00");
-      fields[0].Value = "30";
-      options.CmdApply.Execute();
-      Assert.AreEqual("Start (30 min)", items[0].Header);
-      await SelectAsync(items, label, 3, "40:00");
-      await SelectAsync(items, label, 4, "Pomodoro");
-      await SelectAsync(items, label, 0, "30:00");
-      await SelectAsync(items, label, 4, "Pomodoro");
-      await SelectAsync(items, label, 1, "08:00");
-      await SelectAsync(items, label, 4, "Pomodoro");
-      await SelectAsync(items, label, 2, "20:00");
-
-      var reopened = host.CreateStatusBarItems(AddinPath.IdeStatusBarRight, new IniSettingsService(path)).OfType<PomodoroView>().Single();
-      window.Content = reopened;
-      Dispatcher.UIThread.RunJobs();
-      var restored = reopened.ContextMenu!.Items.OfType<MenuItem>().Take(3);
-      Assert.AreSequenceEqual(["Start (30 min)", "Take short break (8 min)", "Take long break (20 min)"],
-        [.. restored.Select(item => (string)item.Header!)]);
-    }
-    finally
-    {
-      window.Close();
-      folder.Delete(true);
-    }
-  });
-
-  [TestMethod]
-  public async Task RightStatusBarHostsClickableTimerAsync() => await HeadlessTest.RunAsync(async () =>
-    {
+      var folder = Directory.CreateTempSubdirectory();
       var host = AddinHost.Default;
-      Assert.DoesNotContain(item => item is PomodoroView, host.CreateStatusBarItems(AddinPath.IdeStatusBarLeft));
-
-      var view = host.CreateStatusBarItems(AddinPath.IdeStatusBarRight).OfType<PomodoroView>().Single();
+      var path = Path.Combine(folder.FullName, "settings.ini");
+      var settings = new IniSettingsService(path);
+      var view = host.CreateStatusBarItems(AddinPath.IdeStatusBarRight, settings).OfType<PomodoroView>().Single();
       var window = new Window { Content = view, Width = 170, Height = 40 };
       try
       {
         window.Show();
         Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-
         var label = view.GetVisualDescendants().OfType<TextBlock>().Single();
+        var items = view.ContextMenu!.Items.OfType<MenuItem>().ToArray();
+        var options = new OptionsDialogViewModel(settings, host);
+        options.OnDialogOpened(new DialogParameters());
+        var category = options.Categories.Single(c => c.Title == "Environment").Children.Single(c => c.Title == "Pomodoro");
+        var fields = ((AddinOptionsViewModel)category.Page).Fields;
+        Assert.AreSequenceEqual(["25", "5", "15"], [.. fields.Select(f => f.Value)]);
 
-        Assert.AreEqual("Pomodoro", label.Text);
+        foreach (var invalid in new[] { "0", "-1", "1.5", "1441", "" })
+        {
+          fields[0].Value = invalid;
+          options.CmdApply.Execute();
+          Assert.AreSame(category, options.SelectedCategory);
+          Assert.IsFalse(string.IsNullOrEmpty(options.ErrorMessage));
+          Assert.AreEqual("Start (25 min)", items[0].Header);
+        }
 
-        var menu = view.ContextMenu!;
-        var items = menu.Items.OfType<MenuItem>().ToArray();
+        fields[0].Value = "40";
+        fields[1].Value = "8";
+        fields[2].Value = "20";
+        options.CmdApply.Execute();
+        Assert.AreSequenceEqual(["Start (40 min)", "Take short break (8 min)", "Take long break (20 min)"],
+          [.. items.Take(3).Select(item => (string)item.Header!)]);
 
-        Assert.AreSequenceEqual(
-          ["Start (25 min)", "Take short break (5 min)", "Take long break (15 min)", "Pause", "Stop"],
-          [.. items.Select(item => (string)item.Header!)]);
+        var saved = new IniSettingsService(path).ReadAddinOptions("Pomodoro");
+        Assert.AreEqual(new Durations(40, 8, 20), PomodoroOptions.Read(saved));
 
-        Assert.IsInstanceOfType<Separator>(menu.Items[3]);
-        Assert.IsFalse(items[3].IsEnabled);
-        Assert.IsFalse(items[4].IsEnabled);
-
-        var point = label.TranslatePoint(new Point(3, 4), window)!.Value;
-        window.MouseDown(point, MouseButton.Left);
-        window.MouseUp(point, MouseButton.Left);
-
-        Dispatcher.UIThread.RunJobs();
-        Assert.IsTrue(menu.IsOpen);
-
-        menu.Close();
-
-        await SelectAsync(items, label, 0, "25:00");
-        Assert.IsFalse(items[1].IsEnabled);
-
-        await SelectAsync(items, label, 3, "\u23F8 25:00");
-        Assert.AreEqual("Resume", items[3].Header);
-
-        await SelectAsync(items, label, 3, "25:00");
+        await SelectAsync(items, label, 0, "40:00");
+        await SelectAsync(items, label, 3, "\u23F8 40:00");
+        fields[0].Value = "30";
+        options.CmdApply.Execute();
+        Assert.AreEqual("Start (30 min)", items[0].Header);
+        await SelectAsync(items, label, 3, "40:00");
         await SelectAsync(items, label, 4, "Pomodoro");
+        await SelectAsync(items, label, 0, "30:00");
+        await SelectAsync(items, label, 4, "Pomodoro");
+        await SelectAsync(items, label, 1, "08:00");
+        await SelectAsync(items, label, 4, "Pomodoro");
+        await SelectAsync(items, label, 2, "20:00");
+
+        var reopened = host.CreateStatusBarItems(AddinPath.IdeStatusBarRight, new IniSettingsService(path)).OfType<PomodoroView>().Single();
+        window.Content = reopened;
+        Dispatcher.UIThread.RunJobs();
+        var restored = reopened.ContextMenu!.Items.OfType<MenuItem>().Take(3);
+        Assert.AreSequenceEqual(["Start (30 min)", "Take short break (8 min)", "Take long break (20 min)"],
+          [.. restored.Select(item => (string)item.Header!)]);
       }
       finally
       {
         window.Close();
+        folder.Delete(true);
       }
     });
+
+  [TestMethod]
+  public async Task RightStatusBarHostsClickableTimerAsync() => await HeadlessTest.RunAsync(async () =>
+      {
+        var host = AddinHost.Default;
+        Assert.DoesNotContain(item => item is PomodoroView, host.CreateStatusBarItems(AddinPath.IdeStatusBarLeft));
+
+        var view = host.CreateStatusBarItems(AddinPath.IdeStatusBarRight).OfType<PomodoroView>().Single();
+        var window = new Window { Content = view, Width = 170, Height = 40 };
+        try
+        {
+          window.Show();
+          Dispatcher.UIThread.RunJobs();
+          window.UpdateLayout();
+
+          var label = view.GetVisualDescendants().OfType<TextBlock>().Single();
+
+          Assert.AreEqual("Pomodoro", label.Text);
+
+          var menu = view.ContextMenu!;
+          var items = menu.Items.OfType<MenuItem>().ToArray();
+
+          Assert.AreSequenceEqual(
+            ["Start (25 min)", "Take short break (5 min)", "Take long break (15 min)", "Pause", "Stop"],
+            [.. items.Select(item => (string)item.Header!)]);
+
+          Assert.IsInstanceOfType<Separator>(menu.Items[3]);
+          Assert.IsFalse(items[3].IsEnabled);
+          Assert.IsFalse(items[4].IsEnabled);
+
+          var point = label.TranslatePoint(new Point(3, 4), window)!.Value;
+          foreach (var button in new[] { MouseButton.Left, MouseButton.Right })
+          {
+            window.MouseDown(point, button);
+            window.MouseUp(point, button);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.IsTrue(menu.IsOpen);
+            Assert.AreSame(view, menu.PlacementTarget);
+            Assert.AreEqual(PlacementMode.TopEdgeAlignedRight, menu.Placement);
+
+            menu.Close();
+            Dispatcher.UIThread.RunJobs();
+          }
+
+          await SelectAsync(items, label, 0, "25:00");
+          Assert.IsFalse(items[1].IsEnabled);
+
+          await SelectAsync(items, label, 3, "\u23F8 25:00");
+          Assert.AreEqual("Resume", items[3].Header);
+
+          await SelectAsync(items, label, 3, "25:00");
+          await SelectAsync(items, label, 4, "Pomodoro");
+        }
+        finally
+        {
+          window.Close();
+        }
+      });
 
   private async Task SelectAsync(MenuItem[] items, TextBlock label, int index, string expected)
   {
@@ -215,6 +223,4 @@ public class PomodoroTests
 
     public override long GetTimestamp() => _ticks;
   }
-
-  public TestContext TestContext { get; set; }
 }
