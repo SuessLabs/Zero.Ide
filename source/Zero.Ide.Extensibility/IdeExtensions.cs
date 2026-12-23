@@ -14,6 +14,13 @@ public interface IIdeCommand : IDisposable
   void Execute(IIdeExtensionContext context);
 }
 
+/// <summary>Optional contract for status bar controls that need IDE services.</summary>
+public interface IIdeContextAware
+{
+  /// <summary>Called once on the UI thread before the control joins its window.</summary>
+  void Initialize(IIdeExtensionContext context);
+}
+
 /// <summary>Provides IDE functionality to an add-in without exposing shell implementation details.</summary>
 public interface IIdeExtensionContext
 {

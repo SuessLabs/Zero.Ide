@@ -63,7 +63,6 @@ public partial class MainWindow : Window
     base.OnOpened(e);
 
     InitializeAddins();
-    InitializeStatusBar();
 
     var path = StartupFilePath;
     StartupFilePath = null;

@@ -50,19 +50,31 @@ public partial class MainWindow
     }
   }
 
-  /// <summary>Loads Tools menu metadata from the IDE installation and the user's add-in directory.</summary>
+  /// <summary>Shares one window context between Tools commands and status bar items.</summary>
   private void InitializeAddins()
   {
-    if (_addinMenuItems.Count != 0 || Addins is not { } host ||
-        DataContext is not MainWindowViewModel { Events: { } events } shell)
+    if (Addins is not { } host)
+      return;
+
+    var shell = DataContext as MainWindowViewModel;
+    AddinContext? context = null;
+    if (shell?.Events is { } events)
+    {
+      context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
+      InitializeToolsMenu(host, context);
+    }
+
+    InitializeStatusBar(host, context, shell?.SettingsService ?? shell?.Editor.SettingsService);
+  }
+
+  private void InitializeToolsMenu(AddinHost host, IIdeExtensionContext context)
+  {
+    if (_addinMenuItems.Count != 0)
       return;
 
     try
     {
-      var commands = host.Discover();
-      var context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
-
-      foreach (var command in commands)
+      foreach (var command in host.Discover())
       {
         var item = new MenuItem { Header = command.Label };
 
@@ -89,15 +101,8 @@ public partial class MainWindow
   }
 
   /// <summary>Initializes the Status Bar Add-in endpoint for left and right regions from their configured paths.</summary>
-  /// <remarks>Returns without changes when no add-in host is available. Errors encountered while loading a region are caught and written to trace output.</remarks>
-  private void InitializeStatusBar()
+  private void InitializeStatusBar(AddinHost host, IIdeExtensionContext? context, ISettingsService? settings)
   {
-    if (Addins is not { } host)
-      return;
-
-    var shell = DataContext as MainWindowViewModel;
-    var settings = shell?.SettingsService ?? shell?.Editor.SettingsService;
-
     // Load status bar items from the IDE installation and the user's add-in directory
     Load(StatusBarLeft, AddinPath.IdeStatusBarLeft);
     Load(StatusBarRight, AddinPath.IdeStatusBarRight);
@@ -106,7 +111,7 @@ public partial class MainWindow
     {
       try
       {
-        foreach (var item in host.CreateStatusBarItems(path, settings))
+        foreach (var item in host.CreateStatusBarItems(path, settings, context))
           panel.Children.Add(item);
       }
       catch (Exception ex)

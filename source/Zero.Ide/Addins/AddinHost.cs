@@ -225,11 +225,14 @@ public sealed class AddinHost : IDisposable
   /// <summary>Creates status bar controls for one window on the UI thread.</summary>
   /// <param name="path">The path to the status bar items.</param>
   /// <param name="settings">The window's settings service for controls that consume add-in options.</param>
+  /// <param name="context">Window services for controls implementing IIdeContextAware.</param>
   /// <returns>A list of status bar controls.</returns>
-  internal IReadOnlyList<Control> CreateStatusBarItems(string path, ISettingsService? settings = null)
+  internal IReadOnlyList<Control> CreateStatusBarItems(
+    string path, ISettingsService? settings = null, IIdeExtensionContext? context = null)
   {
     EnsureDefaultRegistry();
-    var items = GetExtensionNodesFromPath<Control>(path);
+    var items = GetExtensionNodesFromPath<Control>(path, item => ConfigureStatusBarItem(item, path, context));
+
     if (settings is null)
       return items;
 
@@ -260,6 +263,21 @@ public sealed class AddinHost : IDisposable
     }
 
     return items;
+  }
+
+  /// <summary>Initializes the control before positioning its menu. The add-in owns activation.</summary>
+  internal static void ConfigureStatusBarItem(Control item, string path, IIdeExtensionContext? context)
+  {
+    if (item is IIdeContextAware aware)
+      aware.Initialize(context ?? throw new InvalidOperationException("Status bar item requires IDE services."));
+
+    if (item.ContextMenu is { } menu)
+    {
+      menu.PlacementTarget = item;
+      menu.Placement = path == AddinPath.IdeStatusBarLeft
+        ? PlacementMode.TopEdgeAlignedLeft
+        : PlacementMode.TopEdgeAlignedRight;
+    }
   }
 
   /// <summary>Initializes the application registry before reading any extension point.</summary>
@@ -296,8 +314,9 @@ public sealed class AddinHost : IDisposable
   /// <remarks>Extension nodes that fail during instantiation are skipped, and each failure is written to the trace error output.</remarks>
   /// <typeparam name="T">The contribution type to load from extension nodes.</typeparam>
   /// <param name="path">The extension path used to discover contribution nodes.</param>
+  /// <param name="initialize">Optional initialization isolated by the same error handling as construction.</param>
   /// <returns>A list containing successfully created instances of type <c>T</c>.</returns>
-  private List<T> GetExtensionNodesFromPath<T>(string path)
+  private List<T> GetExtensionNodesFromPath<T>(string path, Action<T>? initialize = null)
   {
     var providers = new List<T>();
     foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
@@ -305,7 +324,10 @@ public sealed class AddinHost : IDisposable
       try
       {
         if (node.CreateInstance() is T provider)
+        {
+          initialize?.Invoke(provider);
           providers.Add(provider);
+        }
       }
       catch (Exception ex)
       {

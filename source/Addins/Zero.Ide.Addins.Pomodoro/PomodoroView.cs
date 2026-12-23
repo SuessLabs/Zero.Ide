@@ -50,8 +50,6 @@ public sealed class PomodoroView : Button, IAddinOptionsConsumer
 
     ContextMenu = new ContextMenu
     {
-      PlacementTarget = this,
-      Placement = PlacementMode.TopEdgeAlignedRight,
       Items = { _mnuStart, _mnuShortBreak, _mnuLongBreak, new Separator(), _mnuPause, _mnuStop },
     };
 

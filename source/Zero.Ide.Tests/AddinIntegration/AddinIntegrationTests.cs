@@ -21,6 +21,7 @@ using Prism.Mvvm;
 using Zero.Ide.Addins;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
+using Zero.Ide.Extensibility;
 using Zero.Ide.Services;
 using Zero.Ide.Templates;
 using Zero.Ide.Tests.Helpers;
@@ -35,6 +36,37 @@ namespace Zero.Ide.Tests.AddinIntegration;
 public class AddinIntegrationTests
 {
   public TestContext TestContext { get; set; }
+
+  [TestMethod]
+  public async Task StatusBarSuppliesContextAndLeavesActivationToTheItemAsync() => await HeadlessTest.RunAsync(() =>
+  {
+    var context = new Mock<IIdeExtensionContext>();
+    var item = new PanelButton();
+    AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarLeft, context.Object);
+
+    Assert.AreSame(item, item.ContextMenu!.PlacementTarget);
+    Assert.AreEqual(PlacementMode.TopEdgeAlignedLeft, item.ContextMenu.Placement);
+
+    context.VerifyNoOtherCalls();
+    item.Activate();
+    context.Verify(c => c.ShowTextPanel("Test.Output", "Output"), Times.Once);
+    Assert.IsFalse(item.ContextMenu.IsOpen);
+
+    var plain = new Button();
+    AddinHost.ConfigureStatusBarItem(plain, AddinPath.IdeStatusBarRight, null);
+    Assert.IsNull(plain.ContextMenu);
+  });
+
+  private sealed class PanelButton : Button, IIdeContextAware
+  {
+    public void Initialize(IIdeExtensionContext context)
+    {
+      ContextMenu = new ContextMenu();
+      Click += (_, _) => context.ShowTextPanel("Test.Output", "Output");
+    }
+
+    public void Activate() => OnClick();
+  }
 
   /// <summary>Loads the sample through the real registry and checks the rendered dock panel after a Lite.EventIPC notification.</summary>
   [TestMethod]
