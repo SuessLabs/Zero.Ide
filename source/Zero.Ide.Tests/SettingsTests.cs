@@ -449,46 +449,46 @@ public class SettingsTests
   [TestMethod]
   [DoNotParallelize]
   public async Task PomodoroResetRestoresOnlyDraftDurationsUntilApplyAsync() => await HeadlessTest.RunAsync(() =>
-    {
-      var service = new IniSettingsService(_filePath);
-      var options = new OptionsDialogViewModel(service, AddinHost.Default);
-      options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "Pomodoro" } });
-      var page = (AddinOptionsViewModel)options.SelectedCategory!.Page;
-      page.Fields[0].Value = "40";
-      page.Fields[1].Value = "8";
-      page.Fields[2].Value = "20";
-      options.CmdApply.Execute();
-
-      var view = new OptionsDialogView { DataContext = options };
-      var window = new Window { Content = view, Width = 820, Height = 570 };
-      try
       {
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        var labels = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible);
-
-        Assert.Contains(t => t.Text?.Contains("Pomodoro Technique") == true, labels);
-        Assert.Contains(t => t.Text == "Recommended Pomodoro timer settings", labels);
-
-        var reset = view.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Equals(b.Content, "Reset"));
-        reset.Command!.Execute(null);
-        Dispatcher.UIThread.RunJobs();
-
-        Assert.AreSequenceEqual(["25", "5", "15"],
-          [.. view.GetVisualDescendants().OfType<TextBox>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text!)]);
-
-        Assert.AreEqual("40", service.ReadAddinOptions("Pomodoro")["Focus"]);
-
+        var service = new IniSettingsService(_filePath);
+        var options = new OptionsDialogViewModel(service, AddinHost.Default);
+        options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "Pomodoro" } });
+        var page = (AddinOptionsViewModel)options.SelectedCategory!.Page;
+        page.Fields[0].Value = "40";
+        page.Fields[1].Value = "8";
+        page.Fields[2].Value = "20";
         options.CmdApply.Execute();
-        var saved = new IniSettingsService(_filePath).ReadAddinOptions("Pomodoro");
-        Assert.AreSequenceEqual(["25", "5", "15"], [.. page.Fields.Select(f => saved[f.Definition.Key])]);
-      }
-      finally
-      {
-        window.Close();
-      }
-    });
+
+        var view = new OptionsDialogView { DataContext = options };
+        var window = new Window { Content = view, Width = 820, Height = 570 };
+        try
+        {
+          window.Show();
+          Dispatcher.UIThread.RunJobs();
+          window.UpdateLayout();
+          var labels = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible);
+
+          Assert.Contains(t => t.Text?.Contains("Pomodoro Technique") == true, labels);
+          Assert.Contains(t => t.Text == "Recommended Pomodoro timer settings", labels);
+
+          var reset = view.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Equals(b.Content, "Reset"));
+          reset.Command!.Execute(null);
+          Dispatcher.UIThread.RunJobs();
+
+          Assert.AreSequenceEqual(["25", "5", "15"],
+            [.. view.GetVisualDescendants().OfType<TextBox>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text!)]);
+
+          Assert.AreEqual("40", service.ReadAddinOptions("Pomodoro")["Focus"]);
+
+          options.CmdApply.Execute();
+          var saved = new IniSettingsService(_filePath).ReadAddinOptions("Pomodoro");
+          Assert.AreSequenceEqual(["25", "5", "15"], [.. page.Fields.Select(f => saved[f.Definition.Key])]);
+        }
+        finally
+        {
+          window.Close();
+        }
+      });
 
   [TestMethod]
   public void SaveFailureLeavesCurrentSettingsUnchanged()
@@ -607,7 +607,16 @@ public class SettingsTests
         Assert.AreSame(overview, VisibleOverview(view, editor));
         Assert.AreSame(cleanup, overview.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single());
 
-        tree.SelectedItem = options.Categories[0].Children[0];
+        var environment = options.Categories.Single(c => c.Key == ToolsOptionsCategory.Environment);
+        tree.SelectedItem = environment;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var environmentOverview = VisibleOverview(view, environment);
+        var overviewGeneral = environmentOverview.GetVisualDescendants().OfType<GeneralOptionsView>().Single();
+        Assert.IsFalse(overviewGeneral.GetVisualDescendants().OfType<CheckBox>().First().IsChecked);
+
+        tree.SelectedItem = environment.Children[0];
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         Assert.AreSame(general, view.GetVisualDescendants().OfType<GeneralOptionsView>().Single(page => page.IsEffectivelyVisible));

@@ -183,11 +183,11 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
       if (!sections.Remove(key, out var pages) || pages.Count == 0)
         continue;
 
-      categories.Add(key == ToolsOptionsCategory.Environment
-        ? new OptionsCategory(key, title, pages[0].Page) { Children = pages }
-        : OptionsCategory.Overview(key, title, pages));
+      // Standard categories are always shown, even if they have no pages.
+      categories.Add(OptionsCategory.Overview(key, title, pages));
     }
 
+    // Remaining sections are custom groups or standalone pages, sorted by their key.
     foreach (var (key, pages) in sections)
     {
       if (key.Length == 0)
