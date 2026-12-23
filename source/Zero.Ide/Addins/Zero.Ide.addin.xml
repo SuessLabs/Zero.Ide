@@ -3,12 +3,17 @@
     <Import assembly="Zero.Ide.dll" />
   </Runtime>
 
+  <!-- ExtensionPoint declares a contribution path and the child nodes it accepts.
+       Extension adds actual contributions to an existing point with the same path.
+       Zero IDE can declare a point and contribute built-in nodes to it here. -->
   <ExtensionPoint path="/Zero/Ide/Commands">
     <ExtensionNode name="Command" type="Zero.Ide.Addins.ToolsCommandNode" />
     <ExtensionNode name="Anchor" type="Lite.Addins.ExtensionNode, Lite.Addins" />
   </ExtensionPoint>
 
   <Extension path="/Zero/Ide/Commands">
+    <!-- Marks the position of the built-in Options menu item without creating a menu item.
+         Add-ins can use insertbefore="Zero.Ide.Tools.Options" to place commands above it. -->
     <Anchor id="Zero.Ide.Tools.Options" />
   </Extension>
 
@@ -21,6 +26,8 @@
   </ExtensionPoint>
 
   <Extension path="/Zero/Ide/FileTemplates">
+    <!-- Registers the built-in Text file choice in New File. The referenced .xft.xml
+         definition creates a blank .txt file. -->
     <FileTemplate id="Zero.Ide.Text" file="Templates/Text.xft.xml" />
   </Extension>
 
