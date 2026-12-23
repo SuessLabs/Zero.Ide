@@ -64,6 +64,14 @@
             </MenuItem.Icon>
           </MenuItem>
 
+          <MenuItem Command="{Binding CmdNewFolder}"
+                    Header="New Folder"
+                    IsVisible="{Binding CanNewFolder}">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconFolder}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
           <MenuItem Command="{Binding CmdNewFile}"
                     Header="Add New File..."
                     IsVisible="{Binding CanAddFile}">
@@ -101,8 +109,8 @@
           <MenuItem Command="{Binding CmdDeleteFile}"
                     Header="Delete"
                     IsEnabled="{Binding !SelectedNode.IsProjectEntry}"
-                    IsVisible="{Binding IsProjectFileSelected}"
-                    ToolTip.Tip="Remove from the project and permanently delete the file from disk.">
+                    IsVisible="{Binding CanDeleteItem}"
+                    ToolTip.Tip="Permanently delete the selected item and its contents from disk.">
             <MenuItem.Icon>
               <PathIcon Data="{StaticResource IconDeleteFile}" />
             </MenuItem.Icon>
@@ -175,9 +183,10 @@
                      x:Name="RenameEditor"
                      MinWidth="100"
                      Padding="2,0"
-                     AutomationProperties.Name="Rename workspace file"
+                     AutomationProperties.Name="Rename workspace item"
                      IsVisible="{Binding IsRenaming}"
                      KeyDown="OnRenameEditorKeyDown"
+                     Loaded="OnRenameEditorLoaded"
                      LostFocus="OnRenameEditorLostFocus"
                      PropertyChanged="OnRenameEditorPropertyChanged" />
             <TextBlock Text="!"

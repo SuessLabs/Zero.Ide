@@ -158,7 +158,7 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
 
   public static char[] GetInvalidPathChars() => (char[])InvalidPathChars.Clone();
 
-  public static implicit operator FilePath(string name) => new FilePath(name);
+  public static implicit operator FilePath(string? name) => new FilePath(name);
 
   public static implicit operator string?(FilePath filePath) => filePath._fileName;
 
@@ -186,11 +186,14 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
   [Pure]
   public FilePath Combine(params FilePath[] paths)
   {
-    string? path = _fileName
+    var path = _fileName
       ?? throw new InvalidOperationException("Cannot combine paths with a null path.");
 
     foreach (FilePath p in paths)
+    {
+      ArgumentNullException.ThrowIfNull(p._fileName, "path2");
       path = Path.Combine(path, p._fileName);
+    }
 
     return new FilePath(path);
   }
@@ -198,30 +201,39 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
   [Pure]
   public FilePath Combine(FilePath path)
   {
+    ArgumentNullException.ThrowIfNull(_fileName, "path1");
+    ArgumentNullException.ThrowIfNull(path._fileName, "path2");
     return new FilePath(Path.Combine(_fileName, path._fileName));
   }
 
   [Pure]
   public FilePath Combine(FilePath path1, FilePath path2)
   {
+    ArgumentNullException.ThrowIfNull(_fileName, nameof(path1));
+    ArgumentNullException.ThrowIfNull(path1._fileName, nameof(path2));
+    ArgumentNullException.ThrowIfNull(path2._fileName, "path3");
     return new FilePath(Path.Combine(_fileName, path1._fileName, path2._fileName));
   }
 
   [Pure]
   public FilePath Combine(params string[] paths)
   {
-    return new FilePath(Path.Combine(_fileName, Path.Combine(paths)));
+    var suffix = Path.Combine(paths);
+    ArgumentNullException.ThrowIfNull(_fileName, "path1");
+    return new FilePath(Path.Combine(_fileName, suffix));
   }
 
   [Pure]
   public FilePath Combine(string path)
   {
+    ArgumentNullException.ThrowIfNull(_fileName, "path1");
     return new FilePath(Path.Combine(_fileName, path));
   }
 
   [Pure]
   public FilePath Combine(string path1, string path2)
   {
+    ArgumentNullException.ThrowIfNull(_fileName, nameof(path1));
     return new FilePath(Path.Combine(_fileName, path1, path2));
   }
 
@@ -232,6 +244,9 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
 
   public void Delete()
   {
+    if (_fileName is null)
+      return;
+
     // Ensure that this file/directory and all children are writable
     MakeWritable(true);
 
@@ -239,10 +254,10 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
     // otherwise we will not be able to delete it
     ParentDirectory.MakeWritable(false);
 
-    if (Directory.Exists(this))
-      Directory.Delete(this, true);
-    else if (File.Exists(this))
-      File.Delete(this);
+    if (Directory.Exists(_fileName))
+      Directory.Delete(_fileName, true);
+    else if (File.Exists(_fileName))
+      File.Delete(_fileName);
   }
 
   public Task DeleteAsync()
@@ -250,13 +265,11 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
     return Task.Run((System.Action)Delete);
   }
 
-  public override bool Equals(object obj)
-  {
-    if (!(obj is FilePath))
-      return false;
+  public override bool Equals(object? obj) => obj is FilePath filePath && this == filePath;
 
-    FilePath fn = (FilePath)obj;
-    return this == fn;
+  public bool Equals(FilePath other)
+  {
+    return this == other;
   }
 
   public override int GetHashCode()
@@ -269,7 +282,8 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
   [Pure]
   public bool HasExtension(string extension)
   {
-    return _fileName.Length > extension.Length
+    return _fileName is not null
+      && _fileName.Length > extension.Length
       && _fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
       && _fileName[_fileName.Length - extension.Length - 1] != Path.PathSeparator;
   }
@@ -277,6 +291,9 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
   [Pure]
   public bool IsChildPathOf(FilePath basePath)
   {
+    if (_fileName is null || string.IsNullOrEmpty(basePath._fileName))
+      return false;
+
     bool startsWith = _fileName.StartsWith(basePath._fileName, PathComparison);
 
     if (startsWith && basePath._fileName[basePath._fileName.Length - 1] != Path.DirectorySeparatorChar)
@@ -300,11 +317,14 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
 
   public void MakeWritable(bool recurse)
   {
-    if (Directory.Exists(this))
+    if (_fileName is null)
+      return;
+
+    if (Directory.Exists(_fileName))
     {
       try
       {
-        var info = new DirectoryInfo(this);
+        var info = new DirectoryInfo(_fileName);
         info.Attributes &= ~FileAttributes.ReadOnly;
       }
       catch
@@ -313,20 +333,20 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
 
       if (recurse)
       {
-        foreach (var sub in Directory.GetFileSystemEntries(this))
+        foreach (var sub in Directory.GetFileSystemEntries(_fileName))
         {
           ((FilePath)sub).MakeWritable(recurse);
         }
       }
     }
-    else if (File.Exists(this))
+    else if (File.Exists(_fileName))
     {
       try
       {
         // Try/catch is to work around a mono bug where dangling symlinks
         // blow up when you call SetFileAttributes. Just ignore this case
         // until mono 2.10.7/8 is released which fixes it.
-        var info = new FileInfo(this);
+        var info = new FileInfo(_fileName);
         info.Attributes &= ~FileAttributes.ReadOnly;
       }
       catch
@@ -335,21 +355,32 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
     }
   }
 
+  /*
+  /// <summary>Resolves the current path to an absolute path, resolving symbolic links when supported by the platform.</summary>
+  /// <remarks>On Windows, returns <see cref="Path.GetFullPath(string)" />. On non-Windows systems, attempts to
+  /// resolve links via <c>realpath</c> and falls back to <see cref="Path.GetFullPath(string)" /> if resolution
+  /// fails.</remarks>
+  /// <returns>A fully qualified path. On non-Windows systems, returns the canonical resolved path when available; otherwise
+  /// returns the fully qualified path.</returns>
   public FilePath ResolveLinks()
   {
+    var path = _fileName;
+    ArgumentNullException.ThrowIfNull(path);
     if (OperatingSystem.IsWindows())
     {
-      return Path.GetFullPath(this);
+      return Path.GetFullPath(path);
     }
 
     IntPtr buffer = IntPtr.Zero;
     try
     {
       buffer = Marshal.AllocHGlobal(PATHMAX);
-      var result = realpath(this, buffer);
+      var result = OperatingSystem.IsMacOS()
+        ? RealPathMacOS(path, buffer)
+        : RealPathUnix(path, buffer);
 
       return result == IntPtr.Zero
-        ? Path.GetFullPath(this)
+        ? Path.GetFullPath(path)
         : Marshal.PtrToStringAuto(buffer);
     }
     finally
@@ -358,6 +389,7 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
         Marshal.FreeHGlobal(buffer);
     }
   }
+  */
 
   public FilePath ToAbsolute(FilePath basePath)
   {
@@ -378,25 +410,16 @@ public readonly struct FilePath : IComparable<FilePath>, IComparable, IEquatable
     return _fileName ?? string.Empty;
   }
 
-  int IComparable.CompareTo(object obj)
-  {
-    if (obj is not FilePath)
-      return -1;
+  int IComparable.CompareTo(object? obj) =>
+    obj is FilePath filePath ? CompareTo(filePath) : -1;
 
-    return CompareTo((FilePath)obj);
-  }
+  /*
+  [DllImport("libSystem.dylib", EntryPoint = "realpath")]
+  private static extern IntPtr RealPathMacOS(string path, IntPtr buffer);
 
-  [DllImport("libc")]
-  private static extern IntPtr realpath(string path, IntPtr buffer);
-
-  #region IEquatable<FilePath> Members
-
-  public bool Equals(FilePath other)
-  {
-    return this == other;
-  }
-
-  #endregion IEquatable<FilePath> Members
+  [DllImport("libc", EntryPoint = "realpath")]
+  private static extern IntPtr RealPathUnix(string path, IntPtr buffer);
+  */
 }
 
 public static class FilePathUtil

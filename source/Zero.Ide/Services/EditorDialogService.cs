@@ -63,12 +63,27 @@ public class EditorDialogService : IEditorDialogService
     var message = $"Permanently delete this file from disk and remove it from {projectName}?\n\n{path}" +
       "\n\nOther projects that reference this file will lose access to it.";
 
+    return await ConfirmDeletionAsync("Delete file", message, hasUnsavedChanges);
+  }
+
+  /// <inheritdoc/>
+  public Task<bool> ConfirmDeleteFolderAsync(string path, bool hasUnsavedChanges) =>
+    ConfirmDeletionAsync("Delete folder",
+      $"Permanently delete this folder and ALL its contents, including files not listed in the project?\n\n{path}" +
+      "\n\nOpen tabs inside the folder will close. Other projects may lose access to these files.", hasUnsavedChanges);
+
+  /// <summary>Displays the destructive action and any unsaved changes warning.</summary>
+  /// <param name="title">Dialog caption.</param>
+  /// <param name="message">Description and location of the item.</param>
+  /// <param name="hasUnsavedChanges">Whether to warn about unsaved edits.</param>
+  private async Task<bool> ConfirmDeletionAsync(string title, string message, bool hasUnsavedChanges)
+  {
     if (hasUnsavedChanges)
       message += "\nUnsaved changes in the editor will be discarded.";
 
     var result = await _dialogService.ShowDialogAsync(nameof(EditorDialogView), new DialogParameters
     {
-      { TitleKey, "Delete file" },
+      { TitleKey, title },
       { MessageKey, message },
       { ConfirmDeleteKey, true },
       { KnownDialogParameters.WindowName, nameof(EditorDialogWindow) },
@@ -165,13 +180,13 @@ public class EditorDialogService : IEditorDialogService
   }
 
   public Task<IStorageFile?> SaveFileAsync(string suggestedName) =>
-    Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-    {
-      Title = "Save source file",
-      SuggestedFileName = suggestedName,
-      ShowOverwritePrompt = true,
-      FileTypeChoices = FileFilters(includeProjects: false),
-    });
+      Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+      {
+        Title = "Save source file",
+        SuggestedFileName = suggestedName,
+        ShowOverwritePrompt = true,
+        FileTypeChoices = FileFilters(includeProjects: false),
+      });
 
   /// <inheritdoc />
   public async Task<IStorageFile?> SaveSolutionFileAsync(string suggestedName, string directory)
@@ -215,13 +230,13 @@ public class EditorDialogService : IEditorDialogService
   }
 
   public async Task ShowAboutAsync() =>
-    await _dialogService.ShowDialogAsync(
-      nameof(AboutDialogView),
-      new DialogParameters
-      {
+      await _dialogService.ShowDialogAsync(
+        nameof(AboutDialogView),
+        new DialogParameters
+        {
         { KnownDialogParameters.WindowName, nameof(AboutDialogWindow) },
         { KnownDialogParameters.ShowNonModal, false },
-      });
+        });
 
   /// <summary>Opens the native file manager and selects the file on Windows and macOS, or opens its containing folder on Linux.</summary>
   /// <param name="path">The fully qualified path of an existing local file.</param>
@@ -251,7 +266,7 @@ public class EditorDialogService : IEditorDialogService
   }
 
   public async Task ShowMessageAsync(string title, string message) =>
-          await ShowDialogAsync(title, message, false);
+            await ShowDialogAsync(title, message, false);
 
   /// <inheritdoc />
   public async Task<NewFileResult?> ShowNewFileAsync(string? projectPath, string? solutionPath, string suggestedName)
@@ -283,12 +298,12 @@ public class EditorDialogService : IEditorDialogService
   public Task ShowOptionsAsync() => ShowOptionsAsync(string.Empty);
 
   public async Task ShowOptionsAsync(string categoryKey) =>
-    await _dialogService.ShowDialogAsync(nameof(OptionsDialogView), new DialogParameters
-    {
+      await _dialogService.ShowDialogAsync(nameof(OptionsDialogView), new DialogParameters
+      {
       { KnownDialogParameters.WindowName, nameof(OptionsDialogWindow) },
       { KnownDialogParameters.ShowNonModal, false },
       { OptionsDialogViewModel.CategoryKeyParameter, categoryKey },
-    });
+      });
 
   /// <summary>Uses file templates to expose installed file types in both native pickers.</summary>
   /// <param name="includeProjects">Whether to include the workspace formats accepted by Open.</param>

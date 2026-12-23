@@ -160,7 +160,12 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       CreateCommand(AddExistingFilesAsync),
       CreateCommand(() => RemoveFromProjectAsync(deleteFromDisk: false)),
       CreateCommand(() => RemoveFromProjectAsync(deleteFromDisk: true)),
-      DropProjectFilesAsync);
+      DropProjectFilesAsync)
+    {
+      CmdNewFolder = CreateCommand(() => SolutionExplorer!.BeginNewFolderAsync()),
+      CreateFolder = (parent, name) => ExecuteCommandAsync(() => CreateFolderAsync(parent, name)),
+      MoveItem = MoveProjectItemAsync,
+    };
 
     CmdSaveFolderAsSolution = CreateCommand(SaveFolderAsSolutionAsync, () => SolutionExplorer.CanSaveFolderAsSolution)
       .ObservesProperty(() => SolutionExplorer.CanSaveFolderAsSolution);

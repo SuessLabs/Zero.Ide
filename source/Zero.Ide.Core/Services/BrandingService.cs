@@ -16,8 +16,8 @@ public static class BrandingService
 
   private static string _applicationLongName = DefaultApplicationName;
   private static string _applicationName = DefaultApplicationName;
-  private static XDocument? _brandingDocument;
-  private static XDocument? _localizedBrandingDocument;
+  ////private static XDocument? _brandingDocument;
+  ////private static XDocument? _localizedBrandingDocument;
 
   static BrandingService()
   {
@@ -83,6 +83,8 @@ public static class BrandingService
     if (keyPath.Length == 0)
       throw new ArgumentException();
 
+    // Currently not in use
+    /*
     if (_localizedBrandingDocument != null)
     {
       var el = GetElement(_localizedBrandingDocument, keyPath);
@@ -96,6 +98,7 @@ public static class BrandingService
       if (el != null)
         return el;
     }
+    */
 
     return null;
   }

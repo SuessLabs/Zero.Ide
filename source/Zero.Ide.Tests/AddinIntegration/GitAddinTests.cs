@@ -110,9 +110,12 @@ public class GitAddinTests
         Assert.AreEqual("Staged (2)", panel.Items[0].Label);
         Assert.AreEqual("Unstaged (2)", panel.Items[1].Label);
 
-        Assert.IsNotNull(panel.Items[1].Children);
-        Assert.Contains(item => item.Label == "old name.zasm → new name.zasm — Renamed", panel.Items[0].Children!);
-        Assert.Contains(item => item.Label == "café.zasm — Untracked", panel.Items[1].Children!);
+        var stagedItems = panel.Items[0].Children;
+        var unstagedItems = panel.Items[1].Children;
+        Assert.IsNotNull(stagedItems);
+        Assert.IsNotNull(unstagedItems);
+        Assert.Contains(item => item.Label == "old name.zasm → new name.zasm — Renamed", stagedItems);
+        Assert.Contains(item => item.Label == "café.zasm — Untracked", unstagedItems);
 
         var staged = await OpenDiffAsync(window, "Staged (2)", "tracked.zasm — Modified", "HEAD");
         Assert.AreEqual("Index", staged.Diff.RightTitle);
@@ -128,21 +131,29 @@ public class GitAddinTests
         var untracked = await OpenDiffAsync(window, "Unstaged (2)", "café.zasm — Untracked", "New file");
         Assert.Contains(row => row.Added && row.Right.EndsWith("ret", StringComparison.Ordinal), untracked.Diff.Rows);
 
-        var documentDock = untracked.Owner!;
+        var documentDock = (Dock.Model.Core.IDock?)untracked.Owner;
+        Assert.IsNotNull(documentDock);
         Assert.IsTrue(shell.CmdCloseDocument.CanExecute());
 
         shell.CmdCloseDocument.Execute();
-        Assert.DoesNotContain(untracked, ((Dock.Model.Core.IDock)documentDock).VisibleDockables);
+        Assert.IsNotNull(documentDock.VisibleDockables);
+        Assert.DoesNotContain(untracked, documentDock.VisibleDockables);
 
         await UseGitMenuAsync(window, panel, "Unstaged (2)", "café.zasm — Untracked", "Stage", "Staged (3)");
-        Assert.Contains(item => item.Label == "café.zasm — Added", panel.Items[0].Children);
+        stagedItems = panel.Items[0].Children;
+        Assert.IsNotNull(stagedItems);
+        Assert.Contains(item => item.Label == "café.zasm — Added", stagedItems);
 
         await UseGitMenuAsync(window, panel, "Staged (3)", "café.zasm — Added", "Unstage", "Staged (2)");
-        Assert.Contains(item => item.Label == "café.zasm — Untracked", panel.Items[1].Children);
+        unstagedItems = panel.Items[1].Children;
+        Assert.IsNotNull(unstagedItems);
+        Assert.Contains(item => item.Label == "café.zasm — Untracked", unstagedItems);
 
         await UseGitMenuAsync(window, panel, "Staged (2)", "old name.zasm → new name.zasm — Renamed", "Unstage", "Staged (1)");
-        Assert.Contains(item => item.Label == "old name.zasm — Deleted", panel.Items[1].Children);
-        Assert.Contains(item => item.Label == "new name.zasm — Untracked", panel.Items[1].Children);
+        unstagedItems = panel.Items[1].Children;
+        Assert.IsNotNull(unstagedItems);
+        Assert.Contains(item => item.Label == "old name.zasm — Deleted", unstagedItems);
+        Assert.Contains(item => item.Label == "new name.zasm — Untracked", unstagedItems);
         Assert.AreEqual("nop", File.ReadAllText(Path.Combine(workspace, "new name.zasm")));
 
         var message = view.FindControl<TextBox>("PanelInput")!;
@@ -173,7 +184,9 @@ public class GitAddinTests
         await WaitForPanelAsync(panel, "Committed staged files.", ClickCommit);
         Assert.AreEqual(string.Empty, message.Text);
         Assert.AreEqual("Staged (0)", panel.Items[0].Label);
-        Assert.Contains(item => item.Label == "tracked.zasm — Modified", panel.Items[1].Children);
+        unstagedItems = panel.Items[1].Children;
+        Assert.IsNotNull(unstagedItems);
+        Assert.Contains(item => item.Label == "tracked.zasm — Modified", unstagedItems);
 
         message.Text = "Another commit";
         Assert.IsFalse(commit.IsEffectivelyEnabled);

@@ -29,11 +29,24 @@ public partial class SolutionExplorerView : UserControl
   private TreeViewItem? _dropTarget;
   private WorkspaceNode? _lastClickedNode;
   private ulong _lastClickTimestamp;
+  private bool _movingItem;
+  private bool _pendingRename;
+  private WorkspaceNode? _pressedItem;
+  private Point _pressPosition;
 
   public SolutionExplorerView()
   {
     InitializeComponent();
     WorkspaceTree.AddHandler(PointerPressedEvent, OnTreePointerPressed, RoutingStrategies.Tunnel);
+    WorkspaceTree.AddHandler(PointerMovedEvent, OnTreePointerMoved, RoutingStrategies.Tunnel);
+    WorkspaceTree.AddHandler(PointerReleasedEvent, OnTreePointerReleasedAsync, RoutingStrategies.Tunnel);
+
+    WorkspaceTree.PointerCaptureLost += (_, e) =>
+    {
+      if (e.Source == WorkspaceTree)
+        ResetGesture();
+    };
+
     DragDrop.AddDragOverHandler(WorkspaceTree, OnDragOver);
     DragDrop.AddDragLeaveHandler(WorkspaceTree, OnDragLeave);
     DragDrop.AddDropHandler(WorkspaceTree, OnDropAsync);
@@ -81,6 +94,35 @@ public partial class SolutionExplorerView : UserControl
     return new(extension => extension is null ? folder : icons.GetValueOrDefault(extension, document));
   }
 
+  /// <summary>Selects a whole folder name or just the basename of a file after layout.</summary>
+  /// <param name="editor">Active inline name editor.</param>
+  private static void FocusRenameEditor(TextBox editor)
+  {
+    Dispatcher.UIThread.Post(() =>
+    {
+      if (editor.DataContext is not WorkspaceNode { IsRenaming: true } ||
+          !editor.IsEffectivelyVisible)
+        return;
+
+      editor.BringIntoView();
+      editor.Focus();
+      if (editor.DataContext is WorkspaceNode { IsDirectory: true })
+      {
+        editor.SelectAll();
+        return;
+      }
+
+      editor.SelectionStart = 0;
+
+      var name = editor.Text ?? string.Empty;
+      var extensionStart = name.LastIndexOf('.');
+
+      editor.SelectionEnd = extensionStart > 0
+        ? extensionStart
+        : name.Length;
+    }, DispatcherPriority.Input);
+  }
+
   /// <summary>Checks filename bounds when a tree header presenter is reported as the pointer source instead of its text child.</summary>
   /// <param name="item">The file's tree container whose visible filename should be hit-tested.</param>
   /// <param name="e">The pointer event supplying coordinates relative to the filename label.</param>
@@ -115,6 +157,17 @@ public partial class SolutionExplorerView : UserControl
         return item.DataContext is WorkspaceNode node && model.CanDropFiles(node) ? item : null;
 
     return null;
+  }
+
+  /// <summary>Hit-tests the actual row while the tree has pointer capture.</summary>
+  /// <param name="e">Current pointer coordinates.</param>
+  /// <param name="file">Dragged file.</param>
+  /// <param name="model">Explorer validating project ownership.</param>
+  private TreeViewItem? MoveTarget(PointerEventArgs e, WorkspaceNode file, SolutionExplorerViewModel model)
+  {
+    var hit = WorkspaceTree.InputHitTest(e.GetPosition(WorkspaceTree)) as Visual;
+    var item = hit as TreeViewItem ?? hit?.FindAncestorOfType<TreeViewItem>();
+    return item?.DataContext is WorkspaceNode target && model.CanMoveItem(file, target) ? item : null;
   }
 
   /// <summary>Clears feedback when a drag leaves the tree or is canceled.</summary>
@@ -201,6 +254,15 @@ public partial class SolutionExplorerView : UserControl
     }
   }
 
+  /// <summary>Handles rows first realized with the inline editor already visible.</summary>
+  /// <param name="sender">Newly attached name editor.</param>
+  /// <param name="e">Control load event.</param>
+  private void OnRenameEditorLoaded(object? sender, RoutedEventArgs e)
+  {
+    if (sender is TextBox { IsVisible: true } editor)
+      FocusRenameEditor(editor);
+  }
+
   /// <summary>Commits a pending filename edit when focus leaves the inline editor.</summary>
   /// <param name="sender">The inline editor that lost keyboard focus.</param>
   /// <param name="e">The routed focus-loss event.</param>
@@ -221,22 +283,35 @@ public partial class SolutionExplorerView : UserControl
         !editor.IsVisible)
       return;
 
-    Dispatcher.UIThread.Post(() =>
+    FocusRenameEditor(editor);
+  }
+
+  /// <summary>Highlights a valid destination once the mouse travels beyond click tolerance.</summary>
+  /// <param name="sender">Workspace tree.</param>
+  /// <param name="e">Mouse position and button state.</param>
+  private void OnTreePointerMoved(object? sender, PointerEventArgs e)
+  {
+    if (_pressedItem is not { } file || (file.ProjectOwner == null && !file.CanExpand) ||
+        DataContext is not SolutionExplorerViewModel model ||
+        !e.GetCurrentPoint(WorkspaceTree).Properties.IsLeftButtonPressed)
+      return;
+
+    if (!_movingItem)
     {
-      if (editor.DataContext is not WorkspaceNode { IsRenaming: true } ||
-          !editor.IsEffectivelyVisible)
+      if (Point.Distance(_pressPosition, e.GetPosition(WorkspaceTree)) < 5)
         return;
 
-      editor.Focus();
-      editor.SelectionStart = 0;
+      if (file.IsDirectory && (!model.CanCloseManifest || !model.CanEditFolder(file)))
+        return;
 
-      var name = editor.Text ?? string.Empty;
-      var extensionStart = name.LastIndexOf('.');
+      e.Pointer.Capture(WorkspaceTree);
+      _movingItem = true;
+      _pendingRename = false;
+      _lastClickedNode = null;
+    }
 
-      editor.SelectionEnd = extensionStart > 0
-        ? extensionStart
-        : name.Length;
-    }, DispatcherPriority.Input);
+    SetDropTarget(MoveTarget(e, file, model));
+    e.Handled = true;
   }
 
   /// <summary>Selects right-clicked items and starts inline rename on a selected filename's slower second click.</summary>
@@ -244,6 +319,7 @@ public partial class SolutionExplorerView : UserControl
   /// <param name="e">The pointer event identifying the clicked visual and mouse button.</param>
   private void OnTreePointerPressed(object? sender, PointerPressedEventArgs e)
   {
+    ResetGesture();
     var point = e.GetCurrentPoint(WorkspaceTree);
     var visual = e.Source as Visual;
     var onFileName = false;
@@ -263,9 +339,17 @@ public partial class SolutionExplorerView : UserControl
           WorkspaceTree.SelectedItem = item.DataContext;
         }
         else if (point.Properties.IsLeftButtonPressed &&
-                 item.DataContext is WorkspaceNode { IsDirectory: false, IsPlaceholder: false } node &&
-                 (onFileName || IsFileNameHit(item, e)))
+                 item.DataContext is WorkspaceNode { IsPlaceholder: false } node)
         {
+          _pressedItem = node;
+          _pressPosition = point.Position;
+
+          if (!onFileName && !IsFileNameHit(item, e))
+          {
+            _lastClickedNode = null;
+            return;
+          }
+
           var doubleClickTime = TopLevel.GetTopLevel(this)?.PlatformSettings?.GetDoubleTapTime(PointerType.Mouse)
             ?? TimeSpan.FromMilliseconds(500);
 
@@ -279,11 +363,7 @@ public partial class SolutionExplorerView : UserControl
           if (slowSecondClick && DataContext is SolutionExplorerViewModel model && model.CmdRenameItem.CanExecute(node))
           {
             _lastClickedNode = null;
-            Dispatcher.UIThread.Post(() =>
-            {
-              if (ReferenceEquals(WorkspaceTree.SelectedItem, node))
-                model.CmdRenameItem.Execute(node);
-            }, DispatcherPriority.Input);
+            _pendingRename = true;
           }
         }
         else
@@ -300,6 +380,49 @@ public partial class SolutionExplorerView : UserControl
     _lastClickedNode = null;
     if (point.Properties.IsRightButtonPressed)
       WorkspaceTree.SelectedItem = null;
+  }
+
+  /// <summary>Commits a move or starts slow-click rename after ruling out a drag.</summary>
+  /// <param name="sender">Workspace tree.</param>
+  /// <param name="e">Final pointer position.</param>
+  private async void OnTreePointerReleasedAsync(object? sender, PointerReleasedEventArgs e)
+  {
+    if (_pressedItem is not { } file || DataContext is not SolutionExplorerViewModel model)
+      return;
+
+    if (_movingItem)
+    {
+      var target = MoveTarget(e, file, model)?.DataContext as WorkspaceNode;
+
+      ResetGesture();
+      e.Pointer.Capture(null);
+      e.Handled = true;
+
+      if (target is not null)
+        await model.MoveItemAsync(file, target);
+    }
+    else
+    {
+      if (_pendingRename)
+      {
+        Dispatcher.UIThread.Post(() =>
+        {
+          if (ReferenceEquals(WorkspaceTree.SelectedItem, file))
+            model.CmdRenameItem.Execute(file);
+        }, DispatcherPriority.Input);
+      }
+
+      ResetGesture();
+    }
+  }
+
+  /// <summary>Clears the pending click or move when the pointer is released or capture is lost.</summary>
+  private void ResetGesture()
+  {
+    _pressedItem = null;
+    _pendingRename = false;
+    _movingItem = false;
+    SetDropTarget(null);
   }
 
   /// <summary>Highlights only the active drop destination.</summary>

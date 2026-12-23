@@ -54,13 +54,19 @@
             <Setter Property="CornerRadius" Value="6" />
           </Style>
           <Style Selector="TextBlock.welcome-heading">
-            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontSize" Value="20" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource IdeTextBrush}" />
             <Setter Property="AutomationProperties.HeadingLevel" Value="2" />
           </Style>
+          <Style Selector="Button.welcome-button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontWeight" Value="Bold" />
+          </Style>
         </Grid.Styles>
 
+        <!-- Column-0: New/Recent Projects -->
         <Border Classes="welcome-column">
           <StackPanel Spacing="10">
             <TextBlock Text="Solutions" Classes="welcome-heading" />
@@ -68,12 +74,16 @@
               <Button Content="New Project..."
                       x:Name="NewProjectButton"
                       Margin="0,0,6,4"
+                      Classes="welcome-button"
                       Command="{Binding NewProject}" />
               <Button Content="Open..."
                       x:Name="OpenProjectButton"
                       Margin="0,0,0,4"
+                      Classes="welcome-button"
                       Command="{Binding OpenProject}" />
             </WrapPanel>
+
+            <!-- Recent Projects -->
             <ItemsControl x:Name="RecentWorkspaceList" ItemsSource="{Binding Recent}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="services:RecentWorkspace">
@@ -82,18 +92,32 @@
                           HorizontalAlignment="Stretch"
                           HorizontalContentAlignment="Stretch"
                           AutomationProperties.Name="{Binding Path}"
+                          Background="Transparent"
+                          BorderThickness="0"
                           Command="{Binding $parent[views:WelcomePageView].((dock:WelcomePageDocument)DataContext).OpenRecent}"
                           CommandParameter="{Binding}"
                           ToolTip.Tip="{Binding Path}">
-                    <StackPanel Spacing="2">
-                      <TextBlock Text="{Binding Name}"
-                                 FontWeight="SemiBold"
-                                 TextTrimming="CharacterEllipsis" />
-                      <TextBlock Text="{Binding Path}"
-                                 FontSize="11"
-                                 Foreground="{DynamicResource IdeSecondaryBrush}"
-                                 TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,*">
+                      <ContentControl Content="{StaticResource IconProjectGrid}"
+                                      Margin="0,0,5,0"
+                                      HorizontalAlignment="Center"
+                                      ContentTemplate="{StaticResource FileGlyphIconTemplate}" />
+                      <!--
+                      <PathIcon Width="16"
+                                Height="16"
+                                Data="{StaticResource IconProjectGrid}" />
+                      -->
+                      <StackPanel Grid.Column="1" Spacing="1">
+
+                        <TextBlock Text="{Binding Name}"
+                                   FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Path}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource IdeSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </Grid>
                   </Button>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -108,12 +132,10 @@
               <TextBlock Text="Zero News"
                          VerticalAlignment="Center"
                          Classes="welcome-heading" />
-              <Button Content="⚙"
-                      x:Name="NewsSettingsButton"
+              <Button x:Name="NewsSettingsButton"
                       Grid.Column="1"
-                      Padding="6,2"
                       AutomationProperties.Name="Welcome Page settings"
-                      FontSize="17"
+                      Classes="welcome-button"
                       IsEnabled="{Binding HasNewsProvider}">
                 <Button.Flyout>
                   <MenuFlyout>
@@ -122,12 +144,17 @@
                               Header="Options..." />
                   </MenuFlyout>
                 </Button.Flyout>
+                <PathIcon Width="16"
+                          Height="16"
+                          Data="{StaticResource IconSettings}" />
               </Button>
             </Grid>
+
             <TextBlock Text="{Binding NewsStatus}"
                        Foreground="{DynamicResource IdeSecondaryBrush}"
                        IsVisible="{Binding HasNewsStatus}"
                        TextWrapping="Wrap" />
+
             <ScrollViewer Height="400">
               <ItemsControl ItemsSource="{Binding Articles}">
                 <ItemsControl.ItemTemplate>
@@ -136,12 +163,23 @@
                             Padding="8,6"
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Left"
+                            Background="Transparent"
+                            BorderThickness="0"
                             Click="OnNewsArticleClickAsync"
                             ToolTip.Tip="{Binding Link}">
-                      <TextBlock Text="{Binding Title}"
-                                 MaxLines="3"
-                                 TextTrimming="CharacterEllipsis"
-                                 TextWrapping="Wrap" />
+                      <Grid ColumnDefinitions="Auto,*">
+                        <PathIcon Width="16"
+                                  Height="16"
+                                  Margin="0,0,5,0"
+                                  VerticalAlignment="Top"
+                                  Data="{StaticResource IconNews}" />
+
+                        <TextBlock Text="{Binding Title}"
+                                   Grid.Column="1"
+                                   MaxLines="3"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="Wrap" />
+                      </Grid>
                     </Button>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -159,6 +197,7 @@
                        TextWrapping="Wrap" />
             <Button Content="Next Tip &gt;"
                     HorizontalAlignment="Left"
+                    Classes="welcome-button"
                     IsEnabled="False" />
           </StackPanel>
         </Border>
