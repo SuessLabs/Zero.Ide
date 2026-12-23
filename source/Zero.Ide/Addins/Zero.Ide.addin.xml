@@ -3,9 +3,10 @@
     <Import assembly="Zero.Ide.dll" />
   </Runtime>
 
-  <!-- ExtensionPoint declares a contribution path and the child nodes it accepts.
-       Extension adds actual contributions to an existing point with the same path.
-       Zero IDE can declare a point and contribute built-in nodes to it here. -->
+  <!-- ExtensionPoint declares a path and its allowed node types.
+       Extension contributes nodes to that path. -->
+
+  <!-- Tools menu commands and ordering anchors. -->
   <ExtensionPoint path="/Zero/Ide/Commands">
     <ExtensionNode name="Command" type="Zero.Ide.Addins.ToolsCommandNode" />
     <ExtensionNode name="Anchor" type="Lite.Addins.ExtensionNode, Lite.Addins" />
@@ -17,10 +18,22 @@
     <Anchor id="Zero.Ide.Tools.Options" />
   </Extension>
 
-  <ExtensionPoint path="/Zero/Ide/ProjectTemplates">
-    <ExtensionNode name="ProjectTemplate" type="Zero.Ide.Templates.TemplateNode" />
+  <!-- Compilers that build projects and clean output. -->
+  <ExtensionPoint path="/Zero/Ide/CompilerProviders">
+    <ExtensionNode name="CompilerProvider" />
   </ExtensionPoint>
 
+  <!-- Syntax highlighting for additional file types. -->
+  <ExtensionPoint path="/Zero/Ide/Editor/Bundles">
+    <ExtensionNode name="Bundle" />
+  </ExtensionPoint>
+
+  <!-- Baseline text for editor change markers. -->
+  <ExtensionPoint path="/Zero/Ide/Editor/ChangeBaselines">
+    <ExtensionNode name="Provider" />
+  </ExtensionPoint>
+
+  <!-- New File choices and reusable project files. -->
   <ExtensionPoint path="/Zero/Ide/FileTemplates">
     <ExtensionNode name="FileTemplate" type="Zero.Ide.Templates.TemplateNode" />
   </ExtensionPoint>
@@ -31,43 +44,43 @@
     <FileTemplate id="Zero.Ide.Text" file="Templates/Text.xft.xml" />
   </Extension>
 
-  <ExtensionPoint path="/Zero/Ide/ProjectBindings">
-    <ExtensionNode name="ProjectBinding" />
-  </ExtensionPoint>
-
-  <ExtensionPoint path="/Zero/Ide/CompilerProviders">
-    <ExtensionNode name="CompilerProvider" />
-  </ExtensionPoint>
-
-  <ExtensionPoint path="/Zero/Ide/TextEditorExtensions">
-    <ExtensionNode name="Class" />
-  </ExtensionPoint>
-
-  <ExtensionPoint path="/Zero/Ide/Editor/Bundles">
-    <ExtensionNode name="Bundle" />
-  </ExtensionPoint>
-
-  <ExtensionPoint path="/Zero/Ide/Editor/ChangeBaselines">
-    <ExtensionNode name="Provider" />
-  </ExtensionPoint>
-
-  <ExtensionPoint path="/Zero/Ide/StatusBar/Left">
-    <ExtensionNode name="Item" />
-  </ExtensionPoint>
-
-  <ExtensionPoint path="/Zero/Ide/StatusBar/Right">
-    <ExtensionNode name="Item" />
-  </ExtensionPoint>
-
+  <!-- Settings pages under Tools > Options. -->
   <ExtensionPoint path="/Zero/Ide/OptionsPages">
     <ExtensionNode name="OptionsPage" />
   </ExtensionPoint>
 
-  <ExtensionPoint path="/Zero/Ide/WelcomePage/NewsProviders">
-    <ExtensionNode name="Provider" />
+  <!-- Project formats and their build and run behavior. -->
+  <ExtensionPoint path="/Zero/Ide/ProjectBindings">
+    <ExtensionNode name="ProjectBinding" />
   </ExtensionPoint>
 
+  <!-- Templates for the New Project dialog. -->
+  <ExtensionPoint path="/Zero/Ide/ProjectTemplates">
+    <ExtensionNode name="ProjectTemplate" type="Zero.Ide.Templates.TemplateNode" />
+  </ExtensionPoint>
+
+  <!-- Controls on the left side of the status bar. -->
+  <ExtensionPoint path="/Zero/Ide/StatusBar/Left">
+    <ExtensionNode name="Item" />
+  </ExtensionPoint>
+
+  <!-- Controls on the right side of the status bar. -->
+  <ExtensionPoint path="/Zero/Ide/StatusBar/Right">
+    <ExtensionNode name="Item" />
+  </ExtensionPoint>
+
+  <!-- Editor completion and hover help. -->
+  <ExtensionPoint path="/Zero/Ide/TextEditorExtensions">
+    <ExtensionNode name="Class" />
+  </ExtensionPoint>
+
+  <!-- Content providers for the Welcome Page. -->
   <ExtensionPoint path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
     <ExtensionNode name="Type" />
+  </ExtensionPoint>
+
+  <!-- News feeds for the Welcome Page. -->
+  <ExtensionPoint path="/Zero/Ide/WelcomePage/NewsProviders">
+    <ExtensionNode name="Provider" />
   </ExtensionPoint>
 </Addin>
