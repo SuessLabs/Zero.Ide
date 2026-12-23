@@ -624,7 +624,17 @@ public class AddinIntegrationTests
 
         if (useAddin)
         {
-          newsSettings.Command!.Execute(null);
+          var flyout = (MenuFlyout)newsSettings.Flyout!;
+          flyout.ShowAt(newsSettings);
+          Dispatcher.UIThread.RunJobs();
+          var options = flyout.Items.OfType<MenuItem>().Single();
+
+          Assert.AreEqual("Options...", options.Header);
+          Assert.AreSame(shell.Commands.Find(IdeCommandId.Options), options.Command);
+          Assert.AreEqual("welcome-page", options.CommandParameter);
+
+          options.Command!.Execute(options.CommandParameter);
+          flyout.Hide();
           dialogs.Verify(d => d.ShowOptionsAsync("welcome-page"), Times.Once);
         }
 

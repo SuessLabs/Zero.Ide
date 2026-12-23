@@ -50,6 +50,8 @@ public sealed class WelcomeNewsProvider : IOptionsPageProvider, IWelcomeNewsProv
 
   public string OptionsKey => Key;
 
+  public string ParentCategory => ToolsOptionsCategory.Environment;
+
   public string Title => "Welcome Page";
 
   public async Task<IdeWelcomeNews> ReadNewsAsync(IReadOnlyDictionary<string, string> settings, CancellationToken cancellationToken)

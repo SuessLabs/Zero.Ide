@@ -118,7 +118,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       .ObservesProperty(() => BuildOutput);
 
     // Tools Menu Commands
-    CmdOptions = CreateCommand(_dialogs.ShowOptionsAsync);
+    CmdOptions = new DelegateCommand<string?>(
+      async key => await ExecuteCommandAsync(() => string.IsNullOrEmpty(key)
+        ? _dialogs.ShowOptionsAsync()
+        : _dialogs.ShowOptionsAsync(key)),
+      _ => !IsBusy && !IsDebugging)
+      .ObservesProperty(() => IsBusy)
+      .ObservesProperty(() => IsDebugging);
+
     CmdThemeSystem = CreateCommand(() => SelectThemeAsync(IdeTheme.System));
     CmdThemeLight = CreateCommand(() => SelectThemeAsync(IdeTheme.Light));
     CmdThemeDark = CreateCommand(() => SelectThemeAsync(IdeTheme.Dark));
@@ -253,7 +260,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   public DelegateCommand CmdOpenFolder { get; }
 
-  public DelegateCommand CmdOptions { get; }
+  public DelegateCommand<string?> CmdOptions { get; }
 
   public DelegateCommand CmdRebuild { get; }
 
@@ -474,9 +481,6 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       ? CheckForUpdatesAsync(checkOnStartup: true)
       : Task.CompletedTask;
   }
-
-  internal DelegateCommand CreateWelcomeNewsSettingsCommand(string categoryKey) =>
-                        CreateCommand(() => _dialogs.ShowOptionsAsync(categoryKey));
 
   /// <summary>Clears a closed read-only tab if another document has yet to take focus.</summary>
   internal void OnReadOnlyDocumentClosed(IDockable document)
@@ -798,29 +802,56 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     };
   }
 
+  /// <summary>Creates a DelegateCommand for an asynchronous operation with optional execution gating.</summary>
+  /// <remarks>The command is executable only when IsBusy is false, IsDebugging is false, and canExecute does not return false.</remarks>
+  /// <param name="action">Asynchronous operation to invoke when the command executes.</param>
+  /// <param name="canExecute">Optional predicate that determines whether execution is allowed.</param>
+  /// <returns>
+  ///   A DelegateCommand that executes the operation through ExecuteCommandAsync and reevaluates
+  ///   command availability when IsBusy or IsDebugging changes.
+  /// </returns>
   private DelegateCommand CreateCommand(Func<Task> action, Func<bool>? canExecute = null) =>
-    new DelegateCommand(async () =>
+    new DelegateCommand(
+      async () => await ExecuteCommandAsync(action, canExecute),
+      () => !IsBusy && !IsDebugging && canExecute?.Invoke() != false)
+    .ObservesProperty(() => IsBusy)
+    .ObservesProperty(() => IsDebugging);
+
+  /// <summary>
+  ///   Executes an asynchronous command when execution is allowed, manages busy state for the operation,
+  ///   and reports failures through the status message and dialog service.
+  /// </summary>
+  /// <remarks>
+  ///   Execution is skipped when the instance is already busy, currently debugging, or when the predicate
+  ///   returns false. The busy state is always cleared after execution, including when an exception is thrown.
+  /// </remarks>
+  /// <param name="action">The asynchronous operation to execute.</param>
+  /// <param name="canExecute">
+  ///   An optional predicate that determines whether the operation can run. If omitted, execution is
+  ///   allowed unless the instance is busy or debugging.
+  /// </param>
+  /// <returns>A task that represents the asynchronous command execution.</returns>
+  private async Task ExecuteCommandAsync(Func<Task> action, Func<bool>? canExecute = null)
+  {
+    if (IsBusy || IsDebugging || canExecute?.Invoke() == false)
+      return;
+
+    IsBusy = true;
+
+    try
     {
-      if (IsBusy || IsDebugging || canExecute?.Invoke() == false)
-        return;
-
-      IsBusy = true;
-
-      try
-      {
-        await action();
-      }
-      catch (Exception ex)
-      {
-        Status = "Operation failed";
-        await _dialogs.ShowMessageAsync("Operation failed", ex.Message);
-      }
-      finally
-      {
-        IsBusy = false;
-      }
-    }, () => !IsBusy && !IsDebugging && canExecute?.Invoke() != false)
-    .ObservesProperty(() => IsBusy).ObservesProperty(() => IsDebugging);
+      await action();
+    }
+    catch (Exception ex)
+    {
+      Status = "Operation failed";
+      await _dialogs.ShowMessageAsync("Operation failed", ex.Message);
+    }
+    finally
+    {
+      IsBusy = false;
+    }
+  }
 
   private void NotifyActiveDocumentChanged()
   {
