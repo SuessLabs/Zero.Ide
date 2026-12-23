@@ -30,7 +30,7 @@ public sealed class ZeroCompilerOptions : IOptionsPageProvider
   public int Order => -10;
 
   /// <inheritdoc />
-  public string ParentCategory => "Compilers";
+  public string ParentCategory => ToolsOptionsCategory.Languages;
 
   /// <inheritdoc />
   public string Title => "Zero Compiler";

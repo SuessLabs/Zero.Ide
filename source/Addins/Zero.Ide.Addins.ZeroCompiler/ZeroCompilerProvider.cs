@@ -30,7 +30,7 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
         !Path.IsPathFullyQualified(compilerPath) ||
         !File.Exists(compilerPath))
     {
-      throw new InvalidOperationException("Select the Zero CLI executable in Tools > Options > Compilers > Zero Compiler before building.");
+      throw new InvalidOperationException("Select the Zero CLI executable in Tools > Options > Languages > Zero Compiler before building.");
     }
 
     sourcePath = Path.GetFullPath(sourcePath);

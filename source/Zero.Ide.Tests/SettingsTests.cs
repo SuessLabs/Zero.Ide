@@ -18,6 +18,7 @@ using Prism.Ioc;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.ZeroCompiler;
 using Zero.Ide.Controls;
+using Zero.Ide.Extensibility;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.Themes;
@@ -123,22 +124,6 @@ public class SettingsTests
     Assert.AreEqual(expected, options.Editor.CodeCleanup.TrimTrailingWhitespaceOnSave);
   }
 
-  /// <summary>Checks that compiler add-ins share one parent and remain selectable by settings key.</summary>
-  [TestMethod]
-  public void CompilerAddinsShareCategory()
-  {
-    var options = new OptionsDialogViewModel(new IniSettingsService(_filePath), AddinHost.Default);
-    options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "NSIS" } });
-
-    var parent = options.Categories.Single(c => c.Title == "Compilers");
-    Assert.AreEqual(2, parent.Children.Count);
-    Assert.AreEqual("Zero Compiler", parent.Children[0].Title);
-    Assert.AreEqual("NSIS", parent.Children[1].Title);
-    Assert.AreSame(parent.Children[1], options.SelectedCategory);
-    Assert.AreSame(parent.Children, ((OptionsOverviewViewModel)parent.Page).Sections);
-    Assert.IsFalse(options.Categories.Any(c => c.Key is "Compiler" or "NSIS"));
-  }
-
   /// <summary>Checks legacy path loading, validation, Apply and explicit clearing through the add-in page.</summary>
   [TestMethod]
   public void CompilerOptionsMigrateOnApply()
@@ -148,7 +133,7 @@ public class SettingsTests
     File.WriteAllText(_filePath, $"[Compiler]\nPath={path}\n");
     var service = new IniSettingsService(_filePath);
 
-    Assert.DoesNotContain(c => c.Title == "Compilers", new OptionsDialogViewModel(service).Categories);
+    Assert.DoesNotContain(c => c.Title == "Languages", new OptionsDialogViewModel(service).Categories);
 
     var options = new OptionsDialogViewModel(service, AddinHost.Default);
     options.OnDialogOpened(new DialogParameters());
@@ -332,6 +317,30 @@ public class SettingsTests
     Assert.AreEqual(0, notifications);
   }
 
+  /// <summary>Checks that language add-ins share one parent and remain selectable by settings key.</summary>
+  [TestMethod]
+  public void LanguageAddinsShareCategory()
+  {
+    var options = new OptionsDialogViewModel(new IniSettingsService(_filePath), AddinHost.Default);
+    options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "NSIS" } });
+
+    var parent = options.Categories.Single(c => c.Title == "Languages");
+    Assert.AreEqual(ToolsOptionsCategory.Languages, parent.Key);
+    Assert.AreSequenceEqual(
+      ["Environment", "Text Editor", "Languages"],
+      [.. options.Categories.Select(c => c.Title)]);
+
+    Assert.HasCount(2, parent.Children);
+    Assert.AreEqual("Zero Compiler", parent.Children[0].Title);
+    Assert.AreEqual("NSIS", parent.Children[1].Title);
+    Assert.AreSame(parent.Children[1], options.SelectedCategory);
+    Assert.AreSame(parent.Children, ((OptionsOverviewViewModel)parent.Page).Sections);
+    Assert.DoesNotContain(c => c.Key is "Compiler" or "NSIS", options.Categories);
+
+    options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "Compilers" } });
+    Assert.AreSame(parent, options.SelectedCategory);
+  }
+
   [TestMethod]
   public void MalformedValuesFallBackIndividuallyAndKeysIgnoreCase()
   {
@@ -438,6 +447,50 @@ public class SettingsTests
   }
 
   [TestMethod]
+  [DoNotParallelize]
+  public async Task PomodoroResetRestoresOnlyDraftDurationsUntilApplyAsync() => await HeadlessTest.RunAsync(() =>
+    {
+      var service = new IniSettingsService(_filePath);
+      var options = new OptionsDialogViewModel(service, AddinHost.Default);
+      options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "Pomodoro" } });
+      var page = (AddinOptionsViewModel)options.SelectedCategory!.Page;
+      page.Fields[0].Value = "40";
+      page.Fields[1].Value = "8";
+      page.Fields[2].Value = "20";
+      options.CmdApply.Execute();
+
+      var view = new OptionsDialogView { DataContext = options };
+      var window = new Window { Content = view, Width = 820, Height = 570 };
+      try
+      {
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var labels = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible);
+
+        Assert.Contains(t => t.Text?.Contains("Pomodoro Technique") == true, labels);
+        Assert.Contains(t => t.Text == "Recommended Pomodoro timer settings", labels);
+
+        var reset = view.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Equals(b.Content, "Reset"));
+        reset.Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.AreSequenceEqual(["25", "5", "15"],
+          [.. view.GetVisualDescendants().OfType<TextBox>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text!)]);
+
+        Assert.AreEqual("40", service.ReadAddinOptions("Pomodoro")["Focus"]);
+
+        options.CmdApply.Execute();
+        var saved = new IniSettingsService(_filePath).ReadAddinOptions("Pomodoro");
+        Assert.AreSequenceEqual(["25", "5", "15"], [.. page.Fields.Select(f => saved[f.Definition.Key])]);
+      }
+      finally
+      {
+        window.Close();
+      }
+    });
+
+  [TestMethod]
   public void SaveFailureLeavesCurrentSettingsUnchanged()
   {
     var blocker = Path.Combine(_directory, "blocker");
@@ -462,43 +515,22 @@ public class SettingsTests
   }
 
   [TestMethod]
-  [DoNotParallelize]
-  public async Task PomodoroResetRestoresOnlyDraftDurationsUntilApplyAsync() => await HeadlessTest.RunAsync(() =>
+  public void StandardOptionsCategoriesResolveKeysAndTitles()
   {
-    var service = new IniSettingsService(_filePath);
-    var options = new OptionsDialogViewModel(service, AddinHost.Default);
-    options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "Pomodoro" } });
-    var page = (AddinOptionsViewModel)options.SelectedCategory!.Page;
-    page.Fields[0].Value = "40";
-    page.Fields[1].Value = "8";
-    page.Fields[2].Value = "20";
-    options.CmdApply.Execute();
+    Assert.AreSequenceEqual(
+      ["Environment", "Projects", "Text Editor", "Languages", "Debugging", "Version Control", "Other"],
+      ToolsOptionsCategory.Standard.Select(c => c.Title).ToArray());
 
-    var view = new OptionsDialogView { DataContext = options };
-    var window = new Window { Content = view, Width = 820, Height = 570 };
-    try
+    foreach (var (key, title) in ToolsOptionsCategory.Standard)
     {
-      window.Show();
-      Dispatcher.UIThread.RunJobs();
-      window.UpdateLayout();
-      var labels = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible);
-      Assert.Contains(t => t.Text?.Contains("Pomodoro Technique") == true, labels);
-      Assert.Contains(t => t.Text == "Recommended Pomodoro timer settings", labels);
-      var reset = view.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Equals(b.Content, "Reset"));
-      reset.Command!.Execute(null);
-      Dispatcher.UIThread.RunJobs();
-      Assert.AreSequenceEqual(["25", "5", "15"],
-        [.. view.GetVisualDescendants().OfType<TextBox>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text!)]);
-      Assert.AreEqual("40", service.ReadAddinOptions("Pomodoro")["Focus"]);
-      options.CmdApply.Execute();
-      var saved = new IniSettingsService(_filePath).ReadAddinOptions("Pomodoro");
-      Assert.AreSequenceEqual(["25", "5", "15"], [.. page.Fields.Select(f => saved[f.Definition.Key])]);
+      Assert.AreEqual(key, ToolsOptionsCategory.ResolveKey(key));
+      Assert.AreEqual(key, ToolsOptionsCategory.ResolveKey(title));
     }
-    finally
-    {
-      window.Close();
-    }
-  });
+
+    Assert.AreEqual(ToolsOptionsCategory.Languages, ToolsOptionsCategory.ResolveKey(" compilers "));
+    Assert.AreEqual("Custom Group", ToolsOptionsCategory.ResolveKey("Custom Group"));
+    Assert.AreEqual(string.Empty, ToolsOptionsCategory.ResolveKey(null));
+  }
 
   [TestMethod]
   [DoNotParallelize]
@@ -509,9 +541,11 @@ public class SettingsTests
       var service = new IniSettingsService(_filePath);
       var options = new OptionsDialogViewModel(service, AddinHost.Default);
       options.OnDialogOpened(new DialogParameters());
+
       var view = new OptionsDialogView { DataContext = options };
       var window = new Window { Content = view, Width = 820, Height = 570 };
       window.Show();
+
       try
       {
         Dispatcher.UIThread.RunJobs();
@@ -520,21 +554,22 @@ public class SettingsTests
         var general = view.GetVisualDescendants().OfType<GeneralOptionsView>().Single();
         general.GetVisualDescendants().OfType<CheckBox>().First().IsChecked = false;
 
-        var compilers = options.Categories.Single(c => c.Title == "Compilers");
-        tree.SelectedItem = compilers;
+        var languages = options.Categories.Single(c => c.Title == "Languages");
+        tree.SelectedItem = languages;
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
-        var compilerOverview = VisibleOverview(view, compilers);
-        var paths = compilerOverview.GetVisualDescendants().OfType<TextBox>().ToArray();
 
-        Assert.HasCount(compilers.Children.Count, paths);
+        var languageOverview = VisibleOverview(view, languages);
+        var paths = languageOverview.GetVisualDescendants().OfType<TextBox>().ToArray();
+
+        Assert.HasCount(languages.Children.Count, paths);
 
         var executable = Path.Combine(_directory, "zero.exe");
         File.WriteAllText(executable, string.Empty);
         paths[0].Text = executable;
         paths[1].Text = _directory;
 
-        tree.SelectedItem = compilers.Children[0];
+        tree.SelectedItem = languages.Children[0];
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var field = CompilerField(options);
@@ -568,6 +603,7 @@ public class SettingsTests
         tree.SelectedItem = editor;
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
+
         Assert.AreSame(overview, VisibleOverview(view, editor));
         Assert.AreSame(cleanup, overview.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single());
 
@@ -625,7 +661,7 @@ public class SettingsTests
   /// <summary>Gets the executable field contributed by the packaged ZeroCompiler add-in.</summary>
   /// <param name="options">Dialog containing discovered pages.</param>
   private static AddinOptionField CompilerField(OptionsDialogViewModel options) =>
-    ((AddinOptionsViewModel)options.Categories.Single(c => c.Title == "Compilers").Children.Single(c => c.Key == "Compiler").Page).Fields.Single();
+    ((AddinOptionsViewModel)options.Categories.Single(c => c.Title == "Languages").Children.Single(c => c.Key == "Compiler").Page).Fields.Single();
 
   /// <summary>Checks the visible overview's bold, underlined section titles against the tree.</summary>
   /// <param name="view">Rendered Options dialog.</param>

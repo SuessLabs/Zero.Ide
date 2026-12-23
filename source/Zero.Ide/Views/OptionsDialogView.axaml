@@ -81,7 +81,7 @@
       <TextBlock Text="Options"
                  FontSize="24"
                  FontWeight="SemiBold" />
-      <TextBlock Text="Configure the environment, compilers, and editor." Opacity="0.7" />
+      <TextBlock Text="Configure the environment, languages, and editor." Opacity="0.7" />
     </StackPanel>
 
     <Border Grid.Row="1"

@@ -25,6 +25,9 @@ Reference `Zero.Ide.Extensibility` and import `Zero.Ide.Extensibility`. Both `II
 // Follow the same project and debugger rules as F5.
 context.Commands.Execute(IdeCommandId.Start);
 
+// Open Environment > Welcome Page. Omit the page key for the default Options page.
+context.Commands.Execute(IdeCommandId.Options, "welcome-page");
+
 // Check for an optional add-in before offering its action.
 if (context.Commands.CanExecute("Zero.Ide.Git.ShowStatus"))
   context.Commands.Execute("Zero.Ide.Git.ShowStatus");
