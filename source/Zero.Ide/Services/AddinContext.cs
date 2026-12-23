@@ -7,25 +7,28 @@ using Avalonia.Threading;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Extensibility;
+using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Services;
 
 /// <summary>Adapts IDE docking and Lite.EventIPC to the public add-in contracts.</summary>
-/// <param name="dock">The factory that places add-in panels in the workspace.</param>
+/// <param name="shell">The window that owns the workspace and commands.</param>
 /// <param name="events">The IDE event service that delivers compiler results.</param>
-/// <param name="getWorkspacePath">Reads the current workspace from the IDE shell.</param>
-internal sealed class AddinContext(EditorDockFactory dock, IIdeEventService events, Func<string?>? getWorkspacePath = null) : IIdeExtensionContext
+internal sealed class AddinContext(MainWindowViewModel shell, IIdeEventService events) : IIdeExtensionContext
 {
   private readonly Dictionary<string, AddinTextPanel> _panels = new(StringComparer.Ordinal);
 
   /// <inheritdoc />
-  public string? WorkspacePath => getWorkspacePath?.Invoke();
+  public IIdeCommandService Commands => shell.Commands;
+
+  /// <inheritdoc />
+  public string? WorkspacePath => shell.SolutionExplorer.WorkspacePath;
 
   /// <inheritdoc />
   public void ShowDiff(string id, string title, IdeDiff diff)
   {
     Dispatcher.UIThread.VerifyAccess();
-    dock.ShowAddinDiff(id, title, diff);
+    shell.DockFactory.ShowAddinDiff(id, title, diff);
   }
 
   /// <summary>Shows a panel or restores the existing panel with this identifier.</summary>
@@ -78,7 +81,7 @@ internal sealed class AddinContext(EditorDockFactory dock, IIdeEventService even
       _panels.Add(id, panel);
     }
 
-    dock.ShowAddinPanel(panel);
+    shell.DockFactory.ShowAddinPanel(panel);
     return panel;
   }
 

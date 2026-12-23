@@ -40,6 +40,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private string _buildOutput = string.Empty;
   private EditorBuildState _buildState;
   private bool _closingForUpdate;
+  private IdeCommandService? _commands;
   private bool _isBusy;
   private bool _isCheckingForUpdates;
   private bool _manifestOpen;
@@ -231,37 +232,59 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   };
 
   public DelegateCommand CmdAbout { get; }
+
   public DelegateCommand CmdBuild { get; }
+
   public DelegateCommand CmdBuildAndRun { get; }
+
   public DelegateCommand CmdBuildOutput { get; }
+
   public DelegateCommand CmdCheckForUpdates { get; }
+
   public DelegateCommand CmdClean { get; }
+
   public DelegateCommand CmdCloseDocument { get; }
+
   public DelegateCommand CmdExit { get; }
+
   public DelegateCommand CmdNew { get; }
+
   public DelegateCommand CmdOpen { get; }
+
   public DelegateCommand CmdOpenFolder { get; }
+
   public DelegateCommand CmdOptions { get; }
+
   public DelegateCommand CmdRebuild { get; }
+
   public DelegateCommand CmdSave { get; }
+
   public DelegateCommand CmdSaveAll { get; }
+
   public DelegateCommand CmdSaveAs { get; }
+
   public DelegateCommand CmdShowSolutionExplorer { get; }
 
   /// <summary>Runs the startup project with F5, or routes F5 to the debugger for a loose file or active session.</summary>
   public DelegateCommand CmdStart { get; }
 
   public DelegateCommand CmdThemeCoolSlate { get; }
+
   public DelegateCommand CmdThemeDark { get; }
+
   public DelegateCommand CmdThemeLight { get; }
+
   public DelegateCommand CmdThemeSystem { get; }
 
   /// <summary>Gets the F5 gesture when it starts or continues debugging.</summary>
   public KeyGesture? DebugContinueGesture => RunProjectOnF5 ? null : EditorKeyGestures.CompileBuildAndRun;
 
   public EditorDockFactory DockFactory { get; }
+
   public ObservableCollection<EditorDocument> Documents { get; } = [];
+
   public EditorViewModel Editor => ActiveDocument?.Editor ?? _emptyEditor;
+
   public bool HasActiveDocument => ActiveDocument is not null;
 
   public bool HasBuildFailed => BuildState == EditorBuildState.Failed;
@@ -312,6 +335,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   }
 
   public string Title => ActiveDocument is { } document ? $"{document.DisplayTitle} — Zero IDE" : "Zero IDE";
+
+  /// <summary>Shared by this window's controls, key bindings and add-in context.</summary>
+  internal IdeCommandService Commands => _commands ??= new(this);
 
   /// <summary>Gets the event service used to connect the desktop shell to add-in build notifications.</summary>
   internal IIdeEventService? Events => _events;

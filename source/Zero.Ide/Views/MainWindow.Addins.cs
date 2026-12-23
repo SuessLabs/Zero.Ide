@@ -60,44 +60,11 @@ public partial class MainWindow
     AddinContext? context = null;
     if (shell?.Events is { } events)
     {
-      context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
-      InitializeToolsMenu(host, context);
+      context = new AddinContext(shell, events);
+      InitializeToolsMenu(host, shell.Commands, context);
     }
 
     InitializeStatusBar(host, context, shell?.SettingsService ?? shell?.Editor.SettingsService);
-  }
-
-  private void InitializeToolsMenu(AddinHost host, IIdeExtensionContext context)
-  {
-    if (_addinMenuItems.Count != 0)
-      return;
-
-    try
-    {
-      foreach (var command in host.Discover())
-      {
-        var item = new MenuItem { Header = command.Label };
-
-        item.Click += (_, _) =>
-        {
-          try { command.Execute(context); }
-          catch (Exception ex) { Trace.TraceError(ex.ToString()); }
-        };
-
-        // Insert menu items either before or at the end
-        if (command.BeforeOptions)
-          ToolsMenu.Items.Insert(ToolsMenu.Items.IndexOf(ToolsOptionsItem), item);
-        else
-          ToolsMenu.Items.Add(item);
-
-        _addinMenuItems.Add(item);
-      }
-    }
-    catch (Exception ex)
-    {
-      RemoveAddinMenuItems();
-      Trace.TraceError(ex.ToString());
-    }
   }
 
   /// <summary>Initializes the Status Bar Add-in endpoint for left and right regions from their configured paths.</summary>
@@ -118,6 +85,36 @@ public partial class MainWindow
       {
         Trace.TraceError($"Could not load {path}: {ex}");
       }
+    }
+  }
+
+  private void InitializeToolsMenu(AddinHost host, IdeCommandService commands, IIdeExtensionContext context)
+  {
+    if (_addinMenuItems.Count != 0)
+      return;
+
+    try
+    {
+      foreach (var command in host.Discover())
+      {
+        if (commands.Register(command, context) is not { } action)
+          continue;
+
+        var item = new MenuItem { Header = command.Label, Command = action };
+
+        // Insert menu items either before or at the end
+        if (command.BeforeOptions)
+          ToolsMenu.Items.Insert(ToolsMenu.Items.IndexOf(ToolsOptionsItem), item);
+        else
+          ToolsMenu.Items.Add(item);
+
+        _addinMenuItems.Add(item);
+      }
+    }
+    catch (Exception ex)
+    {
+      RemoveAddinMenuItems();
+      Trace.TraceError(ex.ToString());
     }
   }
 

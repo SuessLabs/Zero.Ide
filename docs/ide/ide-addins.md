@@ -27,7 +27,20 @@ Zero IDE makes use of the Lite.Addins library, a hard-fork of the vererable Mono
 
 ## `/Zero/Ide/Commands` (Command)
 
-Commands, menu placement, shortcuts, and icons.
+The IDE registers each Tools command under its manifest `id` before initializing status bar items. Use a unique, case-sensitive ID such as `Zero.Ide.Git.ShowStatus`. The first registration wins. The add-in command is created on first execution.
+
+Use `context.Commands` on the UI thread. A status bar button implementing `IIdeContextAware` can bind to the same Save command as the File menu, toolbar, and Ctrl+S shortcut.
+
+```csharp
+public void Initialize(IIdeExtensionContext context)
+{
+  Command = context.Commands.Find(IdeCommandIds.Save);
+}
+```
+
+`Find` returns the window's shared `ICommand` or null. Binding it lets the control follow `CanExecuteChanged`. For a custom click handler, call `context.Commands.Execute("Zero.Ide.Git.ShowStatus")`. It returns false if the command is missing or disabled. A true result means dispatch started. Asynchronous work may still be running.
+
+`IdeCommandIds` lists built-in window commands. Use `IdeCommandIds.Start` for F5 behavior, including Continue during debugging. Document-specific operations such as Undo stay bound to the active editor.
 
 ## Project bindings
 

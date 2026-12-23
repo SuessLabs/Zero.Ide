@@ -82,7 +82,7 @@ public class GitAddinTests
       dialogs.SetupSequence(d => d.OpenFolderAsync()).ReturnsAsync(workspace).ReturnsAsync(outside);
 
       using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
-      var context = new AddinContext(shell.DockFactory, events, () => shell.SolutionExplorer.WorkspacePath);
+      var context = new AddinContext(shell, events);
 
       var window = new Window
       {

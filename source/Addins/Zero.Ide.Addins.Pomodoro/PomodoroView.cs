@@ -21,6 +21,7 @@ namespace Zero.Ide.Addins.Pomodoro;
 public sealed class PomodoroView : Button, IAddinOptionsConsumer
 {
   private const string PomodoroSvg = "Zero.Ide.Addins.Pomodoro.Tomato.svg";
+  private const int RefreshIntervalMs = 1000;
   private const string StatusPause = "Pause";
   private const string StatusResume = "Resume";
 
@@ -30,7 +31,7 @@ public sealed class PomodoroView : Button, IAddinOptionsConsumer
   private readonly MenuItem _mnuStart = new();
   private readonly MenuItem _mnuStop = new() { Header = "Stop" };
   private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
-  private readonly DispatcherTimer _ticker = new() { Interval = TimeSpan.FromMilliseconds(250) };
+  private readonly DispatcherTimer _ticker = new() { Interval = TimeSpan.FromMilliseconds(RefreshIntervalMs) };
   private readonly PomodoroTimer _timer = new(TimeProvider.System);
 
   public PomodoroView()

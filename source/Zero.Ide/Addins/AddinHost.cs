@@ -19,7 +19,7 @@ public sealed class AddinHost : IDisposable
 
   private const string AddinsPackagesFolder = "Packages";
 
-  private const string OptionsAnchorId = "Zero.Ide.Tools.Options";
+  private const string OptionsAnchorId = IdeCommandId.Options;
 
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
   private readonly Dictionary<string, ICompilerProvider> _compilers = [];
@@ -222,6 +222,21 @@ public sealed class AddinHost : IDisposable
         registry.RegistryPath));
   }
 
+  /// <summary>Initializes the control before positioning its menu. The add-in owns activation.</summary>
+  internal static void ConfigureStatusBarItem(Control item, string path, IIdeExtensionContext? context)
+  {
+    if (item is IIdeContextAware aware)
+      aware.Initialize(context ?? throw new InvalidOperationException("Status bar item requires IDE services."));
+
+    if (item.ContextMenu is { } menu)
+    {
+      menu.PlacementTarget = item;
+      menu.Placement = path == AddinPath.IdeStatusBarLeft
+        ? PlacementMode.TopEdgeAlignedLeft
+        : PlacementMode.TopEdgeAlignedRight;
+    }
+  }
+
   /// <summary>Creates status bar controls for one window on the UI thread.</summary>
   /// <param name="path">The path to the status bar items.</param>
   /// <param name="settings">The window's settings service for controls that consume add-in options.</param>
@@ -263,21 +278,6 @@ public sealed class AddinHost : IDisposable
     }
 
     return items;
-  }
-
-  /// <summary>Initializes the control before positioning its menu. The add-in owns activation.</summary>
-  internal static void ConfigureStatusBarItem(Control item, string path, IIdeExtensionContext? context)
-  {
-    if (item is IIdeContextAware aware)
-      aware.Initialize(context ?? throw new InvalidOperationException("Status bar item requires IDE services."));
-
-    if (item.ContextMenu is { } menu)
-    {
-      menu.PlacementTarget = item;
-      menu.Placement = path == AddinPath.IdeStatusBarLeft
-        ? PlacementMode.TopEdgeAlignedLeft
-        : PlacementMode.TopEdgeAlignedRight;
-    }
   }
 
   /// <summary>Initializes the application registry before reading any extension point.</summary>
@@ -373,7 +373,7 @@ public sealed class AddinHost : IDisposable
       if (ReferenceEquals(node, optionsAnchor))
         beforeOptions = false;
       else if (node is ToolsCommandNode command)
-        commands.Add(new AddinCommand(command.Label, context => Execute(command, context)) { BeforeOptions = beforeOptions });
+        commands.Add(new AddinCommand(command.Id, command.Label, context => Execute(command, context)) { BeforeOptions = beforeOptions });
     }
 
     return commands;
@@ -439,9 +439,10 @@ public sealed class AddinHost : IDisposable
 }
 
 /// <summary>Contains the metadata and activation callback for a discovered Tools menu command.</summary>
+/// <param name="Id">The command ID from the add-in manifest.</param>
 /// <param name="Label">The text displayed in the Tools menu.</param>
 /// <param name="Execute">The callback that activates or reuses the command and invokes it.</param>
-public sealed record AddinCommand(string Label, Action<IIdeExtensionContext> Execute)
+public sealed record AddinCommand(string Id, string Label, Action<IIdeExtensionContext> Execute)
 {
   /// <summary>Gets whether Lite.Addins placed this command before the Tools Options anchor.</summary>
   public bool BeforeOptions { get; init; }

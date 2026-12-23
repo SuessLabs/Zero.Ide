@@ -21,52 +21,24 @@ public interface IIdeContextAware
   void Initialize(IIdeExtensionContext context);
 }
 
-/// <summary>Provides IDE functionality to an add-in without exposing shell implementation details.</summary>
-public interface IIdeExtensionContext
+/// <summary>Represents a docked text panel owned by the IDE.</summary>
+public interface IIdeTextPanel
 {
-  /// <summary>Gets the absolute path of the open workspace, or null when no folder is open.</summary>
-  string? WorkspacePath { get; }
-
-  /// <summary>Subscribes to workspace changes delivered on the UI thread.</summary>
-  /// <param name="handler">The callback invoked after the workspace switches.</param>
-  /// <returns>A token that detaches the callback when disposed.</returns>
-  IDisposable SubscribeToWorkspaceChanges(Action handler);
-
-  /// <summary>Shows or restores a docked text panel on the UI thread.</summary>
-  /// <param name="id">A stable, globally unique panel identifier.</param>
-  /// <param name="title">The title displayed on the dock tab.</param>
-  /// <returns>The panel whose text can be updated on the UI thread.</returns>
-  IIdeTextPanel ShowTextPanel(string id, string title);
-
-  /// <summary>Shows or restores a docked tree panel on the UI thread.</summary>
-  /// <param name="id">The stable identifier for the panel.</param>
-  /// <param name="title">The title of the dock tab.</param>
-  /// <returns>The tree panel owned by the IDE.</returns>
-  IIdeTreePanel ShowTreePanel(string id, string title);
-
-  /// <summary>Opens or updates a read-only side-by-side diff document on the UI thread.</summary>
-  /// <param name="id">The stable identifier for this comparison.</param>
-  /// <param name="title">The document tab title.</param>
-  /// <param name="diff">The comparison headings and aligned rows.</param>
-  void ShowDiff(string id, string title, IdeDiff diff);
-
-  /// <summary>Subscribes to compiler attempt completions delivered on the UI thread.</summary>
-  /// <param name="handler">The callback receiving each completed attempt, including failed attempts.</param>
-  /// <returns>A token that stops delivery when disposed.</returns>
-  IDisposable SubscribeToBuilds(Action<IdeBuildCompletedEvent> handler);
+  /// <summary>Gets or sets the panel text on the UI thread.</summary>
+  string Text { get; set; }
 }
 
 /// <summary>Represents a docked tree with a text header.</summary>
 public interface IIdeTreePanel : IIdeTextPanel
 {
-  /// <summary>Gets or sets the tree roots on the UI thread.</summary>
-  IReadOnlyList<IdeTreeItem> Items { get; set; }
-
   /// <summary>Gets or sets an optional text input and submit action on the UI thread.</summary>
   IdeTreePanelInput? Input { get; set; }
 
   /// <summary>Gets or sets the current text in the panel's input field on the UI thread.</summary>
   string InputText { get; set; }
+
+  /// <summary>Gets or sets the tree roots on the UI thread.</summary>
+  IReadOnlyList<IdeTreeItem> Items { get; set; }
 }
 
 /// <summary>Describes a text input with a submit button for a tree panel.</summary>
@@ -103,13 +75,6 @@ public sealed record IdeDiff(string LeftTitle, string RightTitle, IReadOnlyList<
 /// <param name="Removed">Whether the original line was removed.</param>
 /// <param name="Added">Whether the modified line was added.</param>
 public sealed record IdeDiffRow(string Left, string Right, bool Removed = false, bool Added = false);
-
-/// <summary>Represents a docked text panel owned by the IDE.</summary>
-public interface IIdeTextPanel
-{
-  /// <summary>Gets or sets the panel text on the UI thread.</summary>
-  string Text { get; set; }
-}
 
 /// <summary>Describes a completed compiler attempt.</summary>
 /// <param name="ExecutionId">The workflow identifier for this attempt.</param>
