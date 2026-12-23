@@ -8,20 +8,22 @@ Zero IDE makes use of the Lite.Addins library, a hard-fork of the vererable Mono
 
 ## IDE Extension Points
 
-| Extension path                | Nodes              | Description                                                                                                      |
-| ----------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `/Zero/Ide/ProjectTemplates` | `ProjectTemplate` | [New Project wizard definitions](ide-addins--project-templates.md) in `.xpt.xml` files. |
-| `/Zero/Ide/FileTemplates` | `FileTemplate` | [New File choices and reusable project sources](ide-addins--project-templates.md) in `.xft.xml` files. |
-| `/Zero/Ide/Commands`          | `Command`          | Commands, menu placement, shortcuts, and icons.                                                                  |
-| `/Zero/Ide/ToolWindows`       |                    | Docked panels such as Git or diagnostics.                                                                        |
-| `/Zero/Ide/Documents`         |                    | Editors and viewers for additional file types.                                                                   |
-| `/Zero/Ide/ProjectBindings` | `ProjectBinding` | [Project formats, editor file types, compiler routing and launch capabilities](#project-bindings) through `IProjectBinding`. |
-| `/Zero/Ide/CompilerProviders` | `CompilerProvider` | Custom compiler provider (_i.e. Zero, GCC, etc._). Compilation and artifact cleanup through `ICompilerProvider`. |
-| `/Zero/Ide/TextEditorExtensions` | `Class` | Editor completion and hover help through `IEditorIntelliSenseProvider`. |
-| `/Zero/Ide/Editor/Bundles` | `Bundle` | Syntax highlighting through `IEditorSyntaxBundle`. |
+| Extension path                | Nodes               | Description |
+| ----------------------------- | ------------------- | --------------- |
+| `/Zero/Ide/Commands`          | `Command`           | Commands, menu placement, shortcuts, and icons. |
+| `/Zero/Ide/ProjectTemplates`  | `ProjectTemplate`   | [New Project wizard definitions](ide-addins--project-templates.md) in `.xpt.xml` files. |
+| `/Zero/Ide/FileTemplates`     | `FileTemplate`      | [New File choices and reusable project sources](ide-addins--project-templates.md) in `.xft.xml` files. |
+| `/Zero/Ide/ToolWindows`       |                     | Docked panels such as Git or diagnostics. |
+| `/Zero/Ide/Documents`         |                     | Editors and viewers for additional file types. |
+| `/Zero/Ide/ProjectBindings`   | `ProjectBinding`    | [Project formats, editor file types, compiler routing and launch capabilities](#project-bindings) through `IProjectBinding`. |
+| `/Zero/Ide/CompilerProviders` | `CompilerProvider`  | Custom compiler provider (_i.e. Zero, GCC, etc._). Compilation and artifact cleanup through `ICompilerProvider`. |
+| `/Zero/Ide/TextEditorExtensions` | `Class`          | Editor completion and hover help through `IEditorIntelliSenseProvider`. |
+| `/Zero/Ide/Editor/Bundles`    | `Bundle`            | Syntax highlighting through `IEditorSyntaxBundle`. |
 | `/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider` | `Type` | Welcome Page content through `IWelcomePageProvider`. |
-| `/Zero/Ide/OptionsPages` | `OptionsPage` | Pages beneath Tools > Options through `IOptionsPageProvider`. |
-| `/Zero/Ide/WelcomePage/NewsProviders` | `Provider` | News headlines supplied through `IWelcomeNewsProvider`. |
+| `/Zero/Ide/OptionsPages`      | `OptionsPage`       | Pages beneath Tools > Options through `IOptionsPageProvider`. |
+| `/Zero/Ide/WelcomePage/NewsProviders` | `Provider`  | News headlines supplied through `IWelcomeNewsProvider`. |
+| `/Zero/Ide/StatusBar/Left`    | `Item`              | Avalonia controls alongside IDE activity messages. |
+| `/Zero/Ide/StatusBar/Right`   | `Item`              | Right-aligned Avalonia controls such as Pomodoro. |
 
 ## `/Zero/Ide/Commands` (Command)
 
@@ -92,6 +94,24 @@ ZASM operand suggestions use the document's `#TARGET` directive and the
 instruction's operand position. A file without a directive can use the selected
 startup project's entry source. With neither directive, suggestions use the
 assembler's Windows x86 default.
+
+## Status bar
+
+Each `Item` class is a public Avalonia `Control` with a parameterless constructor. The IDE creates a control per window on the UI thread. Release timers and subscriptions when the control detaches from the visual tree.
+
+### Sample
+
+```xml
+<Extension path="/Zero/Ide/StatusBar/Right">
+  <Item id="Zero.Ide.Pomodoro" class="Zero.Ide.Addins.Pomodoro.PomodoroView" />
+</Extension>
+```
+
+Status bar controls can implement `IAddinOptionsConsumer`. Set `OptionsKey` to the options page's `Key`. The IDE calls `ApplyOptions` when the control attaches and whenever settings are saved.
+
+Use **Tools > Options > Environment > Pomodoro** to configure focus, short break, and long break durations. The defaults are 25, 5, and 15 minutes respectively. Enter whole minutes from 1 to 1,440. Choose **Reset** to restore the recommended durations in the three fields. **Apply** and **OK** update the menu immediately. New durations take effect on the next session, leaving running and paused countdowns unchanged.
+
+Click the tomato or its label to start a focus session or break. The label shows minutes and seconds remaining. **Pause** freezes the countdown and changes to **Resume**. **Stop** and natural expiry return the label to **Pomodoro**.
 
 ## Similar Examples
 

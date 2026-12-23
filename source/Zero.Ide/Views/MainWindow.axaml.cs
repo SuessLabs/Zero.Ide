@@ -6,8 +6,6 @@ using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
-using Zero.Ide.Models;
-using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Views;
@@ -31,6 +29,9 @@ public partial class MainWindow : Window
 
   protected override void OnClosed(EventArgs e)
   {
+    StatusBarLeft.Children.Clear();
+    StatusBarRight.Children.Clear();
+
     RemoveAddinMenuItems();
 
     if (DataContext is MainWindowViewModel viewModel)
@@ -60,7 +61,9 @@ public partial class MainWindow : Window
     }
 
     base.OnOpened(e);
+
     InitializeAddins();
+    InitializeStatusBar();
 
     var path = StartupFilePath;
     StartupFilePath = null;

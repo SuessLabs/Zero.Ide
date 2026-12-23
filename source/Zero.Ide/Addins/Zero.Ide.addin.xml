@@ -44,6 +44,14 @@
     <ExtensionNode name="Provider" />
   </ExtensionPoint>
 
+  <ExtensionPoint path="/Zero/Ide/StatusBar/Left">
+    <ExtensionNode name="Item" />
+  </ExtensionPoint>
+
+  <ExtensionPoint path="/Zero/Ide/StatusBar/Right">
+    <ExtensionNode name="Item" />
+  </ExtensionPoint>
+
   <ExtensionPoint path="/Zero/Ide/OptionsPages">
     <ExtensionNode name="OptionsPage" />
   </ExtensionPoint>

@@ -88,6 +88,34 @@ public partial class MainWindow
     }
   }
 
+  /// <summary>Initializes the Status Bar Add-in endpoint for left and right regions from their configured paths.</summary>
+  /// <remarks>Returns without changes when no add-in host is available. Errors encountered while loading a region are caught and written to trace output.</remarks>
+  private void InitializeStatusBar()
+  {
+    if (Addins is not { } host)
+      return;
+
+    var shell = DataContext as MainWindowViewModel;
+    var settings = shell?.SettingsService ?? shell?.Editor.SettingsService;
+
+    // Load status bar items from the IDE installation and the user's add-in directory
+    Load(StatusBarLeft, AddinPath.IdeStatusBarLeft);
+    Load(StatusBarRight, AddinPath.IdeStatusBarRight);
+
+    void Load(StackPanel panel, string path)
+    {
+      try
+      {
+        foreach (var item in host.CreateStatusBarItems(path, settings))
+          panel.Children.Add(item);
+      }
+      catch (Exception ex)
+      {
+        Trace.TraceError($"Could not load {path}: {ex}");
+      }
+    }
+  }
+
   private async void OnAddinManagerClickAsync(object? sender, RoutedEventArgs e)
   {
     if (Addins is { } host)
