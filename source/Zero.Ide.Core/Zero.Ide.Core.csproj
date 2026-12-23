@@ -1,5 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\libs\Lite.Addins\Lite.Addins\Lite.Addins.csproj" />
+    <ProjectReference Include="..\Zero.Ide.Extensibility\Zero.Ide.Extensibility.csproj" />
+    <InternalsVisibleTo Include="Zero.Ide" />
+    <InternalsVisibleTo Include="Zero.Ide.Tests" />
   </ItemGroup>
 </Project>
