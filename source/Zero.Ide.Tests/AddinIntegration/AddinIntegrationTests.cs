@@ -677,6 +677,8 @@ public class AddinIntegrationTests
                            .Single(control => control.CommandParameter is RecentWorkspace item && item.Path == path);
 
           Assert.IsInstanceOfType<AsyncDelegateCommand<RecentWorkspace>>(button.Command);
+          Assert.Contains(icon => icon.Data is not null && icon.Stroke is not null && icon.StrokeThickness == 1.5,
+            button.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>());
 
           await ((AsyncDelegateCommand<RecentWorkspace>)button.Command).Execute((RecentWorkspace)button.CommandParameter!, null);
           Assert.AreEqual(path, shell.SolutionExplorer.Roots[0].Path);
