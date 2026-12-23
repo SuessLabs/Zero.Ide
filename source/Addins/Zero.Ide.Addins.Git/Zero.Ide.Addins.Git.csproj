@@ -3,6 +3,7 @@
     <BaseOutputPath>../../../output/$(MSBuildProjectName)/</BaseOutputPath>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Lite.EventIpc" />
     <ProjectReference Include="../../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
   </ItemGroup>
 </Project>

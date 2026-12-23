@@ -10,7 +10,7 @@ Zero IDE makes use of the Lite.Addins library, a hard-fork of the vererable Mono
 
 | Extension path                | Nodes               | Description |
 | ----------------------------- | ------------------- | --------------- |
-| `/Zero/Ide/Commands`          | `Command`           | Commands, menu placement, shortcuts, and icons. |
+| `/Zero/Ide/Commands`          | `Command`           | [Shared IDE commands](ide-addins--commands.md) and Tools menu placement. |
 | `/Zero/Ide/ProjectTemplates`  | `ProjectTemplate`   | [New Project wizard definitions](ide-addins--project-templates.md) in `.xpt.xml` files. |
 | `/Zero/Ide/FileTemplates`     | `FileTemplate`      | [New File choices and reusable project sources](ide-addins--project-templates.md) in `.xft.xml` files. |
 | `/Zero/Ide/ToolWindows`       |                     | Docked panels such as Git or diagnostics. |
@@ -27,20 +27,7 @@ Zero IDE makes use of the Lite.Addins library, a hard-fork of the vererable Mono
 
 ## `/Zero/Ide/Commands` (Command)
 
-The IDE registers each Tools command under its manifest `id` before initializing status bar items. Use a unique, case-sensitive ID such as `Zero.Ide.Git.ShowStatus`. The first registration wins. The add-in command is created on first execution.
-
-Use `context.Commands` on the UI thread. A status bar button implementing `IIdeContextAware` can bind to the same Save command as the File menu, toolbar, and Ctrl+S shortcut.
-
-```csharp
-public void Initialize(IIdeExtensionContext context)
-{
-  Command = context.Commands.Find(IdeCommandIds.Save);
-}
-```
-
-`Find` returns the window's shared `ICommand` or null. Binding it lets the control follow `CanExecuteChanged`. For a custom click handler, call `context.Commands.Execute("Zero.Ide.Git.ShowStatus")`. It returns false if the command is missing or disabled. A true result means dispatch started. Asynchronous work may still be running.
-
-`IdeCommandIds` lists built-in window commands. Use `IdeCommandIds.Start` for F5 behavior, including Continue during debugging. Document-specific operations such as Undo stay bound to the active editor.
+Register Tools menu actions at `/Zero/Ide/Commands`. See [Shared IDE commands](ide-addins--commands.md) for manifest examples, status bar controls, keyboard bindings, and the full list of command IDs.
 
 ## Project bindings
 

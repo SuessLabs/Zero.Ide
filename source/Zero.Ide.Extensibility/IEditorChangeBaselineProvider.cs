@@ -1,6 +1,7 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,4 +19,8 @@ public interface IEditorChangeBaselineProvider
 
   /// <summary>Returns the baseline, or null when the provider does not track this local file.</summary>
   Task<string?> ReadBaselineAsync(string filePath, CancellationToken cancellationToken);
+
+  /// <summary>Subscribes to changes in the file's comparison baseline on the UI thread.</summary>
+  /// <returns>A token to dispose when the document disconnects, or null if watching is unavailable.</returns>
+  IDisposable? WatchBaseline(string filePath, Action changed) => null;
 }

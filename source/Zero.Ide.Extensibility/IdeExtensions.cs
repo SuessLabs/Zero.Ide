@@ -31,6 +31,9 @@ public interface IIdeTextPanel
 /// <summary>Represents a docked tree with a text header.</summary>
 public interface IIdeTreePanel : IIdeTextPanel
 {
+  /// <summary>Raised when the user hides the tool so the add-in can release live subscriptions.</summary>
+  event Action? Hidden;
+
   /// <summary>Gets or sets an optional text input and submit action on the UI thread.</summary>
   IdeTreePanelInput? Input { get; set; }
 
