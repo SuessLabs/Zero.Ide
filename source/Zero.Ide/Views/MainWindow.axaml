@@ -362,7 +362,23 @@
             BorderThickness="0,1,0,0"
             Classes="status-bar"
             DockPanel.Dock="Bottom">
-      <TextBlock Text="{Binding Status}" FontSize="12" />
+      <Grid ColumnDefinitions="*,Auto">
+        <DockPanel Grid.Column="0" ClipToBounds="True">
+          <StackPanel x:Name="StatusBarLeft"
+                      DockPanel.Dock="Left"
+                      Orientation="Horizontal"
+                      Spacing="12" />
+          <TextBlock Text="{Binding Status}"
+                     VerticalAlignment="Center"
+                     FontSize="12"
+                     TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <StackPanel x:Name="StatusBarRight"
+                    Grid.Column="1"
+                    Margin="12,0,0,0"
+                    Orientation="Horizontal"
+                    Spacing="12" />
+      </Grid>
     </Border>
 
     <!-- Dock Core - Work Area -->

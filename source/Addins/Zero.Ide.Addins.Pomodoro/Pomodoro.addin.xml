@@ -1,0 +1,15 @@
+<Addin id="Zero.Ide.Addins.Pomodoro" version="1.0" name="Pomodoro"
+       category="Productivity" description="A focus timer with short and long breaks in the status bar.">
+  <Runtime>
+    <Import assembly="Zero.Ide.Addins.Pomodoro.dll" />
+  </Runtime>
+  
+  <Dependencies>
+    <Addin id="Zero.Ide" version="1.0" />
+  </Dependencies>
+
+  <!-- Dock extension in the StatusBar's Right side -->
+  <Extension path="/Zero/Ide/StatusBar/Right">
+    <Item id="Zero.Ide.Pomodoro" class="Zero.Ide.Addins.Pomodoro.PomodoroView" />
+  </Extension>
+</Addin>

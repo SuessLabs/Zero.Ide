@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Avalonia.Controls;
 using Lite.Addins;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Services;
@@ -39,7 +40,7 @@ public sealed class AddinHost : IDisposable
     _workspaces = new Lazy<ProjectWorkspaceLoader>(() =>
     {
       EnsureDefaultRegistry();
-      return new ProjectWorkspaceLoader(new ProjectBindings(ReadContributions<IProjectBinding>(AddinPath.IdeProjectBindings)));
+      return new ProjectWorkspaceLoader(new ProjectBindings(GetExtensionNodesFromPath<IProjectBinding>(AddinPath.IdeProjectBindings)));
     });
   }
 
@@ -144,7 +145,7 @@ public sealed class AddinHost : IDisposable
   public IEditorChangeBaselineProvider? GetEditorChangeBaselineProvider()
   {
     EnsureDefaultRegistry();
-    var providers = ReadContributions<IEditorChangeBaselineProvider>(AddinPath.IdeEditorChangesBaseline);
+    var providers = GetExtensionNodesFromPath<IEditorChangeBaselineProvider>(AddinPath.IdeEditorChangesBaseline);
     return providers.Count > 0 ? providers[0] : null;
   }
 
@@ -184,7 +185,7 @@ public sealed class AddinHost : IDisposable
   public IReadOnlyList<IOptionsPageProvider> GetOptionsPages()
   {
     EnsureDefaultRegistry();
-    return ReadContributions<IOptionsPageProvider>(AddinPath.IdeOptionsPages);
+    return GetExtensionNodesFromPath<IOptionsPageProvider>(AddinPath.IdeOptionsPages);
   }
 
   /// <summary>Resolves registered templates on demand, isolating malformed add-ins from other choices.</summary>
@@ -203,7 +204,7 @@ public sealed class AddinHost : IDisposable
   public IWelcomeNewsProvider? GetWelcomeNewsProvider()
   {
     EnsureDefaultRegistry();
-    var providers = ReadContributions<IWelcomeNewsProvider>(AddinPath.IdeWelcomeNewsProviders);
+    var providers = GetExtensionNodesFromPath<IWelcomeNewsProvider>(AddinPath.IdeWelcomeNewsProviders);
     return providers.Count > 0 ? providers[0] : null;
   }
 
@@ -219,6 +220,15 @@ public sealed class AddinHost : IDisposable
         _startupPath!,
         registry.DefaultAddinsFolder,
         registry.RegistryPath));
+  }
+
+  /// <summary>Creates status bar controls for one window on the UI thread.</summary>
+  /// <param name="path">The path to the status bar items.</param>
+  /// <returns>A list of status bar controls.</returns>
+  internal IReadOnlyList<Control> CreateStatusBarItems(string path)
+  {
+    EnsureDefaultRegistry();
+    return GetExtensionNodesFromPath<Control>(path);
   }
 
   /// <summary>Initializes the application registry before reading any extension point.</summary>
@@ -249,6 +259,30 @@ public sealed class AddinHost : IDisposable
     }
 
     command.Execute(context);
+  }
+
+  /// <summary>Creates a list of add-in extension instances from the specified extension path that are assignable to the requested type.</summary>
+  /// <remarks>Extension nodes that fail during instantiation are skipped, and each failure is written to the trace error output.</remarks>
+  /// <typeparam name="T">The contribution type to load from extension nodes.</typeparam>
+  /// <param name="path">The extension path used to discover contribution nodes.</param>
+  /// <returns>A list containing successfully created instances of type <c>T</c>.</returns>
+  private List<T> GetExtensionNodesFromPath<T>(string path)
+  {
+    var providers = new List<T>();
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
+    {
+      try
+      {
+        if (node.CreateInstance() is T provider)
+          providers.Add(provider);
+      }
+      catch (Exception ex)
+      {
+        System.Diagnostics.Trace.TraceError($"Could not load add-in extension '{node.Id}': {ex}");
+      }
+    }
+
+    return providers;
   }
 
   /// <summary>Scans the initialized registry once per application session.</summary>
@@ -292,27 +326,8 @@ public sealed class AddinHost : IDisposable
     return commands;
   }
 
-  private List<T> ReadContributions<T>(string path)
-  {
-    var providers = new List<T>();
-    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
-    {
-      try
-      {
-        if (node.CreateInstance() is T provider)
-          providers.Add(provider);
-      }
-      catch (Exception ex)
-      {
-        System.Diagnostics.Trace.TraceError($"Could not load add-in extension '{node.Id}': {ex}");
-      }
-    }
-
-    return providers;
-  }
-
   private Dictionary<string, T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)
-              where T : class
+    where T : class
   {
     var extensions = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
     foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))

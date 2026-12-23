@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Lite.StateMachine" />
+    <EmbeddedResource Include="Tomato.svg" />
+    <InternalsVisibleTo Include="Zero.Ide.Tests" />
+  </ItemGroup>
+</Project>

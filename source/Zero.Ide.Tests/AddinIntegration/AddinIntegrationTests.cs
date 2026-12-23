@@ -25,6 +25,7 @@ using Zero.Ide.Services;
 using Zero.Ide.Templates;
 using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
+using Pomodoro = Zero.Ide.Addins.Pomodoro;
 
 namespace Zero.Ide.Tests.AddinIntegration;
 
@@ -547,6 +548,11 @@ public class AddinIntegrationTests
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
+        // Test docked add-in discovery on bottom right of IDE view.
+        var right = window.FindControl<StackPanel>("StatusBarRight")!;
+        Assert.AreEqual(useAddin, right.Children.OfType<Pomodoro.PomodoroView>().Any());
+
+        // Test the welcome page menu item and its contents,
         var menu = window.FindControl<MenuItem>("WelcomePageMenuItem")!;
         Assert.AreEqual(useAddin, window.GetVisualDescendants().OfType<Views.WelcomePageView>().Any());
 
