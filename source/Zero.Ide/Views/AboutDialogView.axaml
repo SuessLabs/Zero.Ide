@@ -6,6 +6,14 @@
              x:DataType="vm:AboutDialogViewModel"
              Background="{DynamicResource IdeWindowBrush}"
              Foreground="{DynamicResource IdeTextBrush}">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Zero.Ide/Themes/ToolbarIcons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
   <StackPanel>
     <Border Height="168"
             Margin="28,24,28,0"
@@ -41,8 +49,8 @@
                Margin="20,16,20,0"
                HorizontalAlignment="Center"
                VerticalAlignment="Top"
-               Source="/Assets/zero-logo.png"
-               AutomationProperties.Name="Zero project logo"
+               Source="{StaticResource ZeroLogoImage}"
+               AutomationProperties.Name="Zero IDE logo"
                Stretch="Uniform" />
       </Grid>
     </Border>
@@ -57,9 +65,11 @@
                    Foreground="{DynamicResource IdeSecondaryBrush}"
                    LetterSpacing="1.4" />
       </StackPanel>
+
+      <!-- Version Information -->
       <Border Padding="14,10"
               Background="{DynamicResource IdePanelBrush}"
-              CornerRadius="6">
+              CornerRadius="3">
         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
           <TextBlock Text="IDE VERSION"
                      FontSize="10"
@@ -101,7 +111,7 @@
       </StackPanel>
 
       <Grid Margin="0,4,0,0" ColumnDefinitions="*,Auto">
-        <TextBlock Text="Open source · MIT License"
+        <TextBlock Text="Open source · Apache-2.0 License"
                    VerticalAlignment="Center"
                    FontSize="11"
                    Foreground="{DynamicResource IdeSecondaryBrush}" />

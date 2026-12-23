@@ -88,7 +88,7 @@
             Margin="0,20,0,0"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
             BorderThickness="1"
-            CornerRadius="6">
+            CornerRadius="3">
       <Grid ColumnDefinitions="180,*">
 
         <!-- Option Categories -->

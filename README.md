@@ -1,6 +1,6 @@
 # Zero IDE
 
-![logo](docs/images/zero-logo.png)
+![Zero IDE logo with Azure and Electric Violet badge](docs/images/zero-logo.png)
 
 [Zero IDE](https://github.com/SuessLabs/Zero.Ide) is an extensable IDE for the [Zero programming language](https://github.com/SuessLabs/ZeroCompiler). Featuring dockable windows, syntax highlighting, build/run/debug commands, and add-ins.
 
