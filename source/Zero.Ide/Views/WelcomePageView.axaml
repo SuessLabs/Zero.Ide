@@ -109,9 +109,9 @@
                       IsEnabled="{Binding HasNewsProvider}">
                 <Button.Flyout>
                   <MenuFlyout>
-                    <MenuItem Header="Options..."
-                              Command="{Binding NewsSettings}"
-                              CommandParameter="{Binding NewsSettingsKey}" />
+                    <MenuItem Command="{Binding NewsSettings}"
+                              CommandParameter="{Binding NewsSettingsKey}"
+                              Header="Options..." />
                   </MenuFlyout>
                 </Button.Flyout>
               </Button>

@@ -7,13 +7,13 @@ using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using Zero.Ide.Extensibility;
-using Zero.Ide.Models;
 
 namespace Zero.Ide.Addins.Nsis;
 
 public sealed class NsisCompiler : ICompilerProvider
 {
-  private const string MakeNsis = "makensis.exe";
+  private const string MakeNsis = "makensis";
+  private const string MakeNsisExe = $"{MakeNsis}.exe";
 
   public Task<CompilerProviderResult> BuildAsync(
     string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions options) =>
@@ -25,9 +25,10 @@ public sealed class NsisCompiler : ICompilerProvider
       throw new FileNotFoundException($"Cannot find NSIS startup script '{sourcePath}'.");
 
     var windows = OperatingSystem.IsWindows();
-    var executable = Path.Combine(compilerPath, windows ? MakeNsis : "makensis");
+    var executable = Path.Combine(compilerPath, windows ? MakeNsisExe : MakeNsis);
+
     if (!Path.IsPathFullyQualified(executable) || !File.Exists(executable))
-      throw new FileNotFoundException("Cannot find makensis. Check Tools > Options > Compilers > NSIS > NSIS Path.");
+      throw new FileNotFoundException($"Cannot find {executable}. Check Tools > Options > Languages > NSIS > NSIS Path.");
 
     var directory = Path.GetDirectoryName(Path.GetFullPath(sourcePath))!;
     var start = new ProcessStartInfo(executable)
@@ -73,7 +74,10 @@ public sealed class NsisCompiler : ICompilerProvider
     }
 
     if (output is null || !output.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(output))
-      return new CompilerProviderResult(1, diagnostics + "\nCould not locate the installer executable reported by makensis.", string.Empty);
+      return new CompilerProviderResult(
+        ExitCode: 1,
+        Output: diagnostics + $"\nCould not locate the installer executable reported by {MakeNsis}.",
+        OutputPath: string.Empty);
 
     return new CompilerProviderResult(0, diagnostics, output);
   }

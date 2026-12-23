@@ -32,16 +32,16 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
   {
     _settings = settings;
 
-    List<OptionsCategory> categories =
-    [
-      new("environment", "Environment", General) { Children = [new("general", "General", General)] },
-      OptionsCategory.Overview("editor", "Text Editor",
+    var sections = new Dictionary<string, List<OptionsCategory>>(StringComparer.OrdinalIgnoreCase)
+    {
+      [ToolsOptionsCategory.Environment] = [new("general", "General", General)],
+      [ToolsOptionsCategory.TextEditor] =
       [
         new("appearance", "Appearance", Editor.Appearance),
         new("indentation", "Indentation", Editor.Indentation),
         new("cleanup", "Code Cleanup", Editor.CodeCleanup),
-      ]),
-    ];
+      ],
+    };
 
     try
     {
@@ -50,7 +50,7 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
         var groups = new Dictionary<string, List<IOptionsPageProvider>>(StringComparer.OrdinalIgnoreCase);
         foreach (var provider in addins.GetOptionsPages())
         {
-          var parent = provider.ParentCategory?.Trim() ?? string.Empty;
+          var parent = ToolsOptionsCategory.ResolveKey(provider.ParentCategory);
           if (!groups.TryGetValue(parent, out var providers))
             groups.Add(parent, providers = []);
 
@@ -59,7 +59,9 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
 
         foreach (var group in groups)
         {
-          var pages = new List<OptionsCategory>();
+          if (!sections.TryGetValue(group.Key, out var pages))
+            sections.Add(group.Key, pages = []);
+
           if (group.Key.Length > 0)
             group.Value.Sort((a, b) => a.Order.CompareTo(b.Order));
 
@@ -69,11 +71,6 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
             if (_addinPages.TryAdd(provider.Key, page))
               pages.Add(new OptionsCategory(provider.Key, provider.Title, page));
           }
-
-          if (string.IsNullOrWhiteSpace(group.Key))
-            categories.AddRange(pages);
-          else if (pages.Count > 0)
-            AddGroupedPages(categories, group.Key, pages);
         }
       }
     }
@@ -82,7 +79,7 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
       System.Diagnostics.Trace.TraceError($"Could not load add-in Options pages: {ex}");
     }
 
-    Categories = categories;
+    Categories = CreateCategories(sections);
     SelectedCategory = Categories[0].Children[0];
     CmdApply = new DelegateCommand(() => Save(), CanCloseDialog).ObservesProperty(() => IsBrowsing);
     CmdCancel = new DelegateCommand(() => RequestClose.Invoke(ButtonResult.Cancel), CanCloseDialog).ObservesProperty(() => IsBrowsing);
@@ -120,23 +117,6 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
 
   public bool CanCloseDialog() => !IsBrowsing;
 
-  private static void AddGroupedPages(List<OptionsCategory> categories, string parent, List<OptionsCategory> pages)
-  {
-    var index = categories.FindIndex(category => category.Key.Equals(parent, StringComparison.OrdinalIgnoreCase) ||
-      category.Title.Equals(parent, StringComparison.OrdinalIgnoreCase));
-    if (index < 0)
-    {
-      categories.Add(OptionsCategory.Overview(parent, parent, pages));
-      return;
-    }
-
-    var category = categories[index];
-    List<OptionsCategory> children = [.. category.Children, .. pages];
-    categories[index] = category.Page is OptionsOverviewViewModel
-      ? OptionsCategory.Overview(category.Key, category.Title, children)
-      : category with { Children = children };
-  }
-
   public void OnDialogClosed()
   {
   }
@@ -146,6 +126,7 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     var settings = _settings.Ide;
     General.CheckForUpdatesOnStartup = settings.CheckForUpdatesOnStartup;
     General.IncludePrereleaseUpdates = settings.IncludePrereleaseUpdates;
+
     Editor.Appearance.SelectTheme(settings.Theme);
     Editor.Appearance.FontFamily = settings.FontFamily;
     Editor.Appearance.FontSize = settings.FontSize;
@@ -166,27 +147,6 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
 
     ErrorMessage = _settings.LoadError ?? string.Empty;
     StatusMessage = string.Empty;
-  }
-
-  /// <summary>Selects a page by its stable settings key, including pages under shared categories.</summary>
-  /// <param name="key">Key requested by a shortcut or a page reporting a validation error.</param>
-  private void SelectCategory(string key)
-  {
-    foreach (var category in Categories)
-    {
-      if (category.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
-      {
-        SelectedCategory = category;
-        return;
-      }
-
-      foreach (var child in category.Children)
-        if (child.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
-        {
-          SelectedCategory = child;
-          return;
-        }
-    }
   }
 
   /// <summary>Guards the dialog while a file or folder picker is open.</summary>
@@ -212,6 +172,31 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     {
       IsBrowsing = false;
     }
+  }
+
+  /// <summary>Lists populated standard categories first, followed by custom groups and standalone pages.</summary>
+  private static List<OptionsCategory> CreateCategories(Dictionary<string, List<OptionsCategory>> sections)
+  {
+    var categories = new List<OptionsCategory>();
+    foreach (var (key, title) in ToolsOptionsCategory.Standard)
+    {
+      if (!sections.Remove(key, out var pages) || pages.Count == 0)
+        continue;
+
+      categories.Add(key == ToolsOptionsCategory.Environment
+        ? new OptionsCategory(key, title, pages[0].Page) { Children = pages }
+        : OptionsCategory.Overview(key, title, pages));
+    }
+
+    foreach (var (key, pages) in sections)
+    {
+      if (key.Length == 0)
+        categories.AddRange(pages);
+      else if (pages.Count > 0)
+        categories.Add(OptionsCategory.Overview(key, key, pages));
+    }
+
+    return categories;
   }
 
   /// <summary>Validates and persists all draft pages as a single settings update.</summary>
@@ -262,6 +247,28 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
     {
       ErrorMessage = ex.Message;
       return false;
+    }
+  }
+
+  /// <summary>Selects a page by its stable settings key, including pages under shared categories.</summary>
+  /// <param name="key">Key requested by a shortcut or a page reporting a validation error.</param>
+  private void SelectCategory(string key)
+  {
+    var parentKey = ToolsOptionsCategory.ResolveKey(key);
+    foreach (var category in Categories)
+    {
+      if (category.Key.Equals(parentKey, StringComparison.OrdinalIgnoreCase))
+      {
+        SelectedCategory = category;
+        return;
+      }
+
+      foreach (var child in category.Children)
+        if (child.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+        {
+          SelectedCategory = child;
+          return;
+        }
     }
   }
 }

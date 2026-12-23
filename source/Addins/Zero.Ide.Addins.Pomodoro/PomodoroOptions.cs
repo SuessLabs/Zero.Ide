@@ -29,8 +29,11 @@ public sealed class PomodoroOptions : IOptionsPageProvider
   ];
 
   public string Key => SectionKey;
-  public string ParentCategory => "environment";
+
+  public string ParentCategory => ToolsOptionsCategory.Environment;
+
   public string ResetCaption => "Recommended Pomodoro timer settings";
+
   public string Title => "Pomodoro";
 
   public string? Validate(IReadOnlyDictionary<string, string> values)

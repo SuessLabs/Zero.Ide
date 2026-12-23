@@ -32,7 +32,7 @@ public interface IOptionsPageProvider
   /// <summary>Gets the display order within the parent category, lowest first.</summary>
   int Order => 0;
 
-  /// <summary>Gets an existing category key or label, a new parent label, or null for a top-level page.</summary>
+  /// <summary>Gets a <see cref="ToolsOptionsCategory"/> key, a custom parent title, or null for a top-level page.</summary>
   string? ParentCategory => null;
 
   /// <summary>Providing a caption enables a button that restores the page's draft defaults.</summary>

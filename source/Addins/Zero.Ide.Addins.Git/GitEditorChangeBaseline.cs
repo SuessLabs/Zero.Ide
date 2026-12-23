@@ -24,7 +24,7 @@ public sealed class GitEditorChangeBaseline : IEditorChangeBaselineProvider, IEd
 
   public string OptionsKey => "git-change-tracking";
 
-  public string ParentCategory => "editor";
+  public string ParentCategory => ToolsOptionsCategory.TextEditor;
 
   public string Title => "Change Tracking";
 

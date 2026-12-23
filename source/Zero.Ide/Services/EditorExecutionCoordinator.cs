@@ -309,8 +309,8 @@ public sealed class EditorExecutionCoordinator(
 
         case BuildExecutionStage.Launch:
           if (request.Mode == BuildExecutionMode.Debug)
-            await (request.StartDebuggerAsync ?? throw new InvalidOperationException("The debugger is unavailable."))(_compilation!.OutputPath, _sourcePath!);
-
+            await (request.StartDebuggerAsync
+              ?? throw new InvalidOperationException("The debugger is unavailable."))(_compilation!.OutputPath, _sourcePath!);
           else if (_binding!.RunsInstaller)
             (runner ?? throw new InvalidOperationException("The installer runner is unavailable.")).RunInstaller(
               _compilation!.OutputPath, Path.GetDirectoryName(_compilation.OutputPath)!);
@@ -337,7 +337,7 @@ public sealed class EditorExecutionCoordinator(
     private void ValidatePath()
     {
       if (string.IsNullOrWhiteSpace(_compilerPath))
-        throw new InvalidOperationException("Select the compiler path in Tools > Options > Compilers before building.");
+        throw new InvalidOperationException("Select the compiler path in Tools > Options > Languages before building.");
     }
   }
 

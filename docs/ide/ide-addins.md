@@ -64,7 +64,7 @@ The IDE indexes bindings once per registry. Suffix matching ignores case. Each p
 
 `ICompilerService` resolves the binding for the saved entry file before building or cleaning. Unsupported inputs are rejected before a compiler runs. The state machine saves documents, publishes status events and selects the launcher. A compiler add-in implements `ICompilerProvider` for compilation and artifact cleanup, including the project overload for builds with project options.
 
-### Compiler options
+## Tools > Options Pages
 
 Register an `IOptionsPageProvider` under `/Zero/Ide/OptionsPages` and match its `Key` to the project binding’s `OptionsKey`. The ZeroCompiler add-in uses this registration.
 
@@ -74,10 +74,32 @@ Register an `IOptionsPageProvider` under `/Zero/Ide/OptionsPages` and match its 
 </Extension>
 ```
 
-Set `IOptionsPageProvider.ParentCategory` to `"Compilers"` to place a page alongside the other compilers. Leave it null for a top-level page. The IDE groups pages by parent label and displays the lowest `Order` first. Selecting the parent shows all registered pages in tree order with bold, underlined headings. Edits are shared between the overview and each child page. Keep the provider’s `Key` stable when changing the title or parent so existing profiles and shortcuts continue to work.
+### Option Categories
 
-* ZeroCompiler provides **Tools > Options > Compilers > Zero Compiler**. Its `Path` field uses `FilePatterns` for executable selection. The IDE reads older `[Compiler]` settings until Apply or OK writes `[Addin.Compiler]`. The new section takes precedence even when the path is cleared.
-* NSIS provides **Tools > Options > Compilers > NSIS** and uses `BrowseFolder` to select the directory containing `makensis.exe` and saves the path under `[Addin.NSIS]`.
+Use `ToolsOptionsCategory` from `Zero.Ide.Extensibility` for a standard parent. For example, language add-ins can contribute settings for a compiler, interpreter, or scripting tool.
+
+```csharp
+public string ParentCategory => ToolsOptionsCategory.Languages;
+```
+
+| Parent constant | Key | Display title |
+| --- | --- | --- |
+| `ToolsOptionsCategory.Environment` | `environment` | Environment |
+| `ToolsOptionsCategory.Projects` | `projects` | Projects |
+| `ToolsOptionsCategory.TextEditor` | `editor` | Text Editor |
+| `ToolsOptionsCategory.Languages` | `languages` | Languages |
+| `ToolsOptionsCategory.Debugging` | `debugging` | Debugging |
+| `ToolsOptionsCategory.VersionControl` | `version-control` | Version Control |
+| `ToolsOptionsCategory.Other` | `other` | Other |
+
+The dialog displays populated standard categories in the order above. Set `ParentCategory` to a custom title to create another group, or leave it null for a standalone page. Within each group, add-in pages follow built-in pages and sort by ascending `Order`.
+
+Keep the page's `Key` stable when changing its title or parent. Existing profiles and shortcuts use that key. Older add-ins and shortcuts that reference the `Compilers` parent resolve to Languages. To open the Languages overview, call `context.Commands.Execute(IdeCommandId.Options, ToolsOptionsCategory.Languages)`.
+
+#### Language settings
+
+* ZeroCompiler provides **Tools > Options > Languages > Zero Compiler**. Its `Path` field uses `FilePatterns` for executable selection. The IDE reads older `[Compiler]` settings until Apply or OK writes `[Addin.Compiler]`. The new section takes precedence even when the path is cleared.
+* NSIS provides **Tools > Options > Languages > NSIS** and uses `BrowseFolder` to select the directory containing `makensis.exe` and saves the path under `[Addin.NSIS]`.
 * Use `IdeOption.DefaultValue` for an empty field and `IProjectBinding.DefaultCompilerPath` for builds before the user opens Options. ZeroCompiler looks for the CLI in the sibling `bin` directory in both cases. Return a validation message from `Validate` to prevent saving an invalid draft.
 
 ### Editor extensions and syntax bundles
