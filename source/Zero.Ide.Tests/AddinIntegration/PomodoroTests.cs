@@ -26,8 +26,8 @@ namespace Zero.Ide.Tests.AddinIntegration;
 [DoNotParallelize]
 public class PomodoroTests
 {
+  private string _directory = string.Empty;
   private string _filePath = string.Empty;
-
   public TestContext TestContext { get; set; }
 
   [TestMethod]
@@ -90,13 +90,16 @@ public class PomodoroTests
     var settings = new IniSettingsService(path);
     var view = host.CreateStatusBarItems(AddinPath.IdeStatusBarRight, settings).OfType<PomodoroView>().Single();
     var window = new Window { Content = view, Width = 170, Height = 40 };
+
     try
     {
       window.Show();
       Dispatcher.UIThread.RunJobs();
+
       var label = view.GetVisualDescendants().OfType<TextBlock>().Single();
       var items = view.ContextMenu!.Items.OfType<MenuItem>().ToArray();
       var options = new OptionsDialogViewModel(settings, host);
+
       options.OnDialogOpened(new DialogParameters());
       var category = options.Categories.Single(c => c.Title == "Environment").Children.Single(c => c.Title == "Pomodoro");
       var page = (AddinOptionsViewModel)category.Page;
@@ -178,6 +181,65 @@ public class PomodoroTests
     }
   });
 
+  [TestInitialize]
+  public void Initialize()
+  {
+    _directory = Path.Combine(Path.GetTempPath(), "Zero.Ide.Settings.Tests", Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(_directory);
+    _filePath = Path.Combine(_directory, "settings.ini");
+  }
+
+  [TestMethod]
+  [DoNotParallelize]
+  public async Task PomodoroResetRestoresDraftSettingsUntilApplyAsync() => await HeadlessTest.RunAsync(() =>
+  {
+    var service = new IniSettingsService(_filePath);
+
+    var options = new OptionsDialogViewModel(service, AddinHost.Default);
+    options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "Pomodoro" } });
+
+    var page = (AddinOptionsViewModel)options.SelectedCategory!.Page;
+    page.Fields[0].IsChecked = false;
+    page.Fields[1].Value = "40";
+    page.Fields[2].Value = "8";
+    page.Fields[3].Value = "20";
+    options.CmdApply.Execute();
+
+    var view = new OptionsDialogView { DataContext = options };
+    var window = new Window { Content = view, Width = 820, Height = 570 };
+    try
+    {
+      window.Show();
+      Dispatcher.UIThread.RunJobs();
+      window.UpdateLayout();
+      var labels = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible);
+
+      Assert.Contains(t => t.Text?.Contains("Pomodoro Technique") == true, labels);
+      Assert.Contains(t => t.Text == "Recommended Pomodoro timer settings", labels);
+
+      var title = view.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content is "Show Pomodoro title when idle");
+      Assert.IsFalse(title.IsChecked);
+
+      var reset = view.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Equals(b.Content, "Reset"));
+      reset.Command!.Execute(null);
+      Dispatcher.UIThread.RunJobs();
+
+      Assert.AreSequenceEqual(["25", "5", "15"],
+        [.. view.GetVisualDescendants().OfType<TextBox>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text!)]);
+
+      Assert.IsTrue(title.IsChecked);
+      Assert.AreEqual("40", service.ReadAddinOptions("Pomodoro")["Focus"]);
+
+      options.CmdApply.Execute();
+      var saved = new IniSettingsService(_filePath).ReadAddinOptions("Pomodoro");
+      Assert.AreSequenceEqual(["true", "25", "5", "15"], [.. page.Fields.Select(f => saved[f.Definition.Key])]);
+    }
+    finally
+    {
+      window.Close();
+    }
+  });
+
   [TestMethod]
   public async Task RightStatusBarHostsClickableTimerAsync() => await HeadlessTest.RunAsync(async () =>
   {
@@ -230,55 +292,6 @@ public class PomodoroTests
 
       await SelectAsync(items, label, 3, "25:00");
       await SelectAsync(items, label, 4, "Pomodoro");
-    }
-    finally
-    {
-      window.Close();
-    }
-  });
-
-  [TestMethod]
-  [DoNotParallelize]
-  public async Task PomodoroResetRestoresDraftSettingsUntilApplyAsync() => await HeadlessTest.RunAsync(() =>
-  {
-    var service = new IniSettingsService(_filePath);
-    var options = new OptionsDialogViewModel(service, AddinHost.Default);
-    options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "Pomodoro" } });
-    var page = (AddinOptionsViewModel)options.SelectedCategory!.Page;
-    page.Fields[0].IsChecked = false;
-    page.Fields[1].Value = "40";
-    page.Fields[2].Value = "8";
-    page.Fields[3].Value = "20";
-    options.CmdApply.Execute();
-
-    var view = new OptionsDialogView { DataContext = options };
-    var window = new Window { Content = view, Width = 820, Height = 570 };
-    try
-    {
-      window.Show();
-      Dispatcher.UIThread.RunJobs();
-      window.UpdateLayout();
-      var labels = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible);
-
-      Assert.Contains(t => t.Text?.Contains("Pomodoro Technique") == true, labels);
-      Assert.Contains(t => t.Text == "Recommended Pomodoro timer settings", labels);
-
-      var title = view.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content is "Show Pomodoro title when idle");
-      Assert.IsFalse(title.IsChecked);
-
-      var reset = view.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Equals(b.Content, "Reset"));
-      reset.Command!.Execute(null);
-      Dispatcher.UIThread.RunJobs();
-
-      Assert.AreSequenceEqual(["25", "5", "15"],
-        [.. view.GetVisualDescendants().OfType<TextBox>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text!)]);
-
-      Assert.IsTrue(title.IsChecked);
-      Assert.AreEqual("40", service.ReadAddinOptions("Pomodoro")["Focus"]);
-
-      options.CmdApply.Execute();
-      var saved = new IniSettingsService(_filePath).ReadAddinOptions("Pomodoro");
-      Assert.AreSequenceEqual(["true", "25", "5", "15"], [.. page.Fields.Select(f => saved[f.Definition.Key])]);
     }
     finally
     {
