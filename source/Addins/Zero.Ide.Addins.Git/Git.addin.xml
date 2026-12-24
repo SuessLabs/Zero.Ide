@@ -15,7 +15,12 @@
     <Provider id="Zero.Ide.Git.EditorChangeBaseline" class="Zero.Ide.Addins.Git.GitEditorChangeBaseline" />
   </Extension>
 
+  <Extension path="/Zero/Ide/StatusBar/Right">
+    <Item id="Zero.Ide.Git.StatusBar" class="Zero.Ide.Addins.Git.GitStatusBar" />
+  </Extension>
+
   <Extension path="/Zero/Ide/OptionsPages">
+    <OptionsPage id="Zero.Ide.Git.Options" class="Zero.Ide.Addins.Git.GitOptions" />
     <OptionsPage id="Zero.Ide.Git.ChangeTrackingOptions" class="Zero.Ide.Addins.Git.GitEditorChangeBaseline" />
   </Extension>
 </Addin>

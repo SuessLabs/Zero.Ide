@@ -17,7 +17,11 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Moq;
+using Prism.Dialogs;
 using Zero.Ide.Addins;
+using Zero.Ide.Addins.Git;
+using Zero.Ide.Models;
+using Zero.Ide.ViewModels.Options;
 using Zero.Ide.Controls;
 using Zero.Ide.Docking;
 using Zero.Ide.Extensibility;
@@ -353,10 +357,13 @@ public class GitAddinTests
     var root = Directory.CreateDirectory(Path.Combine(fixture.Path, "main")).FullName;
     var linked = Path.Combine(fixture.Path, "linked");
     await InitializeRepositoryAsync(root);
+
     File.WriteAllText(Path.Combine(root, "tracked.zasm"), "ret");
+
     await RunGitAsync(root, "add", ".");
     await RunGitAsync(root, "commit", "-m", "Initial");
     await RunGitAsync(root, "worktree", "add", "-b", "linked", linked);
+
     File.WriteAllText(Path.Combine(root, "tracked.zasm"), "nop");
     await RunGitAsync(root, "commit", "-am", "New revision");
 
@@ -367,8 +374,9 @@ public class GitAddinTests
       var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
       using var watch = provider.WatchBaseline(file, () => changed.TrySetResult());
       Assert.IsNotNull(watch);
+
       await RunGitAsync(root, "update-ref", "refs/heads/linked", "HEAD");
-      await changed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+      await changed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
       Assert.AreEqual("nop", await provider.ReadBaselineAsync(file, default));
     });
   }
@@ -425,6 +433,137 @@ public class GitAddinTests
       await second.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
       Assert.AreEqual("ret", await provider.ReadBaselineAsync(file, default));
     });
+  }
+
+  [TestMethod]
+  public async Task StatusBarTracksSelectedProjectAndLiveOptionsAsync()
+  {
+    using var fixture = new TemporaryDirectory();
+    var root = Directory.CreateDirectory(Path.Combine(fixture.Path, "project")).FullName;
+    await InitializeRepositoryAsync(root);
+
+    var file = Path.Combine(root, "tracked.zasm");
+    File.WriteAllText(file, "ret");
+
+    await RunGitAsync(root, "add", ".");
+    await RunGitAsync(root, "commit", "-m", "Initial");
+    await RunGitAsync(root, "branch", "upstream");
+    await RunGitAsync(root, "branch", "--set-upstream-to=upstream", "topic");
+    await RunGitAsync(root, "commit", "--allow-empty", "-m", "Ahead");
+
+    File.WriteAllText(file, "nop");
+
+    await RunGitAsync(root, "add", ".");
+
+    File.WriteAllText(file, "int3");
+
+    using var host = new AddinHost();
+    host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "packages"));
+
+    await HeadlessTest.RunAsync(async () =>
+    {
+      using var events = new IdeEventService();
+      using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>(), events: events);
+      var settings = new IniSettingsService(Path.Combine(fixture.Path, "settings.ini"));
+      var context = new AddinContext(shell, events);
+      var view = host.CreateStatusBarItems(AddinPath.IdeStatusBarRight, settings, context).OfType<GitStatusBar>().Single();
+      var labels = view.Children.OfType<TextBlock>().ToArray();
+      var explorer = shell.SolutionExplorer;
+      var window = new Window { Content = view, Width = 400, Height = 50 };
+
+      try
+      {
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsFalse(view.IsVisible);
+
+        var project = WorkspaceNode.CreateGroup(Path.Combine(root, "project.zproj"), "project", []);
+        project.IsProject = true;
+
+        var child = new WorkspaceNode(file, false) { ProjectOwner = project };
+        project.Children.Add(child);
+
+        var solution = WorkspaceNode.CreateGroup(Path.Combine(fixture.Path, "test.zero"), "solution", [project]);
+        solution.IsSolution = true;
+        explorer.LoadManifest(solution.Path, solution);
+
+        Assert.IsFalse(view.IsVisible);
+
+        explorer.SelectedNode = project;
+        await WaitForAsync(() => view.IsVisible);
+        Assert.AreSequenceEqual(["topic", "1", "↓0 / ↑1"], [.. labels.Select(l => l.Text!)]);
+
+        explorer.SelectedNode = child;
+        Assert.AreEqual(root, context.ActiveProjectDirectory);
+
+        File.WriteAllText(Path.Combine(root, "extra.zasm"), "ret");
+        await WaitForAsync(() => labels[1].Text == "2");
+        await RunGitAsync(root, "update-ref", "refs/heads/upstream", "HEAD");
+        await WaitForAsync(() => labels[2].Text == "↓0 / ↑0");
+
+        var dialog = new OptionsDialogViewModel(settings, host);
+        dialog.OnDialogOpened(new DialogParameters());
+        var page = dialog.Categories.Single(c => c.Title == "Version Control").Children.Single(c => c.Title == "Git");
+        var fields = ((AddinOptionsViewModel)page.Page).Fields;
+
+        Assert.HasCount(3, fields);
+
+        for (var i = 0; i < fields.Count; i++)
+        {
+          Assert.IsTrue(fields[i].Definition.IsCheckBox);
+
+          fields[i].Value = "false";
+          dialog.CmdApply.Execute();
+          Assert.IsFalse(labels[i].IsVisible);
+          Assert.AreEqual(i < 2, view.IsVisible);
+        }
+
+        fields[0].Value = "true";
+        dialog.CmdApply.Execute();
+        await WaitForAsync(() => view.IsVisible);
+
+        Assert.IsTrue(labels[0].IsVisible);
+        Assert.IsFalse(labels[1].IsVisible);
+        Assert.IsFalse(labels[2].IsVisible);
+        Assert.IsFalse(view.Children.OfType<PathIcon>().Last().IsVisible);
+
+        await RunGitAsync(root, "checkout", "-b", "branch-only");
+        await WaitForAsync(() => labels[0].Text == "branch-only");
+        explorer.SelectedNode = solution;
+
+        Assert.IsFalse(view.IsVisible);
+
+        explorer.LoadFolder(root);
+        await WaitForAsync(() => view.IsVisible);
+
+        explorer.ClearWorkspace();
+        Assert.IsFalse(view.IsVisible);
+      }
+      finally
+      {
+        window.Close();
+      }
+    });
+
+    static async Task WaitForAsync(Func<bool> ready)
+    {
+      var timer = Stopwatch.StartNew();
+      while (!ready())
+      {
+        Assert.IsLessThan(TimeSpan.FromSeconds(8), timer.Elapsed, "Git statistics did not refresh.");
+        await Task.Delay(25, TestContext.CancellationToken);
+      }
+    }
+  }
+
+  [TestMethod]
+  public void SummaryCountsRenamesAndConflictsOnceAndOrdersBehindBeforeAhead()
+  {
+    var summary = GitSummary.Parse("# branch.head topic\0# branch.ab +2 -5\0" +
+      "2 R. renamed\0? old name\01 MM tracked\0u UU conflict\0? new\0! ignored\0");
+    Assert.AreEqual(new GitSummary("topic", 4, 5, 2), summary);
+    Assert.AreEqual(new GitSummary("Detached HEAD", 0, null, null), GitSummary.Parse("# branch.head (detached)\0"));
+    Assert.IsNull(GitSummary.Parse(""));
   }
 
   /// <summary>Finds a rendered file row and its input position in the window.</summary>

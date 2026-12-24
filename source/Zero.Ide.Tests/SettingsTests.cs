@@ -327,7 +327,7 @@ public class SettingsTests
     var parent = options.Categories.Single(c => c.Title == "Languages");
     Assert.AreEqual(ToolsOptionsCategory.Languages, parent.Key);
     Assert.AreSequenceEqual(
-      ["Environment", "Text Editor", "Languages"],
+      ["Environment", "Text Editor", "Languages", "Version Control"],
       [.. options.Categories.Select(c => c.Title)]);
 
     Assert.HasCount(2, parent.Children);

@@ -131,6 +131,9 @@ Zero compiler support ships as the default add-in.
 
 ### Git Add-in
 
+* The right side of the status bar shows the selected project's Git branch, changed file count beside a pencil, and commits behind (↓) and ahead (↑). Selecting a project file uses its owning project. Otherwise the indicator follows the open solution or folder. It hides when no Git workspace is active.
+* A file with both staged and unstaged edits counts once. Untracked files count too. Commit counts use locally available upstream information without fetching. Dashes indicate that no comparison is available.
+* **Tools > Options > Version Control > Git** controls the three statistics independently. Clearing all three hides the item. **Text Editor > Change Tracking** controls editor margins separately.
 * The bundled Git add-in adds **Tools > Git**, which shows the open workspace's branch and a tree with Staged and Unstaged sections.
 * Untracked files appear under Unstaged. Double-click a file to open a read-only, side-by-side diff in a docked editor tab.
 * Staged diffs compare HEAD with the index, and unstaged diffs compare the index with the working tree.

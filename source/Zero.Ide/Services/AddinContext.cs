@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using Avalonia.Threading;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
@@ -17,6 +18,9 @@ namespace Zero.Ide.Services;
 internal sealed class AddinContext(MainWindowViewModel shell, IIdeEventService events) : IIdeExtensionContext
 {
   private readonly Dictionary<string, AddinTextPanel> _panels = new(StringComparer.Ordinal);
+
+  /// <inheritdoc />
+  public string? ActiveProjectDirectory => shell.SolutionExplorer.ActiveProjectDirectory;
 
   /// <inheritdoc />
   public IIdeCommandService Commands => shell.Commands;
@@ -41,6 +45,29 @@ internal sealed class AddinContext(MainWindowViewModel shell, IIdeEventService e
   /// <inheritdoc />
   public IIdeTreePanel ShowTreePanel(string id, string title) =>
     (AddinTreePanel)ShowPanel(id, title, static () => new AddinTreePanel());
+
+  /// <inheritdoc />
+  public IDisposable SubscribeToActiveProjectChanges(Action handler)
+  {
+    var explorer = (INotifyPropertyChanged)shell.SolutionExplorer;
+    var current = ActiveProjectDirectory;
+
+    explorer.PropertyChanged += OnSelectionChanged;
+    return new UiSubscription(() => explorer.PropertyChanged -= OnSelectionChanged);
+
+    void OnSelectionChanged(object? sender, PropertyChangedEventArgs args)
+    {
+      if (args.PropertyName != nameof(ActiveProjectDirectory))
+        return;
+
+      var next = ActiveProjectDirectory;
+      if (current == next)
+        return;
+
+      current = next;
+      handler();
+    }
+  }
 
   /// <summary>Maps compiler completion messages to public SDK events on the UI thread.</summary>
   /// <param name="handler">The add-in callback for completed compiler attempts.</param>

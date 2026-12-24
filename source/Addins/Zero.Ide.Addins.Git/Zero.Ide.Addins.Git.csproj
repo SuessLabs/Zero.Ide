@@ -3,7 +3,9 @@
     <BaseOutputPath>../../../output/$(MSBuildProjectName)/</BaseOutputPath>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Avalonia" />
     <PackageReference Include="Lite.EventIpc" />
+    <InternalsVisibleTo Include="Zero.Ide.Tests" />
     <ProjectReference Include="../../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
   </ItemGroup>
 </Project>

@@ -16,12 +16,18 @@ internal enum GitChangeKind
 {
   /// <summary>Changes to HEAD, local branch references, or packed references.</summary>
   Head = 1,
+
   /// <summary>Changes to the Git index that records staged content.</summary>
   Index = 2,
+
   /// <summary>Changes to files or directories outside the Git metadata directories.</summary>
   WorkingTree = 4,
+
+  /// <summary>Remote tracking references or upstream configuration changed.</summary>
+  Upstream = 8,
+
   /// <summary>All change kinds, used when a full refresh may be needed.</summary>
-  All = Head | Index | WorkingTree,
+  All = Head | Index | WorkingTree | Upstream,
 }
 
 /// <summary>Shares one filesystem watch and local Lite.EventIPC channel per working tree.</summary>
@@ -33,12 +39,14 @@ internal sealed class GitRepositoryWatch : IDisposable
 
   private readonly string _branches;
   private readonly string _commonDir;
+  private readonly string _config;
   private readonly Timer _debounce;
   private readonly EventAggregator _events = new();
   private readonly string _gitDir;
   private readonly string _head;
   private readonly string _index;
   private readonly string _packedRefs;
+  private readonly string _remotes;
   private readonly string _root;
   private readonly List<FileSystemWatcher> _watchers = [];
 
@@ -63,6 +71,8 @@ internal sealed class GitRepositoryWatch : IDisposable
     _index = Path.Combine(_gitDir, "index");
     _packedRefs = Path.Combine(_commonDir, "packed-refs");
     _branches = Path.Combine(_commonDir, "refs", "heads");
+    _remotes = Path.Combine(_commonDir, "refs", "remotes");
+    _config = Path.Combine(_commonDir, "config");
 
     if (!File.Exists(_head) || !Directory.Exists(Path.Combine(_commonDir, "objects")))
       throw new IOException($"Incomplete Git metadata at {_gitDir}.");
@@ -171,6 +181,9 @@ internal sealed class GitRepositoryWatch : IDisposable
       if (Paths.Equals(path, _index))
         return GitChangeKind.Index;
 
+      if (Paths.Equals(path, _config) || Within(path, _remotes))
+        return GitChangeKind.Upstream;
+
       if (Paths.Equals(path, _head) || Paths.Equals(path, _packedRefs) || Within(path, _branches))
         return GitChangeKind.Head;
 
@@ -226,6 +239,7 @@ internal sealed class GitRepositoryWatch : IDisposable
       IncludeSubdirectories = true,
       NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
     };
+
     _watchers.Add(watcher);
     watcher.Changed += OnChange;
     watcher.Created += OnChange;

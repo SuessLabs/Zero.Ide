@@ -8,6 +8,9 @@ namespace Zero.Ide.Extensibility;
 /// <summary>Provides IDE functionality to an add-in without exposing shell implementation details.</summary>
 public interface IIdeExtensionContext
 {
+  /// <summary>Gets the selected project's directory, falling back to the open solution or folder.</summary>
+  string? ActiveProjectDirectory => WorkspacePath;
+
   /// <summary>Gets this window's shared commands.</summary>
   IIdeCommandService Commands { get; }
 
@@ -31,6 +34,10 @@ public interface IIdeExtensionContext
   /// <param name="title">The title of the dock tab.</param>
   /// <returns>The tree panel owned by the IDE.</returns>
   IIdeTreePanel ShowTreePanel(string id, string title);
+
+  /// <summary>Observes changes to <see cref="ActiveProjectDirectory"/> on the UI thread.</summary>
+  /// <returns>A subscription to dispose when the consumer detaches.</returns>
+  IDisposable SubscribeToActiveProjectChanges(Action handler) => SubscribeToWorkspaceChanges(handler);
 
   /// <summary>Subscribes to compiler attempt completions delivered on the UI thread.</summary>
   /// <param name="handler">The callback receiving each completed attempt, including failed attempts.</param>
