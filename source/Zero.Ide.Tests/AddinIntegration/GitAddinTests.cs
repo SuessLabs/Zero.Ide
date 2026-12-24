@@ -545,7 +545,7 @@ public class GitAddinTests
       }
     });
 
-    static async Task WaitForAsync(Func<bool> ready)
+    async Task WaitForAsync(Func<bool> ready)
     {
       var timer = Stopwatch.StartNew();
       while (!ready())
