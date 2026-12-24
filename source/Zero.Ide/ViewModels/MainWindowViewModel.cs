@@ -1038,7 +1038,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   private Task ShowSolutionExplorerAsync()
   {
-    DockFactory.ShowExplorer();
+    DockFactory.ShowSolutionExplorer();
     return Task.CompletedTask;
   }
 }
