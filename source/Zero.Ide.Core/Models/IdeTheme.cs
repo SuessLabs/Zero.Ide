@@ -10,5 +10,3 @@ public enum IdeTheme
   Dark,
   CoolSlate,
 }
-
-public sealed record ThemeChoice(IdeTheme Value, string Name);

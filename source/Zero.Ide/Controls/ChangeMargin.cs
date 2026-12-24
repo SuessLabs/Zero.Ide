@@ -14,6 +14,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using AvaloniaEdit.Editing;
+using Zero.Ide.Core.Text;
 using Zero.Ide.Extensibility;
 using Zero.Ide.ViewModels;
 

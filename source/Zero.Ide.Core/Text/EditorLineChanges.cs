@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using Zero.Ide.Extensibility;
 
-namespace Zero.Ide.Controls;
+namespace Zero.Ide.Core.Text;
 
 /// <summary>
 ///   Represents line-level differences between baseline, saved, and current editor text, including insertions,
