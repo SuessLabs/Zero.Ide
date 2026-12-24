@@ -18,7 +18,21 @@ public partial class MainWindow
   private readonly List<MenuItem> _addinMenuItems = [];
 
   /// <summary>Gets or sets the application-owned registry shared with the compiler service.</summary>
-  internal AddinHost? Addins { get; set; }
+  internal AddinHost? Addins
+  {
+    get;
+    set
+    {
+      field = value;
+
+      // Replace Untitled before Dock measures its first tab strip.
+      if (value != null && DataContext is MainWindowViewModel shell)
+      {
+        ShowWelcomePage();
+        shell.RemoveStartupPlaceholder();
+      }
+    }
+  }
 
   private IdeWelcomePage CreateWelcomePage()
   {
