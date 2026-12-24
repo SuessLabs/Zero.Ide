@@ -34,6 +34,8 @@ public sealed class PomodoroView : Button, IAddinOptionsConsumer
   private readonly DispatcherTimer _ticker = new() { Interval = TimeSpan.FromMilliseconds(RefreshIntervalMs) };
   private readonly PomodoroTimer _timer = new(TimeProvider.System);
 
+  private bool _showTitleWhenIdle = true;
+
   public PomodoroView()
   {
     AutomationProperties.SetName(this, "Pomodoro timer");
@@ -70,7 +72,12 @@ public sealed class PomodoroView : Button, IAddinOptionsConsumer
 
   protected override Type StyleKeyOverride => typeof(Button);
 
-  public void ApplyOptions(IReadOnlyDictionary<string, string> values) => SetDurations(PomodoroOptions.Read(values));
+  public void ApplyOptions(IReadOnlyDictionary<string, string> values)
+  {
+    _showTitleWhenIdle = !bool.TryParse(values.GetValueOrDefault(PomodoroOptions.ShowTitleWhenIdle), out var show) || show;
+    SetDurations(PomodoroOptions.Read(values));
+    Refresh();
+  }
 
   protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
   {
@@ -113,6 +120,7 @@ public sealed class PomodoroView : Button, IAddinOptionsConsumer
   private void Refresh()
   {
     _status.Text = _timer.Status;
+    _status.IsVisible = _showTitleWhenIdle || _timer.State != PhaseState.Idle;
     _mnuStart.IsEnabled = _mnuShortBreak.IsEnabled = _mnuLongBreak.IsEnabled = _timer.State == PhaseState.Idle;
     _mnuPause.IsEnabled = _mnuStop.IsEnabled = _timer.State != PhaseState.Idle;
     _mnuPause.Header = _timer.State == PhaseState.Paused ? StatusResume : StatusPause;

@@ -7,7 +7,7 @@ using Zero.Ide.Extensibility;
 
 namespace Zero.Ide.Addins.Pomodoro;
 
-/// <summary>Provides IDE options for configuring Pomodoro focus and break durations in minutes.</summary>
+/// <summary>Provides IDE options for configuring the idle title and Pomodoro durations in minutes.</summary>
 /// <remarks>
 ///   Exposes Focus, Short break, and Long break fields in the Pomodoro settings section and validates each
 ///   value as an invariant-culture whole number from 1 to 1440.
@@ -15,6 +15,7 @@ namespace Zero.Ide.Addins.Pomodoro;
 public sealed class PomodoroOptions : IOptionsPageProvider
 {
   internal const string SectionKey = "Pomodoro";
+  internal const string ShowTitleWhenIdle = "ShowTitleWhenIdle";
   private const int MaximumMinutes = 1440;
 
   public string Description =>
@@ -23,6 +24,7 @@ public sealed class PomodoroOptions : IOptionsPageProvider
 
   public IReadOnlyList<IdeOption> Fields { get; } =
   [
+    new(ShowTitleWhenIdle, "Show Pomodoro title when idle", IsCheckBox: true) { DefaultValue = "true" },
     Minutes(nameof(Durations.Focus), "Focus", Durations.Default.Focus),
     Minutes(nameof(Durations.ShortBreak), "Short break", Durations.Default.ShortBreak),
     Minutes(nameof(Durations.LongBreak), "Long break", Durations.Default.LongBreak),
@@ -39,7 +41,7 @@ public sealed class PomodoroOptions : IOptionsPageProvider
   public string? Validate(IReadOnlyDictionary<string, string> values)
   {
     foreach (var field in Fields)
-      if (ReadMinutes(values, field.Key) is null)
+      if (!field.IsCheckBox && ReadMinutes(values, field.Key) is null)
         return $"{field.Label} must be a whole number from 1 to {MaximumMinutes}.";
 
     return null;
