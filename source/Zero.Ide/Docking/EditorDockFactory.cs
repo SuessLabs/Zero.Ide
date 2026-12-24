@@ -24,7 +24,7 @@ public sealed class EditorDockFactory : Factory
 
   private bool _applicationClosing;
   private DocumentDock _documents = null!;
-  private ToolDock _explorerDock = null!;
+  private ToolDock? _leftDock;
   private ProportionalDock _main = null!;
 
   public EditorDockFactory(MainWindowViewModel owner)
@@ -122,14 +122,14 @@ public sealed class EditorDockFactory : Factory
       VisibleDockables = CreateList<IDockable>(documents.ToArray()),
     };
 
-    _explorerDock = CreateExplorerDock();
+    _leftDock = null;
 
     _main = new ProportionalDock
     {
       Id = "Workspace",
       IsCollapsable = false,
       Orientation = Orientation.Horizontal,
-      VisibleDockables = CreateList<IDockable>(_explorerDock, new ProportionalDockSplitter(), _documents),
+      VisibleDockables = CreateList<IDockable>(_documents),
     };
 
     var root = CreateRootDock();
@@ -239,20 +239,26 @@ public sealed class EditorDockFactory : Factory
     }
   }
 
-  public void ShowExplorer()
+  /// <summary>Shows the explorer on the left without taking over an add-in when browsing a folder.</summary>
+  /// <param name="activate">Whether to select Explorer even when an add-in is already active.</param>
+  public void ShowSolutionExplorer(bool activate = true)
   {
+    var activePanel = activate ? null : _leftDock?.ActiveDockable as AddinTextPanel;
     // Always restore the tool on the left, even after it was floated or moved.
     if (_owner.SolutionExplorer.Owner is IRootDock root && root.HiddenDockables?.Contains(_owner.SolutionExplorer) == true)
       RestoreDockable(_owner.SolutionExplorer);
 
-    RemoveDockable(_owner.SolutionExplorer, true);
+    if (_owner.SolutionExplorer.Owner is IDock owner && owner != _leftDock)
+      RemoveDockable(_owner.SolutionExplorer, true);
 
-    _explorerDock = CreateExplorerDock();
-    _main.VisibleDockables ??= CreateList<IDockable>();
+    var leftDock = EnsureLeftDock();
+    if (leftDock.VisibleDockables?.Contains(_owner.SolutionExplorer) != true)
+      AddDockable(leftDock, _owner.SolutionExplorer);
 
-    InsertDockable(_main, _explorerDock, 0);
-    InsertDockable(_main, new ProportionalDockSplitter(), 1);
-    SetActiveDockable(_owner.SolutionExplorer);
+    if (activePanel != null && leftDock.VisibleDockables?.Contains(activePanel) == true)
+      SetActiveDockable(activePanel);
+    else
+      SetActiveDockable(_owner.SolutionExplorer);
   }
 
   public void UpdateWindowTitle(EditorDocument document)
@@ -266,6 +272,17 @@ public sealed class EditorDockFactory : Factory
   {
     if (FindWelcomePage() is { } page)
       RemoveReadOnlyDocument(page);
+  }
+
+  /// <summary>Removes Explorer and collapses its pane only if no other tools remain.</summary>
+  internal void HideSolutionExplorer()
+  {
+    var explorer = _owner.SolutionExplorer;
+    if (IsDockablePinned(explorer, _owner.Layout))
+      UnpinDockable(explorer);
+
+    if (explorer.Owner is IDock dock && dock.VisibleDockables?.Contains(explorer) == true)
+      RemoveDockable(explorer, true);
   }
 
   /// <summary>Removes a read-only tab and updates the active editor selection.</summary>
@@ -309,7 +326,7 @@ public sealed class EditorDockFactory : Factory
       RestoreDockable(panel);
 
     if (panel.Owner is not IDock owner || owner.VisibleDockables?.Contains(panel) != true)
-      AddDockable(_explorerDock, panel);
+      AddDockable(EnsureLeftDock(), panel);
 
     SetActiveDockable(panel);
     if (panel.Owner is IDock dock)
@@ -416,15 +433,6 @@ public sealed class EditorDockFactory : Factory
     }
   }
 
-  private ToolDock CreateExplorerDock() => new()
-  {
-    Id = "ExplorerDock",
-    Alignment = Alignment.Left,
-    Proportion = 0.23,
-    ActiveDockable = _owner.SolutionExplorer,
-    VisibleDockables = CreateList<IDockable>(_owner.SolutionExplorer),
-  };
-
   private HostWindow CreateHostWindow()
   {
     var window = new HostWindow();
@@ -446,6 +454,25 @@ public sealed class EditorDockFactory : Factory
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStopDebugging, Command = _owner.CmdDebugStop });
 
     return window;
+  }
+
+  /// <summary>Creates the left pane and splitter only when an explorer or add-in panel needs them.</summary>
+  private ToolDock EnsureLeftDock()
+  {
+    if (_leftDock != null && _main.VisibleDockables?.Contains(_leftDock) == true)
+      return _leftDock;
+
+    _leftDock = new ToolDock
+    {
+      Id = "ExplorerDock",
+      Alignment = Alignment.Left,
+      Proportion = 0.23,
+      VisibleDockables = CreateList<IDockable>(),
+    };
+
+    InsertDockable(_main, _leftDock, 0);
+    InsertDockable(_main, new ProportionalDockSplitter(), 1);
+    return _leftDock;
   }
 
   /// <summary>Locates the Welcome Page even when the user has moved it into another dock.</summary>

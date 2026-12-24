@@ -96,6 +96,7 @@ public class DebuggerTests
     Assert.AreSame(originalDock, shell.Debugger.Owner);
     Assert.DoesNotContain(shell.Debugger, shell.Layout.HiddenDockables);
 
+    shell.DockFactory.ShowSolutionExplorer();
     var explorerDock = (IDock)shell.SolutionExplorer.Owner!;
     shell.DockFactory.MoveDockable(originalDock, explorerDock, shell.Debugger, shell.SolutionExplorer);
 

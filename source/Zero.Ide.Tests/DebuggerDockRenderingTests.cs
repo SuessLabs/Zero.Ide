@@ -48,6 +48,7 @@ public class DebuggerDockRenderingTests
       try
       {
         window.Show();
+        shell.DockFactory.ShowSolutionExplorer();
         debug.Raise(s => s.Changed += null, debug.Object,
           new DebugSnapshot(DebugState.Paused, "Breakpoint", Registers: [new("EAX", 42)]));
 

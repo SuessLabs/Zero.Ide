@@ -389,6 +389,7 @@ public partial class MainWindowViewModel
     if (!await TryCloseWorkspaceAsync(root))
       return;
 
+    DockFactory.HideSolutionExplorer();
     WelcomePageRequested?.Invoke();
     Status = $"Closed {root.Name}";
   }
@@ -593,7 +594,7 @@ public partial class MainWindowViewModel
     SolutionExplorer.LoadFolder(path);
     SetStartupProject(null, manifestOpen: false);
 
-    DockFactory.ShowExplorer();
+    DockFactory.ShowSolutionExplorer(activate: false);
     RecentWorkspaces.Record(path, isFolder: true);
 
     _events?.Publish(new WorkspaceOpenedEvent(path));
@@ -950,7 +951,7 @@ public partial class MainWindowViewModel
     SolutionExplorer.LoadManifest(path, workspace.Root);
 
     SetStartupProject(workspace.StartupProject, manifestOpen: true);
-    DockFactory.ShowExplorer();
+    DockFactory.ShowSolutionExplorer();
     RecentWorkspaces.Record(path, isFolder: false);
 
     _events?.Publish(new WorkspaceOpenedEvent(Path.GetDirectoryName(path)!));

@@ -13,6 +13,7 @@ using Dock.Model.Controls;
 using Dock.Model.Core;
 using Moq;
 using Prism.Commands;
+using Zero.Ide.Docking;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
@@ -246,6 +247,7 @@ public class DockingTests
 
       Assert.AreSequenceEqual(tabs, shell.Documents.ToArray());
       Assert.IsTrue(tabs[1].IsModified);
+      Assert.Contains(shell.SolutionExplorer, Descendants(shell.Layout));
       Assert.AreEqual(0, welcomeRequests);
       Assert.IsTrue(shell.HasBuildTarget);
 
@@ -255,6 +257,7 @@ public class DockingTests
 
       Assert.AreSequenceEqual(tabs, shell.Documents.ToArray());
       Assert.AreEqual(0, welcomeRequests);
+      Assert.Contains(shell.SolutionExplorer, Descendants(shell.Layout));
 
       dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), "Disk full"), Times.Once);
 
@@ -265,9 +268,11 @@ public class DockingTests
       Assert.IsEmpty(main.Writes);
       Assert.IsEmpty(shell.SolutionExplorer.Roots);
       Assert.AreEqual(1, welcomeRequests);
+      Assert.DoesNotContain(shell.SolutionExplorer, Descendants(shell.Layout));
+      Assert.DoesNotContain(item => item.Id == "ExplorerDock", Descendants(shell.Layout));
       Assert.AreSequenceEqual(solution
-        ? new[] { untitled, tabs[6] }
-        : new[] { untitled, tabs[4], tabs[5], tabs[6] },
+        ? [untitled, tabs[6]]
+        : [untitled, tabs[4], tabs[5], tabs[6]],
         shell.Documents.ToArray());
 
       dialogs.Verify(d => d.ConfirmSaveAsync(It.IsAny<string>()), Times.Exactly(6));
@@ -291,6 +296,8 @@ public class DockingTests
     Assert.HasCount(1, shell.Documents);
 
     var remaining = shell.ActiveDocument;
+    Assert.DoesNotContain(item => item.Id == "ExplorerDock", Descendants(shell.Layout));
+    await RunAsync(shell, shell.CmdShowSolutionExplorer);
 
     for (var index = 0; index < 3; index++)
     {
@@ -303,6 +310,43 @@ public class DockingTests
       Assert.AreEqual(Alignment.Left, ((IToolDock)shell.SolutionExplorer.Owner!).Alignment);
     }
   }
+
+  /// <summary>Opening an add-in or canceling New Project leaves Explorer hidden until a project is created.</summary>
+  [TestMethod]
+  public async Task ExplorerWaitsForProjectCreationAsync() => await HeadlessTest.RunAsync(async () =>
+  {
+    var fixture = Directory.CreateTempSubdirectory();
+    try
+    {
+      var path = Path.Combine(fixture.FullName, "App.zproj");
+      File.WriteAllText(path, """<Project><Entry Path="main.zasm"/></Project>""");
+      var dialogs = CreateDialogs();
+      dialogs.SetupSequence(d => d.ShowNewProjectAsync()).ReturnsAsync((string?)null).ReturnsAsync(path);
+      using var shell = CreateShell(dialogs);
+      var panel = new AddinTextPanel { Id = "Sample", Title = "Sample" };
+      shell.DockFactory.ShowAddinPanel(panel);
+      await RunAsync(shell, shell.CmdNewProject);
+      Assert.IsNull(shell.SolutionExplorer.Owner);
+      Assert.Contains(panel, Descendants(shell.Layout));
+
+      await RunAsync(shell, shell.CmdNewProject);
+      Assert.AreSame(panel.Owner, shell.SolutionExplorer.Owner);
+      Assert.AreSame(shell.SolutionExplorer, ((IToolDock)panel.Owner!).ActiveDockable);
+      Assert.ContainsSingle(item => item.Id == "ExplorerDock", Descendants(shell.Layout));
+
+      await RunAsync(shell, shell.CmdCloseSolution);
+      Assert.DoesNotContain(shell.SolutionExplorer, Descendants(shell.Layout));
+      Assert.AreSame(panel, ((IToolDock)panel.Owner!).ActiveDockable);
+
+      await shell.OpenWorkspaceFileAsync(path);
+      Assert.AreSame(panel.Owner, shell.SolutionExplorer.Owner);
+      Assert.ContainsSingle(item => item == shell.SolutionExplorer, Descendants(shell.Layout));
+    }
+    finally
+    {
+      fixture.Delete(true);
+    }
+  });
 
   [TestMethod]
   public async Task GroupCloseCancellationAndApplicationExitCheckEveryDirtyDocumentAsync()
@@ -414,6 +458,7 @@ public class DockingTests
 
       Assert.AreEqual(isFolder, shell.CmdCloseFolder.CanExecute());
       Assert.AreEqual(closeFolder ? 1 : 0, welcomeRequests);
+      Assert.AreEqual(!closeFolder, Descendants(shell.Layout).Contains(shell.SolutionExplorer));
       dialogs.Verify(d => d.ConfirmSaveAsync(It.IsAny<string>()), Times.Exactly(3));
     }
     finally
@@ -513,7 +558,7 @@ public class DockingTests
       source.File.Setup(f => f.OpenWriteAsync()).ReturnsAsync(() => source.NewWriteStream());
       await OpenFolderAsync();
       Assert.AreEqual("save before opening folder", source.WrittenText);
-      Assert.IsFalse(shell.Documents.Contains(tab));
+      Assert.DoesNotContain(tab, shell.Documents);
       Assert.AreEqual(folder, explorer.Roots.Single().Path);
       Assert.AreEqual(new RecentWorkspace(folder, true), shell.RecentWorkspaces.Items[0]);
       Assert.AreEqual(0, welcomeRequests);
@@ -684,7 +729,11 @@ public class DockingTests
 
       var welcomeRequests = 0;
       shell.WelcomePageRequested += () => welcomeRequests++;
+      Assert.IsNull(shell.SolutionExplorer.Owner);
+
       await shell.OpenWorkspaceFileAsync(current);
+      Assert.ContainsSingle(item => item == shell.SolutionExplorer, Descendants(shell.Layout));
+
       await RunAsync(shell, shell.CmdOpen);
 
       var tab = shell.ActiveDocument!;
@@ -721,7 +770,7 @@ public class DockingTests
       await shell.OpenWorkspaceFileAsync(destination);
       Assert.AreEqual("save before switching", source.WrittenText);
       Assert.AreEqual(destination, shell.SolutionExplorer.Roots.Single().Path);
-      Assert.IsFalse(shell.Documents.Contains(tab));
+      Assert.DoesNotContain(tab, shell.Documents);
       Assert.AreEqual(0, welcomeRequests);
     }
     finally

@@ -595,6 +595,7 @@ public class AddinIntegrationTests
 
       try
       {
+        DockTabBehavior.Register();
         window = new Views.MainWindow { Addins = host };
         window.Show();
         Dispatcher.UIThread.RunJobs();
