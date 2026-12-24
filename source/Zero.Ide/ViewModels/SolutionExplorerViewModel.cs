@@ -210,6 +210,7 @@ public sealed class SolutionExplorerViewModel : Tool
       if (!SetProperty(ref _selectedNode, value))
         return;
 
+      OnPropertyChanged(nameof(ActiveProjectDirectory));
       OnPropertyChanged(nameof(IsSolutionSelected));
       OnPropertyChanged(nameof(IsManifestSelected));
       OnPropertyChanged(nameof(CanSetStartupFile));
@@ -221,6 +222,19 @@ public sealed class SolutionExplorerViewModel : Tool
       OnPropertyChanged(nameof(CanDeleteItem));
       OnPropertyChanged(nameof(SaveManifestHeader));
       OnPropertyChanged(nameof(SaveSolutionAsHeader));
+    }
+  }
+
+  /// <summary>Resolves project rows, project files, and project folders to the owning manifest directory.</summary>
+  internal string? ActiveProjectDirectory
+  {
+    get
+    {
+      if (_manifestPath is null || SelectedNode is not { } node || node.IsSolution)
+        return _workspacePath;
+
+      var project = node.IsProject ? node : node.ProjectOwner ?? (node.IsDirectory ? FindProject(node) : null);
+      return project?.DirectoryPath ?? _workspacePath;
     }
   }
 
@@ -459,6 +473,7 @@ public sealed class SolutionExplorerViewModel : Tool
     if (root is not null)
       Roots.Add(root);
 
+    OnPropertyChanged(nameof(ActiveProjectDirectory));
     OnPropertyChanged(nameof(CanCloseManifest));
     OnPropertyChanged(nameof(CloseManifestHeader));
     OnPropertyChanged(nameof(IsFolderOpen));
