@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Zero.Ide.Extensibility;
 
-namespace Zero.Ide.Addins.ZeroCompiler;
+namespace Zero.Ide.Addins.ZeroLanguage;
 
 /// <summary>Provides completion and instruction help for Zero Assembly source files.</summary>
 public sealed class ZasmIntelliSenseProvider : IEditorIntelliSenseProvider

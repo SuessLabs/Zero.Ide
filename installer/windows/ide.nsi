@@ -134,6 +134,15 @@ Section "Zero IDE and Zero CLI (required)" Core
   SetOutPath "$INSTDIR"
   File /r "${STAGE}\ide\*"
 
+  ; Retire the previous bundled language packages on upgrades to avoid duplicate extensions.
+  ReadRegStr $0 HKLM "Software\SuessLabs\Zero\Ide" "InstallLocation"
+  ${If} $0 == $INSTDIR
+    Delete "$INSTDIR\ide\Nsis.addin.xml"
+    Delete "$INSTDIR\ide\ZeroCompiler.addin.xml"
+    Delete "$INSTDIR\ide\Zero.Ide.Addins.Nsis.dll"
+    Delete "$INSTDIR\ide\Zero.Ide.Addins.ZeroCompiler.dll"
+  ${EndIf}
+
   CreateDirectory "$SMPROGRAMS\SuessLabs Zero"
   SetOutPath "$INSTDIR\ide"
   

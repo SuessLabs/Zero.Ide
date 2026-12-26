@@ -6,8 +6,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Xml.Linq;
 using Zero.Ide.Addins;
-using Zero.Ide.Addins.Nsis;
-using Zero.Ide.Addins.ZeroCompiler;
+using Zero.Ide.Addins.NsisLanguage;
+using Zero.Ide.Addins.ZeroLanguage;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Services;
 

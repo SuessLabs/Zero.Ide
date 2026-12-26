@@ -17,7 +17,7 @@ namespace Zero.Ide.Addins;
 /// <summary>Manages the IDE's add-in packages and repository cache.</summary>
 public sealed class AddinManagement : IDisposable
 {
-  private const string CompilerId = "Zero.Ide.Addins.ZeroCompiler";
+  private const string ZeroLanguageId = "Zero.Ide.Addins.ZeroLanguage";
   private const string DefaultRepositoryTitle = "Zero IDE Extensions Repository";
   private const string MainRepositoryFile = $"main.{RepositoryExt}";
   private const string RepositoryDefaultAddinManagerVer = "0.5.0";
@@ -69,7 +69,7 @@ public sealed class AddinManagement : IDisposable
 
       entries.Add(new AddinManagerEntry(SetupService.GetAddinHeader(addin), addin)
       {
-        CanToggle = addin.Description.CanDisable && id != CompilerId,
+        CanToggle = addin.Description.CanDisable && id != ZeroLanguageId,
         CanUninstall = canUninstall,
       });
     }
@@ -203,7 +203,7 @@ public sealed class AddinManagement : IDisposable
   }
 
   private bool CanUninstall(Addin? addin) => addin is not null && addin.Description.CanUninstall &&
-    Addin.GetIdName(addin.Id) != CompilerId && IsChildPath(_setup.InstallDirectory, addin.AddinFile);
+    Addin.GetIdName(addin.Id) != ZeroLanguageId && IsChildPath(_setup.InstallDirectory, addin.AddinFile);
 
   private string GetRepositoryUrl(string channel, string platform = RepositoryDefaultPlatform, string addinMngrVer = RepositoryDefaultAddinManagerVer) =>
     $"{RepositoryUrlRoot}/{channel}/{platform}/{addinMngrVer}/{MainRepositoryFile}";

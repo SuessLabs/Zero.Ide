@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 using Zero.Assembly;
 using Zero.Ide.Extensibility;
 
-namespace Zero.Ide.Addins.ZeroCompiler;
+namespace Zero.Ide.Addins.ZeroLanguage;
 
 internal static class ZasmOperandCompletion
 {

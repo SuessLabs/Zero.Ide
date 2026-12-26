@@ -19,9 +19,9 @@
     <Project Path="Addins/Zero.Ide.Addins.Git/Zero.Ide.Addins.Git.csproj" />
     <Project Path="Addins/Zero.Ide.Addins.Sample/Zero.Ide.Addins.Sample.csproj" />
     <Project Path="Addins/Zero.Ide.Addins.WelcomeNews/Zero.Ide.Addins.WelcomeNews.csproj" />
-    <Project Path="Addins/Zero.Ide.Addins.Nsis/Zero.Ide.Addins.Nsis.csproj" />
+    <Project Path="Addins/Zero.Ide.Addins.NsisLanguage/Zero.Ide.Addins.NsisLanguage.csproj" />
     <Project Path="Addins/Zero.Ide.Addins.Pomodoro/Zero.Ide.Addins.Pomodoro.csproj" />
-    <Project Path="Addins/Zero.Ide.Addins.ZeroCompiler/Zero.Ide.Addins.ZeroCompiler.csproj" />
+    <Project Path="Addins/Zero.Ide.Addins.ZeroLanguage/Zero.Ide.Addins.ZeroLanguage.csproj" />
   </Folder>
   <Folder Name="/Dependencies/">
     <Project Path="../libs/ZeroCompiler/source/Zero/Zero.csproj" />

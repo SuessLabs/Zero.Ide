@@ -6,6 +6,32 @@ title: Zero IDE Add-ins
 
 Zero IDE makes use of the Lite.Addins library, a hard-fork of the vererable Mono.Addins, making improvements upon the legacy system.
 
+## Add-in naming conventions
+
+Use `Zero.Ide.Addins.{Name}{Suffix}` for specialized add-ins. Choose one suffix based on the main capability the add-in provides. The suffix is a naming convention. Lite.Addins discovers contributions through manifest extension points.
+
+| Suffix | Primary responsibility | Example |
+| --- | --- | --- |
+| `Language` | Syntax highlighting, IntelliSense, and language support | `Zero.Ide.Addins.NsisLanguage` |
+| `Project` | Project file format, workspace structure, and build configuration | `Zero.Ide.Addins.STM32Project` |
+| `Toolchain` | Compiler, assembler, linker, or build tool integration | `Zero.Ide.Addins.ArmGccToolchain` |
+| `Database` | Connections, schemas, queries, and SQL dialect support | `Zero.Ide.Addins.SQLiteDatabase` |
+| `Debugger` | Debug sessions and debugger integration | `Zero.Ide.Addins.GdbDebugger` |
+| `Designer` | Visual editors and design surfaces | `Zero.Ide.Addins.FormDesigner` |
+
+Keep the folder under `source/Addins/`, project name, assembly name, root namespace, and manifest add-in ID identical. Name the manifest after the final segment, including its suffix. Use a readable display name in the Add-in Manager.
+
+| Bundled add-in ID and project name | Manifest | Display name |
+| --- | --- | --- |
+| `Zero.Ide.Addins.NsisLanguage` | [NsisLanguage.addin.xml](../../source/Addins/Zero.Ide.Addins.NsisLanguage/NsisLanguage.addin.xml) | NSIS Language |
+| `Zero.Ide.Addins.ZeroLanguage` | [ZeroLanguage.addin.xml](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/ZeroLanguage.addin.xml) | Zero Language |
+
+Each bundled language add-in contributes editor features, a project binding, a compiler provider, templates, and options from one assembly. Keep implementation classes descriptive, such as `NsisProjectBinding` and `ZeroCompilerProvider`. The term `Binding` identifies the project binding contract.
+
+Separate capabilities when another project can reuse them. For example, an STM32 project could share C and C++ language services with a desktop project while selecting an ARM toolchain. A documentation project could use Markdown support with different generators. A database project could pair SQL support with a database provider. These are examples of future add-ins.
+
+When renaming an add-in, update project references, manifest imports and class names, dependencies, and embedded resource lookups. Keep published extension IDs and settings keys stable so projects, templates, and preferences continue to work. External add-ins that depend on a renamed assembly must update their references and manifest dependencies.
+
 ## IDE Extension Points
 
 | Extension path                | Nodes               | Description |
@@ -33,16 +59,16 @@ Register Tools menu actions at `/Zero/Ide/Commands`. See [Shared IDE commands](i
 
 A compiled add-in implements `IProjectBinding` from `Zero.Ide.Extensibility` and registers it under `/Zero/Ide/ProjectBindings`. A binding describes one project format and selects a compiler by its registered ID. The IDE owns the `.zero` solution format, XML loading, relative path resolution and shared `File` membership.
 
-The ZeroCompiler manifest pairs these contributions.
+The Zero Language manifest pairs these contributions.
 
 ```xml
 <Extension path="/Zero/Ide/ProjectBindings">
   <ProjectBinding id="Zero.Ide.Project.ZeroCompiler"
-                  class="Zero.Ide.Addins.ZeroCompiler.ZeroProjectBinding" />
+                  class="Zero.Ide.Addins.ZeroLanguage.ZeroProjectBinding" />
 </Extension>
 <Extension path="/Zero/Ide/CompilerProviders">
   <CompilerProvider id="Zero.Ide.Compiler.Zero"
-                    class="Zero.Ide.Addins.ZeroCompiler.ZeroCompilerProvider" />
+                    class="Zero.Ide.Addins.ZeroLanguage.ZeroCompilerProvider" />
 </Extension>
 ```
 
@@ -66,11 +92,11 @@ The IDE indexes bindings once per registry. Suffix matching ignores case. Each p
 
 ## Tools > Options Pages
 
-Register an `IOptionsPageProvider` under `/Zero/Ide/OptionsPages` and match its `Key` to the project binding’s `OptionsKey`. The ZeroCompiler add-in uses this registration.
+Register an `IOptionsPageProvider` under `/Zero/Ide/OptionsPages` and match its `Key` to the project binding’s `OptionsKey`. The Zero Language add-in uses this registration.
 
 ```xml
 <Extension path="/Zero/Ide/OptionsPages">
-  <OptionsPage id="Zero.Ide.Options.ZeroCompiler" class="Zero.Ide.Addins.ZeroCompiler.ZeroCompilerOptions" />
+  <OptionsPage id="Zero.Ide.Options.ZeroCompiler" class="Zero.Ide.Addins.ZeroLanguage.ZeroCompilerOptions" />
 </Extension>
 ```
 
@@ -98,14 +124,14 @@ Keep the page's `Key` stable when changing its title or parent. Existing profile
 
 #### Language settings
 
-* ZeroCompiler provides **Tools > Options > Languages > Zero Compiler**. Its `Path` field uses `FilePatterns` for executable selection. The IDE reads older `[Compiler]` settings until Apply or OK writes `[Addin.Compiler]`. The new section takes precedence even when the path is cleared.
+* Zero Language provides **Tools > Options > Languages > Zero Compiler**. Its `Path` field uses `FilePatterns` for executable selection. The IDE reads older `[Compiler]` settings until Apply or OK writes `[Addin.Compiler]`. The new section takes precedence even when the path is cleared.
 * NSIS provides **Tools > Options > Languages > NSIS** and uses `BrowseFolder` to select the directory containing `makensis.exe` and saves the path under `[Addin.NSIS]`.
-* Use `IdeOption.DefaultValue` for an empty field and `IProjectBinding.DefaultCompilerPath` for builds before the user opens Options. ZeroCompiler looks for the CLI in the sibling `bin` directory in both cases. Return a validation message from `Validate` to prevent saving an invalid draft.
+* Use `IdeOption.DefaultValue` for an empty field and `IProjectBinding.DefaultCompilerPath` for builds before the user opens Options. Zero Language looks for the CLI in the sibling `bin` directory in both cases. Return a validation message from `Validate` to prevent saving an invalid draft.
 
 ### Editor extensions and syntax bundles
 
 The editor extension paths follow MonoDevelop's naming under `/Zero/Ide/`.
-The ZeroCompiler add-in registers IntelliSense for `.zasm` and `.zh` with a `Class` node
+The Zero Language add-in registers IntelliSense for `.zasm` and `.zh` with a `Class` node
 under `/Zero/Ide/TextEditorExtensions`. It registers an XSHD syntax bundle for
 `.zasm` and `.zh` with a `Bundle` node under `/Zero/Ide/Editor/Bundles`.
 Both node types identify a provider using the `class` attribute. Zero IDE

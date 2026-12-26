@@ -3,7 +3,7 @@
 
 using Zero.Ide.Extensibility;
 
-namespace Zero.Ide.Addins.ZeroCompiler;
+namespace Zero.Ide.Addins.Sample;
 
 /// <summary>Supplies the IDE with a custom Welcome Page.</summary>
 /// <remarks>Example of overriding the 'Welcom Page' with our own.</remarks>

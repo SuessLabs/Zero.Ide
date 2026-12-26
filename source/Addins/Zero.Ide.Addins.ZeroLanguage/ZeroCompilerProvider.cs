@@ -10,7 +10,7 @@ using Zero.Dbg;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Models;
 
-namespace Zero.Ide.Addins.ZeroCompiler;
+namespace Zero.Ide.Addins.ZeroLanguage;
 
 /// <summary>Builds ZASM with the configured Zero CLI and manages its executable and debug map artifacts.</summary>
 public sealed class ZeroCompilerProvider : ICompilerProvider

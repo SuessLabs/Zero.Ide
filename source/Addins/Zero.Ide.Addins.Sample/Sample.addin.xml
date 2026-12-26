@@ -15,8 +15,10 @@
     <Command id="Zero.Ide.Sample.ShowBuildMonitor" label="Build Monitor" insertbefore="Zero.Ide.Tools.Options" class="Zero.Ide.Addins.Sample.ShowBuildMonitorCommand" />
   </Extension>
 
-  <!-- Example for overriding Welcome Page -->
+  <!-- Uncomment the extension below to override the default Welcome Page. -->
+  <!--
   <Extension path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
     <Type id="Zero.Ide.WelcomePage.Zasm" class="Zero.Ide.Addins.Sample.WelcomePageProvider" />
   </Extension>
+  -->
 </Addin>

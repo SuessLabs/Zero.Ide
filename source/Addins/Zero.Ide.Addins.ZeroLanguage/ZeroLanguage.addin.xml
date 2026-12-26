@@ -1,11 +1,11 @@
-<Addin id="Zero.Ide.Addins.ZeroCompiler"
+<Addin id="Zero.Ide.Addins.ZeroLanguage"
        version="1.0"
-       name="Zero Compiler"
-       category="Build Tools"
+       name="Zero Language"
+       category="Languages"
        author="Damian Suess"
        description="Provides the Zero compiler, ZASM syntax highlighting, and ZASM IntelliSense.">
   <Runtime>
-    <Import assembly="Zero.Ide.Addins.ZeroCompiler.dll" />
+    <Import assembly="Zero.Ide.Addins.ZeroLanguage.dll" />
   </Runtime>
 
   <Dependencies>
@@ -28,26 +28,26 @@
 
   <!-- New Project Binding -->
   <Extension path="/Zero/Ide/ProjectBindings">
-    <ProjectBinding id="Zero.Ide.Project.ZeroCompiler" class="Zero.Ide.Addins.ZeroCompiler.ZeroProjectBinding" />
+    <ProjectBinding id="Zero.Ide.Project.ZeroCompiler" class="Zero.Ide.Addins.ZeroLanguage.ZeroProjectBinding" />
   </Extension>
 
   <!-- Options Page -->
   <Extension path="/Zero/Ide/OptionsPages">
-    <OptionsPage id="Zero.Ide.Options.ZeroCompiler" class="Zero.Ide.Addins.ZeroCompiler.ZeroCompilerOptions" />
+    <OptionsPage id="Zero.Ide.Options.ZeroCompiler" class="Zero.Ide.Addins.ZeroLanguage.ZeroCompilerOptions" />
   </Extension>
 
   <!-- Register ICompilerProvider for building projects -->
   <Extension path="/Zero/Ide/CompilerProviders">
-    <CompilerProvider id="Zero.Ide.Compiler.Zero" class="Zero.Ide.Addins.ZeroCompiler.ZeroCompilerProvider" />
+    <CompilerProvider id="Zero.Ide.Compiler.Zero" class="Zero.Ide.Addins.ZeroLanguage.ZeroCompilerProvider" />
   </Extension>
 
   <!-- Register IntelliSense -->
   <Extension path="/Zero/Ide/TextEditorExtensions">
-    <Class id="Zero.Ide.IntelliSense.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmIntelliSenseProvider" />
+    <Class id="Zero.Ide.IntelliSense.Zasm" class="Zero.Ide.Addins.ZeroLanguage.ZasmIntelliSenseProvider" />
   </Extension>
 
   <!-- Register Syntax Highlighting Bundles -->
   <Extension path="/Zero/Ide/Editor/Bundles">
-    <Bundle id="Zero.Ide.Highlighting.Zasm" class="Zero.Ide.Addins.ZeroCompiler.ZasmHighlighting" />
+    <Bundle id="Zero.Ide.Highlighting.Zasm" class="Zero.Ide.Addins.ZeroLanguage.ZasmHighlighting" />
   </Extension>
 </Addin>

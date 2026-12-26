@@ -7,7 +7,7 @@ using System.IO;
 using System.Xml.Linq;
 using Zero.Ide.Extensibility;
 
-namespace Zero.Ide.Addins.ZeroCompiler;
+namespace Zero.Ide.Addins.ZeroLanguage;
 
 /// <summary>Registers the Zero project format, compiler inputs and assembly debugger support.</summary>
 public sealed class ZeroProjectBinding : IProjectBinding

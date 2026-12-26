@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using Zero.Assembly;
 
-namespace Zero.Ide.Addins.ZeroCompiler;
+namespace Zero.Ide.Addins.ZeroLanguage;
 
 internal sealed record ZasmInstruction(
   string Mnemonic,

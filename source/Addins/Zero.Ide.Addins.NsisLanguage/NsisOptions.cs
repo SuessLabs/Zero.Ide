@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using Zero.Ide.Extensibility;
 
-namespace Zero.Ide.Addins.Nsis;
+namespace Zero.Ide.Addins.NsisLanguage;
 
 public sealed class NsisOptions : IOptionsPageProvider
 {
