@@ -9,7 +9,7 @@ using System.Xml.Linq;
 using Zero.Assembly;
 using Zero.Ide.Extensibility;
 
-namespace Zero.Ide.Addins.ZeroCompiler;
+namespace Zero.Ide.Addins.ZeroLanguage;
 
 /// <summary>Provides the ZASM and Zero header grammar for the editor.</summary>
 public sealed class ZasmHighlighting : IEditorSyntaxBundle
@@ -21,7 +21,7 @@ public sealed class ZasmHighlighting : IEditorSyntaxBundle
   /// <inheritdoc />
   public XmlReader OpenSyntax(bool darkTheme)
   {
-    using var stream = typeof(ZasmHighlighting).Assembly.GetManifestResourceStream("Zero.Ide.Addins.ZeroCompiler.Zasm.xshd")
+    using var stream = typeof(ZasmHighlighting).Assembly.GetManifestResourceStream("Zero.Ide.Addins.ZeroLanguage.Zasm.xshd")
       ?? throw new InvalidOperationException("The ZASM highlighting resource is missing.");
 
     var syntax = XDocument.Load(stream);

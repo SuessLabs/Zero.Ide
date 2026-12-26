@@ -19,7 +19,7 @@ using AvaloniaEdit.Rendering;
 using Zero.Assembly;
 using Zero.Compilation;
 using Zero.Ide.Addins;
-using Zero.Ide.Addins.ZeroCompiler;
+using Zero.Ide.Addins.ZeroLanguage;
 using Zero.Ide.Docking;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Highlighting;

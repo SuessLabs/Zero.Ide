@@ -7,7 +7,7 @@ using System.Reflection;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Highlighting;
 using Zero.Assembly;
-using Zero.Ide.Addins.ZeroCompiler;
+using Zero.Ide.Addins.ZeroLanguage;
 using Zero.Ide.Highlighting;
 
 namespace Zero.Ide.Tests;

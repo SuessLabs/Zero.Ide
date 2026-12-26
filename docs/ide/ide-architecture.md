@@ -51,9 +51,12 @@ source/
     Addins/                       # Lite.Addins host integration
   Zero.Ide.Extensibility/         # Public interfaces, events, and DTOs
   Addins/
-    Zero.Ide.Addins.Sample/
-    Zero.Ide.Addins.ZeroCompiler/
     Zero.Ide.Addins.Git/
+    Zero.Ide.Addins.NsisLanguage/
+    Zero.Ide.Addins.Pomodoro/
+    Zero.Ide.Addins.Sample/
+    Zero.Ide.Addins.WelcomeNews/
+    Zero.Ide.Addins.ZeroLanguage/
 ```
 
 The `Zero.Ide/Addins` folder holds the shell's Lite.Addins registration,
@@ -69,7 +72,7 @@ on the IDE executable or its internal view models.
 
 ## Add-ins
 
-[Zero IDE Add-ins](ide-addins.md) · [Shared IDE commands](ide-addins--commands.md)
+[Zero IDE Add-ins](ide-addins.md) · [Naming conventions](ide-addins.md#add-in-naming-conventions) · [Shared IDE commands](ide-addins--commands.md)
 
 ## Stored Data
 
@@ -125,9 +128,13 @@ git submodule update --init --recursive
 
 ## Built In Add-ins
 
-### Zero Compiler Add-in
+### Zero Language Add-in
 
-Zero compiler support ships as the default add-in.
+`Zero.Ide.Addins.ZeroLanguage` provides the default Zero project binding, compiler, templates, and ZASM editor services.
+
+### NSIS Language Add-in
+
+`Zero.Ide.Addins.NsisLanguage` provides NSIS projects, installer compilation, templates, and editor services for scripts, headers, and assembler files.
 
 ### Git Add-in
 

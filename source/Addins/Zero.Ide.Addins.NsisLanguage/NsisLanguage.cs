@@ -9,7 +9,7 @@ using System.Xml.Linq;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Models;
 
-namespace Zero.Ide.Addins.Nsis;
+namespace Zero.Ide.Addins.NsisLanguage;
 
 public sealed class NslLanguage : NsisLanguage
 {
@@ -21,10 +21,14 @@ public sealed class NslLanguage : NsisLanguage
 
 public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
 {
+  private const string CommentLine1 = ";";
+  private const string CommentLine2 = "#";
+  private const string CommentBlockStart = "/*";
+
   private static readonly List<EditorCompletionItem> Commands = LoadCommands();
   private static readonly List<EditorCompletionItem> NslCommands = LoadNslCommands();
   private static readonly List<EditorCompletionItem> Variables = LoadVariables();
-  private readonly bool _assembler;
+  private readonly bool _isAssembler;
 
   public NsisLanguage()
     : this(false)
@@ -33,15 +37,17 @@ public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
 
   protected NsisLanguage(bool assembler)
   {
-    _assembler = assembler;
-    FileExtensions = assembler ? [NsisProjectBinding.Assembler] : [NsisProjectBinding.Script, NsisProjectBinding.Header];
+    _isAssembler = assembler;
+    FileExtensions = assembler
+      ? [NsisProjectBinding.Assembler]
+      : [NsisProjectBinding.Script, NsisProjectBinding.Header];
   }
 
   public string FileExtension => FileExtensions[0];
 
   public IReadOnlyList<string> FileExtensions { get; }
 
-  private List<EditorCompletionItem> Instructions => _assembler ? NslCommands : Commands;
+  private List<EditorCompletionItem> Instructions => _isAssembler ? NslCommands : Commands;
 
   public EditorCompletionList? GetCompletions(EditorIntelliSenseQuery query)
   {
@@ -52,7 +58,7 @@ public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
     foreach (var span in comments)
     {
       var comment = line.AsSpan(span.Start, span.Length);
-      var singleLine = _assembler
+      var singleLine = _isAssembler
         ? comment.StartsWith("//")
         : comment.StartsWith(";") || comment.StartsWith("#");
 
@@ -69,13 +75,13 @@ public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
       end++;
 
     var variable = start < end && line[start] == '$';
-    if (!_assembler && !variable && !line.AsSpan(0, start).Trim().IsEmpty)
+    if (!_isAssembler && !variable && !line.AsSpan(0, start).Trim().IsEmpty)
       return null;
 
     return new EditorCompletionList(
       new EditorLineSpan(start, end - start),
       variable ? Variables : Instructions,
-      _assembler ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+      _isAssembler ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     static bool IsToken(char c) => char.IsLetterOrDigit(c) || c is '_' or '!' or '#' or '$';
   }
@@ -89,17 +95,18 @@ public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
       if (char.IsLetter(command.Text[0]))
         keywords.Add(new XElement(ns + "Word", command.Text));
 
-    var escape = _assembler ? @"\\" : @"\$\\";
+    var escape = _isAssembler ? @"\\" : @"\$\\";
+
     var syntax = XElement.Parse($$"""
-      <SyntaxDefinition name="{{(_assembler ? "nsL" : "NSIS")}}" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
-        <RuleSet ignoreCase="{{(_assembler ? "false" : "true")}}">
+      <SyntaxDefinition name="{{(_isAssembler ? "nsL" : "NSIS")}}" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+        <RuleSet ignoreCase="{{(_isAssembler ? "false" : "true")}}">
           <Span color="Comment" multiline="true" begin="/\*" end="\*/" />
-          <Span color="Comment" begin="{{(_assembler ? "//" : "[;#]")}}" />
+          <Span color="Comment" begin="{{(_isAssembler ? "//" : "[;#]")}}" />
           <Span color="String">
             <Begin>"(?:{{escape}}"|[^"])*"?|'(?:{{escape}}'|[^'])*'?|`(?:{{escape}}`|[^`])*`?</Begin>
             <End></End>
           </Span>
-          <Rule color="Directive">{{(_assembler ? @"\#" : "!")}}\w+</Rule>
+          <Rule color="Directive">{{(_isAssembler ? @"\#" : "!")}}\w+</Rule>
           <Rule color="Variable">\$(?:\{[^}]+\}|\([^)]+\)|\w+)</Rule>
           <Rule color="Label">[\w.]+(?=:)</Rule>
           <Rule color="Number">\b(?:0x[\da-f]+|\d+)\b</Rule>
@@ -127,7 +134,7 @@ public class NsisLanguage : IEditorSyntaxBundle, IEditorIntelliSenseProvider
   private static List<EditorCompletionItem> LoadCommands()
   {
     // Commands.txt contains the command signatures from MakeNSIS 3.11 /CMDHELP.
-    using var reader = new StreamReader(typeof(NsisLanguage).Assembly.GetManifestResourceStream("Zero.Ide.Addins.Nsis.Commands.txt")!);
+    using var reader = new StreamReader(typeof(NsisLanguage).Assembly.GetManifestResourceStream("Zero.Ide.Addins.NsisLanguage.Commands.txt")!);
     var items = new List<EditorCompletionItem>();
     while (reader.ReadLine() is { } signature)
     {

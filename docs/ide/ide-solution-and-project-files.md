@@ -97,7 +97,7 @@ On Windows, **F5** compiles the startup script and launches the installer specif
 
 Right-click an `.nsi` file in Solution Explorer and choose **Set as Startup File**. The script appears in bold and the IDE saves the change in the `.nsisproj` file. **F5** uses the new script immediately if its project is the startup project.
 
-Use exactly one `Startup` element with a project-relative script path. The equivalent attribute form is `<Startup Path="setup.nsi" />`. Additional `File` elements list files in Solution Explorer. The NSIS Add-In provides highlighting and IntelliSense for `.nsi`, `.nsh`, and `.nsl` files.
+Use exactly one `Startup` element with a project-relative script path. The equivalent attribute form is `<Startup Path="setup.nsi" />`. Additional `File` elements list files in Solution Explorer. The NSIS Language add-in provides highlighting and IntelliSense for `.nsi`, `.nsh`, and `.nsl` files.
 
 ## Zero Project (.ZPROJ)
 

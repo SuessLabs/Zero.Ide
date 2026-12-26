@@ -1,11 +1,11 @@
-<Addin id="Zero.Ide.Addins.Nsis"
+<Addin id="Zero.Ide.Addins.NsisLanguage"
        version="0.1"
-       name="NSIS Add-In"
-       category="Build Tools"
+       name="NSIS Language"
+       category="Languages"
        author="Damian Suess"
        description="Nullsoft Scriptable Install System compiler, syntax highlighting and IntelliSense.">
   <Runtime>
-    <Import assembly="Zero.Ide.Addins.Nsis.dll" />
+    <Import assembly="Zero.Ide.Addins.NsisLanguage.dll" />
   </Runtime>
 
   <Dependencies>
@@ -26,28 +26,28 @@
 
   <!-- Register ProjectBinding for NSIS projects -->
   <Extension path="/Zero/Ide/ProjectBindings">
-    <ProjectBinding id="Zero.Ide.Project.Nsis" class="Zero.Ide.Addins.Nsis.NsisProjectBinding" />
+    <ProjectBinding id="Zero.Ide.Project.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisProjectBinding" />
   </Extension>
 
   <!-- Register ICompilerProvider for building projects -->
   <Extension path="/Zero/Ide/CompilerProviders">
-    <CompilerProvider id="Zero.Ide.Compiler.Nsis" class="Zero.Ide.Addins.Nsis.NsisCompiler" />
+    <CompilerProvider id="Zero.Ide.Compiler.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisCompiler" />
   </Extension>
 
   <!-- Options Page -->
   <Extension path="/Zero/Ide/OptionsPages">
-    <OptionsPage id="Zero.Ide.Options.Nsis" class="Zero.Ide.Addins.Nsis.NsisOptions" />
+    <OptionsPage id="Zero.Ide.Options.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisOptions" />
   </Extension>
 
   <!-- Register IntelliSense -->
   <Extension path="/Zero/Ide/TextEditorExtensions">
-    <Class id="Zero.Ide.IntelliSense.Nsis" class="Zero.Ide.Addins.Nsis.NsisLanguage" />
-    <Class id="Zero.Ide.IntelliSense.Nsl" class="Zero.Ide.Addins.Nsis.NslLanguage" />
+    <Class id="Zero.Ide.IntelliSense.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
+    <Class id="Zero.Ide.IntelliSense.Nsl" class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
   </Extension>
 
   <!-- Register Syntax Highlighting Bundles -->
   <Extension path="/Zero/Ide/Editor/Bundles">
-    <Bundle id="Zero.Ide.Highlighting.Nsis" class="Zero.Ide.Addins.Nsis.NsisLanguage" />
-    <Bundle id="Zero.Ide.Highlighting.Nsl" class="Zero.Ide.Addins.Nsis.NslLanguage" />
+    <Bundle id="Zero.Ide.Highlighting.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
+    <Bundle id="Zero.Ide.Highlighting.Nsl" class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
   </Extension>
 </Addin>

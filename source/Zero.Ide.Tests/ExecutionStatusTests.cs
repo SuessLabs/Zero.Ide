@@ -15,7 +15,7 @@ using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
-using Zero.Ide.Addins.ZeroCompiler;
+using Zero.Ide.Addins.ZeroLanguage;
 
 namespace Zero.Ide.Tests;
 

@@ -7,7 +7,7 @@ using System.IO;
 using System.Xml.Linq;
 using Zero.Ide.Extensibility;
 
-namespace Zero.Ide.Addins.Nsis;
+namespace Zero.Ide.Addins.NsisLanguage;
 
 /// <summary>Registers installer projects and selects the configured NSIS compiler and installer runner.</summary>
 public sealed class NsisProjectBinding : IProjectBinding

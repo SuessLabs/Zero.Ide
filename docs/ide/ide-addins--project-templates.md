@@ -140,7 +140,7 @@ The design follows MonoDevelop's [template model](https://www.monodevelop.com/de
 
 ## Package templates with a compiled add-in
 
-The bundled ZeroCompiler example lives in `source/Addins/Zero.Ide.Addins.ZeroCompiler/`. Compare `ZeroCompiler.addin.xml` with `Templates/ZeroAsm/Console.xpt.xml` and `Templates/ZeroAsm/Console.xft.xml`. Preserve the manifest-relative paths in build and publish output, including the case of each directory.
+The bundled Zero Language example lives in `source/Addins/Zero.Ide.Addins.ZeroLanguage/`. Compare `ZeroLanguage.addin.xml` with `Templates/ZeroAsm/Console.xpt.xml` and `Templates/ZeroAsm/Console.xft.xml`. Preserve the manifest-relative paths in build and publish output, including the case of each directory.
 
 ```xml
 <ItemGroup>

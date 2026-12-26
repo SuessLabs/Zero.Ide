@@ -16,7 +16,7 @@ using Prism.Container.DryIoc;
 using Prism.Dialogs;
 using Prism.Ioc;
 using Zero.Ide.Addins;
-using Zero.Ide.Addins.ZeroCompiler;
+using Zero.Ide.Addins.ZeroLanguage;
 using Zero.Ide.Controls;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Models;
@@ -623,7 +623,7 @@ public class SettingsTests
     Assert.IsFalse(IdeThemes.IsDark(ThemeVariant.Light));
   }
 
-  /// <summary>Gets the executable field contributed by the packaged ZeroCompiler add-in.</summary>
+  /// <summary>Gets the executable field contributed by the packaged Zero Language add-in.</summary>
   /// <param name="options">Dialog containing discovered pages.</param>
   private static AddinOptionField CompilerField(OptionsDialogViewModel options) =>
     ((AddinOptionsViewModel)options.Categories.Single(c => c.Title == "Languages").Children.Single(c => c.Key == "Compiler").Page).Fields.Single();
