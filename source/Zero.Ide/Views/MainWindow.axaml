@@ -82,6 +82,21 @@
           </MenuItem.Icon>
         </MenuItem>
         <MenuItem Command="{Binding CmdOpenFolder}" Header="Open _Folder..." />
+
+        <Separator />
+
+        <MenuItem Command="{Binding CmdCloseDocument}"
+                  Header="_Close"
+                  InputGesture="Ctrl+W" />
+        <MenuItem Command="{Binding CmdCloseFolder}"
+                  Header="Close Folder"
+                  IsVisible="{Binding SolutionExplorer.IsFolderOpen}" />
+        <MenuItem Command="{Binding CmdCloseSolution}"
+                  Header="{Binding SolutionExplorer.CloseManifestHeader}"
+                  IsVisible="{Binding SolutionExplorer.CanCloseManifest}" />
+
+        <Separator />
+
         <MenuItem Command="{Binding CmdSave}"
                   Header="_Save"
                   InputGesture="Ctrl+S">
@@ -89,6 +104,7 @@
             <Path Classes="menu-icon" Data="{StaticResource IconSaveFile}" />
           </MenuItem.Icon>
         </MenuItem>
+
         <MenuItem Command="{Binding CmdSaveAs}"
                   Header="Save _As..."
                   InputGesture="Ctrl+Shift+S" />
@@ -104,15 +120,6 @@
         <MenuItem Command="{Binding CmdSaveSolutionAs}"
                   Header="{Binding SolutionExplorer.SaveSolutionAsHeader}"
                   IsVisible="{Binding SolutionExplorer.IsSolutionSelected}" />
-        <MenuItem Command="{Binding CmdCloseFolder}"
-                  Header="Close Folder"
-                  IsVisible="{Binding SolutionExplorer.IsFolderOpen}" />
-        <MenuItem Command="{Binding CmdCloseSolution}"
-                  Header="{Binding SolutionExplorer.CloseManifestHeader}"
-                  IsVisible="{Binding SolutionExplorer.CanCloseManifest}" />
-        <MenuItem Command="{Binding CmdCloseDocument}"
-                  Header="_Close"
-                  InputGesture="Ctrl+W" />
 
         <Separator />
 
