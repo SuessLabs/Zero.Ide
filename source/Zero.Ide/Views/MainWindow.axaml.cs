@@ -3,7 +3,6 @@
 
 using System;
 using System.Diagnostics;
-using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -64,11 +63,8 @@ public partial class MainWindow : Window
       if (!IsVisible || DataContext is not MainWindowViewModel viewModel)
         return;
 
-      if (path is not null &&
-          (viewModel.Workspaces.IsManifest(path) || viewModel.Workspaces.Bindings.FileType(Path.GetExtension(path)) != null))
-      {
+      if (!string.IsNullOrWhiteSpace(path))
         await viewModel.OpenWorkspaceFileAsync(path);
-      }
 
       if (IsVisible)
         await viewModel.CheckForUpdatesOnStartupAsync();

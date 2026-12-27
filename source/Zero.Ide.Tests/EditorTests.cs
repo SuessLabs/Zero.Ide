@@ -1,12 +1,16 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
+using System;
+using System.ComponentModel;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using Moq;
+using Prism.Commands;
 using Zero.Ide.Services;
+using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Tests;
@@ -110,39 +114,131 @@ public class EditorTests
   }
 
   [TestMethod]
-  public async Task SaveTruncatesOldContentsAndMarksDocumentSavedAsync()
+  public async Task SaveReplacesOldContentsAndMarksDocumentSavedAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var stream = new MemoryStream();
-    stream.Write(Encoding.UTF8.GetBytes("previous contents much longer than new contents"));
-    stream.Position = 0;
-    var file = new Mock<IStorageFile>();
-    file.SetupGet(f => f.Name).Returns("sample.zasm");
-    file.Setup(f => f.OpenWriteAsync()).ReturnsAsync(stream);
+    using var fixture = new TemporaryDirectory();
+    var path = Path.Combine(fixture.Path, "sample.zasm");
+    File.WriteAllText(path, "previous contents much longer than new contents");
+    var file = LocalTestFile.Create(path);
     var dialogs = new Mock<IEditorDialogService>();
     dialogs.Setup(d => d.ConfirmSaveAsync("Untitled")).ReturnsAsync(SaveChangesChoice.Save);
     dialogs.Setup(d => d.SaveFileAsync("Untitled")).ReturnsAsync(file.Object);
     var editor = new EditorViewModel { Text = "short" };
-    var shell = new MainWindowViewModel(editor, dialogs.Object);
+    using var shell = new MainWindowViewModel(editor, dialogs.Object);
     Assert.IsTrue(await shell.CanCloseAsync());
-    Assert.AreEqual("short", Encoding.UTF8.GetString(stream.ToArray()));
+    Assert.AreEqual("short", File.ReadAllText(path));
     Assert.IsFalse(editor.IsModified);
     Assert.AreEqual("sample.zasm — Zero IDE", shell.Title);
-  }
+  });
 
   [TestMethod]
-  public async Task FailedSavePreservesModifiedStateAndPreventsClosingAsync()
+  public async Task FailedWritePreservesOriginalFileAndModifiedStateAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var file = new Mock<IStorageFile>();
-    file.Setup(f => f.OpenWriteAsync()).ThrowsAsync(new IOException("Disk full"));
+    using var fixture = new TemporaryDirectory();
+    var path = Path.Combine(fixture.Path, "sample.zasm");
+    File.WriteAllText(path, "original contents");
+    var file = LocalTestFile.Create(path);
     var dialogs = new Mock<IEditorDialogService>();
-    dialogs.Setup(d => d.ConfirmSaveAsync("Untitled")).ReturnsAsync(SaveChangesChoice.Save);
-    dialogs.Setup(d => d.SaveFileAsync("Untitled")).ReturnsAsync(file.Object);
+    dialogs.Setup(d => d.GetLocalFileAsync(path)).ReturnsAsync(file.Object);
+    dialogs.Setup(d => d.ConfirmSaveAsync("sample.zasm")).ReturnsAsync(SaveChangesChoice.Save);
     dialogs.Setup(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>())).Returns(Task.CompletedTask);
-    var editor = new EditorViewModel { Text = "unsaved" };
-    var shell = new MainWindowViewModel(editor, dialogs.Object);
+    using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object);
+    await shell.OpenWorkspaceFileAsync(path);
+    // The unmatched surrogate fails encoding after the temporary file is opened.
+    shell.Editor.Text = new string('x', 4096) + "\uD800";
     Assert.IsFalse(await shell.CanCloseAsync());
-    Assert.IsTrue(editor.IsModified);
+    Assert.AreEqual("original contents", File.ReadAllText(path));
+    CollectionAssert.AreEqual(new[] { path }, Directory.GetFiles(fixture.Path));
+    Assert.IsTrue(shell.Editor.IsModified);
     Assert.IsFalse(shell.IsBusy);
-    dialogs.Verify(d => d.ShowMessageAsync("Unable to close document", "Disk full"), Times.Once);
+    dialogs.Verify(d => d.ShowMessageAsync("Unable to close document", It.IsAny<string>()), Times.Once);
+  });
+
+  [TestMethod]
+  [DataRow(false)]
+  [DataRow(true)]
+  public async Task ExternalChangesBlockSaveAndAllowSavingACopyAsync(bool deleted) => await HeadlessTest.RunAsync(async () =>
+  {
+    using var fixture = new TemporaryDirectory();
+    var path = Path.Combine(fixture.Path, "sample.txt");
+    var copy = Path.Combine(fixture.Path, "copy.txt");
+    File.WriteAllText(path, "original");
+    var timestamp = File.GetLastWriteTimeUtc(path);
+    var dialogs = new Mock<IEditorDialogService>();
+    dialogs.Setup(d => d.GetLocalFileAsync(path)).ReturnsAsync(LocalTestFile.Create(path).Object);
+    dialogs.Setup(d => d.ConfirmSaveAsync("sample.txt")).ReturnsAsync(SaveChangesChoice.Save);
+    dialogs.Setup(d => d.SaveFileAsync("sample.txt")).ReturnsAsync(LocalTestFile.Create(copy).Object);
+    dialogs.Setup(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>())).Returns(Task.CompletedTask);
+    using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object);
+    await shell.OpenWorkspaceFileAsync(path);
+    shell.Editor.Text = "editor edit";
+    if (deleted)
+      File.Delete(path);
+    else
+    {
+      File.WriteAllText(path, "external");
+      File.SetLastWriteTimeUtc(path, timestamp);
+    }
+
+    Assert.IsFalse(await shell.CanCloseAsync());
+    Assert.IsTrue(shell.Editor.IsModified);
+    dialogs.Verify(d => d.ShowMessageAsync("Unable to close document", It.Is<string>(m => m.Contains("changed on disk"))), Times.Once);
+    if (deleted)
+      Assert.IsFalse(File.Exists(path));
+    else
+      Assert.AreEqual("external", File.ReadAllText(path));
+
+    await SaveWithCommandAsync(shell, shell.CmdSaveAs);
+    Assert.AreEqual("editor edit", File.ReadAllText(copy));
+    Assert.IsFalse(shell.Editor.IsModified);
+  });
+
+  [TestMethod]
+  [DataRow(65001, false)]
+  [DataRow(65001, true)]
+  [DataRow(1200, true)]
+  [DataRow(1201, true)]
+  [DataRow(12000, true)]
+  [DataRow(12001, true)]
+  public async Task SavePreservesUnicodeEncodingAndPreambleAsync(int codePage, bool bom) => await HeadlessTest.RunAsync(async () =>
+  {
+    using var fixture = new TemporaryDirectory();
+    var path = Path.Combine(fixture.Path, "encoded.txt");
+    var encoding = bom ? Encoding.GetEncoding(codePage) : new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    File.WriteAllBytes(path, [.. encoding.GetPreamble(), .. encoding.GetBytes("original α")]);
+    var dialogs = new Mock<IEditorDialogService>();
+    dialogs.Setup(d => d.GetLocalFileAsync(path)).ReturnsAsync(LocalTestFile.Create(path).Object);
+    using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object);
+    await shell.OpenWorkspaceFileAsync(path);
+    Assert.AreEqual("original α", shell.Editor.Text);
+
+    foreach (var text in new[] { "updated ✦", "saved again β" })
+    {
+      shell.Editor.Text = text;
+      await SaveWithCommandAsync(shell, shell.CmdSave);
+      byte[] expected = [.. encoding.GetPreamble(), .. encoding.GetBytes(text)];
+      CollectionAssert.AreEqual(expected, File.ReadAllBytes(path));
+      Assert.IsFalse(shell.Editor.IsModified);
+    }
+  });
+
+  private static async Task SaveWithCommandAsync(MainWindowViewModel shell, DelegateCommand command)
+  {
+    var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    PropertyChangedEventHandler changed = (_, e) =>
+    {
+      if (e.PropertyName == nameof(shell.IsBusy) && !shell.IsBusy)
+        completed.TrySetResult();
+    };
+    shell.PropertyChanged += changed;
+    try
+    {
+      command.Execute();
+      await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+    finally
+    {
+      shell.PropertyChanged -= changed;
+    }
   }
 }

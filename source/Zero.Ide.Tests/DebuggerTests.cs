@@ -17,6 +17,28 @@ namespace Zero.Ide.Tests;
 public class DebuggerTests
 {
   [TestMethod]
+  public async Task CancelingApplicationCloseKeepsDebuggerRunningAsync()
+  {
+    var session = new Mock<IDebugSession>();
+    var dialogs = new Mock<IEditorDialogService>();
+    dialogs.SetupSequence(d => d.ConfirmSaveAsync("Untitled"))
+      .ReturnsAsync(SaveChangesChoice.Cancel)
+      .ReturnsAsync(SaveChangesChoice.Discard);
+    using var shell = new MainWindowViewModel(new EditorViewModel { Text = "unsaved" }, dialogs.Object, debugSession: session.Object);
+    session.Setup(s => s.StopAsync())
+      .Callback(() => session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Exited, "Exited")))
+      .Returns(Task.CompletedTask);
+    session.Raise(s => s.Changed += null, session.Object, new DebugSnapshot(DebugState.Running, "Running"));
+
+    Assert.IsFalse(await shell.CanCloseAsync());
+    Assert.IsTrue(shell.IsDebugRunning);
+    session.Verify(s => s.StopAsync(), Times.Never);
+
+    Assert.IsTrue(await shell.CanCloseAsync());
+    session.Verify(s => s.StopAsync(), Times.Once);
+  }
+
+  [TestMethod]
   public void BreakpointsFollowEditsAndToggleAtTheSameLine()
   {
     var editor = new EditorViewModel();
