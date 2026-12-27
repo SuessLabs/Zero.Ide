@@ -6,10 +6,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
+using AvaloniaEdit.Document;
+using AvaloniaEdit.Highlighting;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.NsisLanguage;
 using Zero.Ide.Addins.ZeroLanguage;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Highlighting;
+using Zero.Ide.IntelliSense;
 using Zero.Ide.Services;
 
 namespace Zero.Ide.Tests;
@@ -75,6 +79,10 @@ public class ProjectBindingTests
     Assert.AreEqual("text/x-nsis", types.FindForFile("include/common.nsh")?.Id);
     Assert.AreEqual("text/x-nsl", types.FindForFile("setup.nsl")?.Id);
     Assert.IsTrue(types.FindForFile("main.zasm")!.IsText);
+    Assert.AreEqual("application/xml", types.FindForFile("settings.XML")?.Id);
+    Assert.AreEqual("text/plain", types.FindForFile("notes.TXT")?.Id);
+    CollectionAssert.AreEqual(new[] { "application/xml", "text/plain" },
+      types.GetInheritanceChain("application/xml").ToArray());
     Assert.IsNull(types.FindForFile("unknown.unregistered"));
 
     var dialogs = new EditorDialogService(Moq.Mock.Of<Prism.Dialogs.IDialogService>(), host);
@@ -85,7 +93,11 @@ public class ProjectBindingTests
       filters.Single(item => item.Name == "NSIS scripts and headers").Patterns!.ToArray());
     CollectionAssert.AreEqual(new[] { "*.nsl" },
       filters.Single(item => item.Name == "NSIS installer language").Patterns!.ToArray());
-    foreach (var pattern in new[] { "*.zasm", "*.zh", "*.nsi", "*.nsh", "*.nsl", "*.txt", "*.zproj" })
+    CollectionAssert.AreEqual(new[] { "*.xml" },
+      filters.Single(item => item.Name == "XML document").Patterns!.ToArray());
+    CollectionAssert.AreEqual(new[] { "*.txt" },
+      filters.Single(item => item.Name == "Text file").Patterns!.ToArray());
+    foreach (var pattern in new[] { "*.zasm", "*.zh", "*.nsi", "*.nsh", "*.nsl", "*.xml", "*.txt", "*.zproj" })
       Assert.Contains(pattern, filters[0].Patterns!);
     Assert.AreEqual("Supported files", filters[0].Name);
     Assert.AreSame(Avalonia.Platform.Storage.FilePickerFileTypes.All, filters[^1]);
@@ -144,14 +156,12 @@ public class ProjectBindingTests
           <Extension path="/Zero/Ide/Editor/Bundles">
             <Bundle id="Zero.Ide.Tests.MimeBundle" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias, text/plain"
                     class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
-            <Bundle id="Zero.Ide.Tests.ChildMimeBundle" mimeTypes="text/x-test-child, application/xml"
+            <Bundle id="Zero.Ide.Tests.ChildMimeBundle" mimeTypes="text/x-test-child"
                     class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
           </Extension>
           <Extension path="/Zero/Ide/TextEditorExtensions">
             <Class id="Zero.Ide.Tests.MimeCompletion" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias, text/plain"
                    class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
-            <Class id="Zero.Ide.Tests.XmlMimeCompletion" mimeTypes="application/xml"
-                   class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
           </Extension>
         </Addin>
         """);
@@ -169,15 +179,22 @@ public class ProjectBindingTests
       Assert.IsNotNull(inheritedProvider);
       Assert.AreEqual(typeof(NsisLanguage), inheritedProvider.GetType());
 
-      Assert.IsInstanceOfType<NslLanguage>(host.GetEditorSyntaxBundleForFile("example.xml-fallback.zasm"));
-      Assert.IsInstanceOfType<NslLanguage>(host.GetEditorIntelliSenseProviderForFile("example.xml-fallback.zasm"));
+      var xmlBundle = host.GetEditorSyntaxBundleForFile("settings.XML");
+      Assert.IsInstanceOfType<XmlHighlighting>(xmlBundle);
+      Assert.AreSame(xmlBundle, host.GetEditorSyntaxBundleForFile("example.xml-fallback.zasm"));
+      VerifyXmlHighlighting(xmlBundle);
+      var xmlProvider = host.GetEditorIntelliSenseProviderForFile("settings.XML");
+      Assert.IsInstanceOfType<XmlIntelliSenseProvider>(xmlProvider);
+      Assert.AreSame(xmlProvider, host.GetEditorIntelliSenseProviderForFile("example.xml-fallback.zasm"));
+      var closing = xmlProvider.GetCompletions(new EditorIntelliSenseQuery("<root><item/></", 15, [], false));
+      Assert.AreEqual("root", closing?.Items.Single().Text);
       Assert.AreEqual(typeof(NsisLanguage), host.GetEditorSyntaxBundleForFile("example.xml-explicit.zasm")?.GetType());
       Assert.AreEqual(typeof(NsisLanguage), host.GetEditorIntelliSenseProviderForFile("example.xml-explicit.zasm")?.GetType());
 
       var registry = host.GetMimeTypes();
-      CollectionAssert.AreEqual(new[] { "application/x-test+XML", "application/xml" },
+      CollectionAssert.AreEqual(new[] { "application/x-test+XML", "application/xml", "text/plain" },
         registry.GetInheritanceChain("application/x-test+XML").ToArray());
-      CollectionAssert.AreEqual(new[] { "application/x-unregistered+xml", "application/xml" },
+      CollectionAssert.AreEqual(new[] { "application/x-unregistered+xml", "application/xml", "text/plain" },
         registry.GetInheritanceChain("application/x-unregistered+xml").ToArray());
       CollectionAssert.AreEqual(new[] { "text/x-test-child", "TEXT/X-TEST-PARENT", "text/x-test-setup" },
         registry.GetInheritanceChain("text/x-test-child").ToArray());
@@ -200,6 +217,32 @@ public class ProjectBindingTests
     finally
     {
       directory.Delete(true);
+    }
+  }
+
+  private static void VerifyXmlHighlighting(IEditorSyntaxBundle bundle)
+  {
+    const string xml = """
+      <?xml version="1.0"?>
+      <root key='x>y &amp; &#65; &#x42;'>text</root>
+      <!-- comment
+      continued -->
+      <![CDATA[<node>]]>
+      """;
+
+    foreach (var darkTheme in new[] { true, false })
+    {
+      var definition = EditorHighlighting.GetDefinition(bundle, darkTheme);
+      Assert.IsNotNull(definition);
+      using var highlighter = new DocumentHighlighter(new TextDocument(xml), definition);
+      Assert.Contains("Directive", highlighter.HighlightLine(1).Sections.Select(section => section.Color.Name));
+      var elementColors = highlighter.HighlightLine(2).Sections.Select(section => section.Color.Name).ToArray();
+      foreach (var color in new[] { "Tag", "Attribute", "String", "Entity" })
+        Assert.Contains(color, elementColors);
+      Assert.AreEqual(3, elementColors.Count(color => color == "Entity"));
+
+      Assert.Contains("Comment", highlighter.HighlightLine(4).Sections.Select(section => section.Color.Name));
+      Assert.Contains("CData", highlighter.HighlightLine(5).Sections.Select(section => section.Color.Name));
     }
   }
 

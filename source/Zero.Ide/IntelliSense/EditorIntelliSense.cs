@@ -120,6 +120,7 @@ internal sealed class EditorIntelliSense
     var query = ReadQuery(document, line, highlighter, offset) with
     {
       DocumentText = document.Text,
+      DocumentOffset = offset,
       ReadProjectEntryText = _readProjectEntryText,
       IsHover = isHover,
     };

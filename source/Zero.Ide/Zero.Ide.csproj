@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <Folder Include="Models\" />
+    <EmbeddedResource Include="Highlighting/Xml.xshd" LogicalName="Zero.Ide.Highlighting.Xml.xshd" />
     <AvaloniaResource Include="Assets\**" Exclude="Assets\zero-logo.legacy.ico" />
     <AvaloniaResource Include="../../installer/windows/file-icons/*.ico" Link="Assets/FileIcons/%(Filename)%(Extension)" />
     <ProjectReference Include="$(ZeroCompilerSourceRoot)/Zero/Zero.csproj" />

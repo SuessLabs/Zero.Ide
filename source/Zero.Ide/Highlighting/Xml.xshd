@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SyntaxDefinition name="XML" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Tag" foreground="#85C7F2" />
+  <Color name="Attribute" foreground="#D7BA7D" />
+  <Color name="String" foreground="#CE9178" />
+  <Color name="Comment" foreground="#6A9955" />
+  <Color name="CData" foreground="#4EC9B0" />
+  <Color name="Directive" foreground="#C586C0" />
+  <Color name="Entity" foreground="#DCDCAA" />
+  <RuleSet>
+    <Span color="Comment" multiline="true" begin="&lt;!--" end="--&gt;" />
+    <Span color="CData" multiline="true" begin="&lt;!\[CDATA\[" end="\]\]&gt;" />
+    <Span color="Directive" multiline="true" begin="&lt;\?" end="\?&gt;" />
+    <Span color="Directive" multiline="true" begin="&lt;!DOCTYPE\b" end="&gt;">
+      <RuleSet>
+        <Span multiline="true" begin="\[" end="\]">
+          <RuleSet>
+            <Span begin="&quot;" end="&quot;" />
+            <Span begin="'" end="'" />
+            <Span multiline="true" begin="&lt;!--" end="--&gt;" />
+          </RuleSet>
+        </Span>
+        <Span begin="&quot;" end="&quot;" />
+        <Span begin="'" end="'" />
+      </RuleSet>
+    </Span>
+    <Span multiline="true" ruleSet="Attributes">
+      <Begin color="Tag">&lt;/?[\p{L}_:][\p{L}\p{N}\p{M}_.:\-]*</Begin>
+      <End color="Tag">/?&gt;</End>
+    </Span>
+    <Import ruleSet="Entities" />
+  </RuleSet>
+  <RuleSet name="Attributes">
+    <Span color="String" multiline="true" ruleSet="Entities" begin="&quot;" end="&quot;" />
+    <Span color="String" multiline="true" ruleSet="Entities" begin="'" end="'" />
+    <Rule color="Attribute">[\p{L}_:][\p{L}\p{N}\p{M}_.:\-]*(?=\s*=)</Rule>
+  </RuleSet>
+  <RuleSet name="Entities">
+    <Rule color="Entity">&amp;(?:\#[0-9]+|\#x[0-9a-fA-F]+|[\p{L}_:][\p{L}\p{N}\p{M}_.:\-]*);</Rule>
+  </RuleSet>
+</SyntaxDefinition>
