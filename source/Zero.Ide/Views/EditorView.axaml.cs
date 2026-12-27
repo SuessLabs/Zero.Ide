@@ -2,7 +2,6 @@
 // See the LICENSE file in the project root for more information.
 
 using System.ComponentModel;
-using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -59,8 +58,8 @@ public partial class EditorView : UserControl
     Editor.Options.CutCopyWholeLine = false;
     Editor.Options.HighlightCurrentLine = true;
     _intelliSense = new EditorIntelliSense(Editor, () =>
-      FileExtension is { Length: > 0 } extension
-        ? _addins?.GetEditorIntelliSenseProvider(extension)
+      _viewModel?.FileName is { Length: > 0 } fileName
+        ? _addins?.GetEditorIntelliSenseProviderForFile(fileName)
         : null, () => _viewModel?.ReadProjectEntryText?.Invoke());
 
     ActualThemeVariantChanged += (_, _) => UpdateHighlighting();
@@ -70,8 +69,6 @@ public partial class EditorView : UserControl
   }
 
   public TextEditor Editor => SourceEditor;
-
-  private string? FileExtension => Path.GetExtension(_viewModel?.FileName);
 
   protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
   {
@@ -172,8 +169,8 @@ public partial class EditorView : UserControl
 
   private void UpdateHighlighting()
   {
-    var bundle = FileExtension is { Length: > 0 } extension
-      ? _addins?.GetEditorSyntaxBundle(extension)
+    var bundle = _viewModel?.FileName is { Length: > 0 } fileName
+      ? _addins?.GetEditorSyntaxBundleForFile(fileName)
       : null;
 
     Editor.SyntaxHighlighting = bundle is null

@@ -27,8 +27,8 @@ public sealed class AddinHost : IDisposable
   private readonly Lazy<ProjectWorkspaceLoader> _workspaces;
 
   private bool _disposed;
-  private Dictionary<string, IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
-  private Dictionary<string, IEditorSyntaxBundle>? _editorSyntaxBundles;
+  private EditorProviders<IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
+  private EditorProviders<IEditorSyntaxBundle>? _editorSyntaxBundles;
   private Dictionary<string, FileTemplate[]>? _fileTemplates;
   private MimeTypeRegistry? _mimeTypes;
   private bool _registryScanned;
@@ -111,8 +111,8 @@ public sealed class AddinHost : IDisposable
     }
 
     _active.Clear();
-    _editorIntelliSenseProviders?.Clear();
-    _editorSyntaxBundles?.Clear();
+    _editorIntelliSenseProviders = null;
+    _editorSyntaxBundles = null;
 
     if (!_engine.IsInitialized)
       return;
@@ -157,23 +157,20 @@ public sealed class AddinHost : IDisposable
   }
 
   /// <summary>Finds the IntelliSense provider registered for a file extension, including its leading dot.</summary>
-  public IEditorIntelliSenseProvider? GetEditorIntelliSenseProvider(string extension)
-  {
-    EnsureDefaultRegistry();
+  public IEditorIntelliSenseProvider? GetEditorIntelliSenseProvider(string extension) =>
+    GetEditorIntelliSenseProviders().ByExtension.GetValueOrDefault(extension);
 
-    _editorIntelliSenseProviders ??= ReadEditorExtensions<IEditorIntelliSenseProvider>(
-      AddinPath.IdeTextEditorExtensions, static provider => provider.FileExtensions);
-    return _editorIntelliSenseProviders.GetValueOrDefault(extension);
-  }
+  /// <summary>Finds the IntelliSense provider for a filename using its MIME type and extension.</summary>
+  public IEditorIntelliSenseProvider? GetEditorIntelliSenseProviderForFile(string fileName) =>
+    FindEditorProviderForFile(GetEditorIntelliSenseProviders(), fileName);
 
   /// <summary>Finds the syntax bundle registered for a file extension, including its leading dot.</summary>
-  public IEditorSyntaxBundle? GetEditorSyntaxBundle(string extension)
-  {
-    EnsureDefaultRegistry();
+  public IEditorSyntaxBundle? GetEditorSyntaxBundle(string extension) =>
+    GetEditorSyntaxBundles().ByExtension.GetValueOrDefault(extension);
 
-    _editorSyntaxBundles ??= ReadEditorExtensions<IEditorSyntaxBundle>(AddinPath.IdeEditorBundles, static bundle => bundle.FileExtensions);
-    return _editorSyntaxBundles.GetValueOrDefault(extension);
-  }
+  /// <summary>Finds the syntax bundle for a filename using its MIME type and extension.</summary>
+  public IEditorSyntaxBundle? GetEditorSyntaxBundleForFile(string fileName) =>
+    FindEditorProviderForFile(GetEditorSyntaxBundles(), fileName);
 
   /// <summary>Lists named file outputs available for standalone or project creation.</summary>
   public IReadOnlyList<FileTemplate> GetFileTemplates()
@@ -386,17 +383,47 @@ public sealed class AddinHost : IDisposable
     return commands;
   }
 
-  private Dictionary<string, T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)
+  private T? FindEditorProviderForFile<T>(EditorProviders<T> providers, string fileName) where T : class
+  {
+    if (providers.ByMimeType.Count > 0 && GetMimeTypes().FindForFile(fileName) is { } mimeType &&
+        providers.ByMimeType.TryGetValue(mimeType.Id, out var provider))
+      return provider;
+
+    var extension = Path.GetExtension(fileName);
+    return extension.Length > 0 ? providers.ByExtension.GetValueOrDefault(extension) : null;
+  }
+
+  private EditorProviders<IEditorIntelliSenseProvider> GetEditorIntelliSenseProviders()
+  {
+    EnsureDefaultRegistry();
+    return _editorIntelliSenseProviders ??= ReadEditorExtensions<IEditorIntelliSenseProvider>(
+      AddinPath.IdeTextEditorExtensions, static provider => provider.FileExtensions);
+  }
+
+  private EditorProviders<IEditorSyntaxBundle> GetEditorSyntaxBundles()
+  {
+    EnsureDefaultRegistry();
+    return _editorSyntaxBundles ??= ReadEditorExtensions<IEditorSyntaxBundle>(
+      AddinPath.IdeEditorBundles, static bundle => bundle.FileExtensions);
+  }
+
+  private EditorProviders<T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)
     where T : class
   {
-    var extensions = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
+    var providers = new EditorProviders<T>();
     foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
     {
       try
       {
-        if (node.CreateInstance() is T extension)
-          foreach (var fileExtension in getFileExtensions(extension))
-            extensions.TryAdd(fileExtension, extension);
+        if (node.CreateInstance() is not T provider)
+          continue;
+
+        foreach (var fileExtension in getFileExtensions(provider))
+          providers.ByExtension.TryAdd(fileExtension, provider);
+
+        if (node is EditorProviderNode editorNode)
+          foreach (var mimeType in editorNode.MimeTypes.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            providers.ByMimeType.TryAdd(mimeType, provider);
       }
       catch (Exception ex)
       {
@@ -404,7 +431,14 @@ public sealed class AddinHost : IDisposable
       }
     }
 
-    return extensions;
+    return providers;
+  }
+
+  private sealed class EditorProviders<T> where T : class
+  {
+    internal Dictionary<string, T> ByExtension { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    internal Dictionary<string, T> ByMimeType { get; } = new(StringComparer.OrdinalIgnoreCase);
   }
 
   /// <summary>Shares the file definitions used by both dialogs for the lifetime of the registry.</summary>

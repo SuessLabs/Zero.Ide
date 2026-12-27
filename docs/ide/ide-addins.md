@@ -134,9 +134,13 @@ The editor extension paths follow MonoDevelop's naming under `/Zero/Ide/`.
 The Zero Language add-in registers IntelliSense for `.zasm` and `.zh` with a `Class` node
 under `/Zero/Ide/TextEditorExtensions`. It registers an XSHD syntax bundle for
 `.zasm` and `.zh` with a `Bundle` node under `/Zero/Ide/Editor/Bundles`.
-Both node types identify a provider using the `class` attribute. Zero IDE
-selects providers by file extension and loads the bundle's definition for the
-current theme.
+Both node types identify a provider using the `class` attribute. To select a
+provider by MIME type, add `mimeTypes="text/x-zasm"` to its `Class` or `Bundle`
+node. Use a comma-separated list for multiple types. Register the filename
+patterns under `/Zero/Ide/Core/MimeTypes`. The editor resolves the full filename
+against those patterns, then falls back to the provider's `FileExtensions`
+when the MIME type has no provider for that feature. The editor loads the syntax
+bundle's definition for the current theme.
 
 ZASM operand suggestions use the document's `#TARGET` directive and the
 instruction's operand position. A file without a directive can use the selected

@@ -91,6 +91,64 @@ public class ProjectBindingTests
     Assert.AreSame(Avalonia.Platform.Storage.FilePickerFileTypes.All, filters[^1]);
   }
 
+  /// <summary>Checks MIME provider lookup and compatibility with extension-only registrations.</summary>
+  [TestMethod]
+  public void EditorProvidersMatchMimePatternsAndFallBackToFileExtensions()
+  {
+    var directory = Directory.CreateTempSubdirectory("zero-editor-mime-");
+    try
+    {
+      var packages = directory.CreateSubdirectory("packages");
+      File.WriteAllText(Path.Combine(packages.FullName, "EditorMimeTest.addin.xml"), """
+        <Addin id="Zero.Ide.Tests.EditorMime" version="1.0">
+          <Dependencies>
+            <Addin id="Zero.Ide" version="1.0" />
+            <Addin id="Zero.Ide.Addins.NsisLanguage" version="0.1" />
+          </Dependencies>
+          <Extension path="/Zero/Ide/Core/MimeTypes">
+            <MimeType id="text/x-test-setup">
+              <File pattern="InstallerDefinition" />
+              <File pattern="*.setup.zasm" />
+            </MimeType>
+            <MimeType id="text/x-test-unhandled">
+              <File pattern="*.unhandled.zasm" />
+            </MimeType>
+            <MimeType id="text/x-test-setup-alias">
+              <File pattern="*.setupalias" />
+            </MimeType>
+          </Extension>
+          <Extension path="/Zero/Ide/Editor/Bundles">
+            <Bundle id="Zero.Ide.Tests.MimeBundle" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias"
+                    class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
+          </Extension>
+          <Extension path="/Zero/Ide/TextEditorExtensions">
+            <Class id="Zero.Ide.Tests.MimeCompletion" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias"
+                   class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
+          </Extension>
+        </Addin>
+        """);
+
+      using var host = new AddinHost();
+      host.Discover(Path.Combine(directory.FullName, "registry"), AppContext.BaseDirectory, packages.FullName);
+      foreach (var file in new[] { "installerdefinition", "build/Example.Setup.Zasm", "example.setupalias" })
+      {
+        Assert.IsInstanceOfType<NsisLanguage>(host.GetEditorSyntaxBundleForFile(file));
+        Assert.IsInstanceOfType<NsisLanguage>(host.GetEditorIntelliSenseProviderForFile(file));
+      }
+
+      Assert.IsInstanceOfType<ZasmHighlighting>(host.GetEditorSyntaxBundleForFile("example.unhandled.zasm"));
+      Assert.IsInstanceOfType<ZasmIntelliSenseProvider>(host.GetEditorIntelliSenseProviderForFile("example.unhandled.zasm"));
+      Assert.IsInstanceOfType<ZasmHighlighting>(host.GetEditorSyntaxBundle(".ZASM"));
+      Assert.IsInstanceOfType<ZasmIntelliSenseProvider>(host.GetEditorIntelliSenseProvider(".ZASM"));
+      Assert.IsNull(host.GetEditorSyntaxBundleForFile("unknown.unregistered"));
+      Assert.IsNull(host.GetEditorIntelliSenseProviderForFile("unknown.unregistered"));
+    }
+    finally
+    {
+      directory.Delete(true);
+    }
+  }
+
   /// <summary>Proves an independent binding can replace both bundled formats without fallback rules in the host.</summary>
   [TestMethod]
   public void CustomBindingLoadsProjectsAndDiscoversLooseSources()
