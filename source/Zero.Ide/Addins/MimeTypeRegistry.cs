@@ -36,6 +36,7 @@ internal sealed record MimeTypeRegistration(string Id, string Description, bool 
 
 internal sealed class MimeTypeRegistry
 {
+  private const string ApplicationXml = "application/xml";
   private const string PlainText = "text/plain";
   private readonly Dictionary<string, string> _baseTypes = new(StringComparer.OrdinalIgnoreCase);
 
@@ -59,7 +60,8 @@ internal sealed class MimeTypeRegistry
         else
           Trace.TraceWarning($"Ignoring invalid base MIME type '{baseType}' for '{node.Id}'.");
       }
-      else if (node.IsText && !string.Equals(node.Id, PlainText, StringComparison.OrdinalIgnoreCase))
+      else if (node.IsText && !HasXmlSuffix(node.Id) &&
+               !string.Equals(node.Id, PlainText, StringComparison.OrdinalIgnoreCase))
       {
         implicitTextTypes.Add(node.Id);
       }
@@ -101,17 +103,22 @@ internal sealed class MimeTypeRegistry
   internal IEnumerable<string> GetInheritanceChain(string mimeType)
   {
     yield return mimeType;
-    if (!_baseTypes.TryGetValue(mimeType, out var parent))
+    var parent = GetBaseType(mimeType);
+    if (parent is null)
       yield break;
 
     var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { mimeType };
-    while (visited.Add(parent))
+    while (parent is not null && visited.Add(parent))
     {
       yield return parent;
-      if (!_baseTypes.TryGetValue(parent, out parent))
-        yield break;
+      parent = GetBaseType(parent);
     }
   }
+
+  private string? GetBaseType(string mimeType) =>
+    _baseTypes.GetValueOrDefault(mimeType) ?? (HasXmlSuffix(mimeType) ? ApplicationXml : null);
+
+  private static bool HasXmlSuffix(string mimeType) => mimeType.EndsWith("+xml", StringComparison.OrdinalIgnoreCase);
 
   private static bool IsValidMimeType(string value) =>
     MediaTypeHeaderValue.TryParse(value, out var mimeType) && mimeType.Parameters.Count == 0 && !value.Contains('*');

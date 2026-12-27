@@ -125,6 +125,12 @@ public class ProjectBindingTests
             <MimeType id="text/x-test-plain-fallback" isText="true">
               <File pattern="*.plain-fallback.zasm" />
             </MimeType>
+            <MimeType id="application/x-test+XML" isText="true">
+              <File pattern="*.xml-fallback.zasm" />
+            </MimeType>
+            <MimeType id="application/x-test-explicit+xml" baseType="text/x-test-setup">
+              <File pattern="*.xml-explicit.zasm" />
+            </MimeType>
             <MimeType id="text/x-test-nontext" isText="false">
               <File pattern="*.nontext.zasm" />
             </MimeType>
@@ -138,12 +144,14 @@ public class ProjectBindingTests
           <Extension path="/Zero/Ide/Editor/Bundles">
             <Bundle id="Zero.Ide.Tests.MimeBundle" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias, text/plain"
                     class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
-            <Bundle id="Zero.Ide.Tests.ChildMimeBundle" mimeTypes="text/x-test-child"
+            <Bundle id="Zero.Ide.Tests.ChildMimeBundle" mimeTypes="text/x-test-child, application/xml"
                     class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
           </Extension>
           <Extension path="/Zero/Ide/TextEditorExtensions">
             <Class id="Zero.Ide.Tests.MimeCompletion" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias, text/plain"
                    class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
+            <Class id="Zero.Ide.Tests.XmlMimeCompletion" mimeTypes="application/xml"
+                   class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
           </Extension>
         </Addin>
         """);
@@ -161,7 +169,16 @@ public class ProjectBindingTests
       Assert.IsNotNull(inheritedProvider);
       Assert.AreEqual(typeof(NsisLanguage), inheritedProvider.GetType());
 
+      Assert.IsInstanceOfType<NslLanguage>(host.GetEditorSyntaxBundleForFile("example.xml-fallback.zasm"));
+      Assert.IsInstanceOfType<NslLanguage>(host.GetEditorIntelliSenseProviderForFile("example.xml-fallback.zasm"));
+      Assert.AreEqual(typeof(NsisLanguage), host.GetEditorSyntaxBundleForFile("example.xml-explicit.zasm")?.GetType());
+      Assert.AreEqual(typeof(NsisLanguage), host.GetEditorIntelliSenseProviderForFile("example.xml-explicit.zasm")?.GetType());
+
       var registry = host.GetMimeTypes();
+      CollectionAssert.AreEqual(new[] { "application/x-test+XML", "application/xml" },
+        registry.GetInheritanceChain("application/x-test+XML").ToArray());
+      CollectionAssert.AreEqual(new[] { "application/x-unregistered+xml", "application/xml" },
+        registry.GetInheritanceChain("application/x-unregistered+xml").ToArray());
       CollectionAssert.AreEqual(new[] { "text/x-test-child", "TEXT/X-TEST-PARENT", "text/x-test-setup" },
         registry.GetInheritanceChain("text/x-test-child").ToArray());
       CollectionAssert.AreEqual(new[] { "text/x-test-cycle", "text/x-test-cycle-parent" },

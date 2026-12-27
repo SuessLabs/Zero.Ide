@@ -139,8 +139,9 @@ provider by MIME type, add `mimeTypes="text/x-zasm"` to its `Class` or `Bundle`
 node. Use a comma-separated list for multiple types. Register the filename
 patterns under `/Zero/Ide/Core/MimeTypes`. The editor resolves the full filename
 against those patterns. Set `baseType="text/x-zasm"` on a `MimeType` to inherit
-providers from that parent. With `isText="true"` and no `baseType`, the parent
-defaults to `text/plain`. Parent types can be declared without filename patterns.
+providers from that parent. Without a `baseType`, MIME IDs ending in `+xml`
+default to `application/xml`. Other types with `isText="true"` default to
+`text/plain`. Parent types can be declared without filename patterns.
 For each feature, the editor checks the matched MIME type, then its parents
 from nearest to farthest, then the provider's `FileExtensions`.
 The editor loads the syntax bundle's definition for the current theme.
