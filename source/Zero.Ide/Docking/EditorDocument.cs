@@ -3,6 +3,7 @@
 
 using System;
 using System.ComponentModel;
+using System.Text;
 using Avalonia.Platform.Storage;
 using Dock.Model.Mvvm.Controls;
 using Zero.Ide.ViewModels;
@@ -40,6 +41,10 @@ public sealed class EditorDocument : Document, IDisposable
       Editor.LocalFilePath = value?.TryGetLocalPath();
     }
   }
+
+  internal Encoding FileEncoding { get; set; } = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
+  internal byte[]? SavedContentsHash { get; set; }
 
   public void Dispose()
   {

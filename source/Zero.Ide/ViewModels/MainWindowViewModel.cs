@@ -391,12 +391,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     try
     {
-      if (_debugSession is not null) await _debugSession.StopAsync();
-      var canClose = await ConfirmSaveAsync();
-      if (canClose)
-        DockFactory.ApproveApplicationClose();
+      if (!await ConfirmSaveAsync())
+        return false;
 
-      return canClose;
+      if (_debugSession is not null)
+        await _debugSession.StopAsync();
+
+      DockFactory.ApproveApplicationClose();
+      return true;
     }
     catch (Exception ex)
     {
@@ -918,13 +920,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       }
     }
 
-    await using var stream = await file.OpenReadAsync();
-    using var reader = new StreamReader(stream);
-    var text = await reader.ReadToEndAsync();
+    var (text, encoding, contentsHash) = await EditorFile.ReadAsync(file);
 
     var editor = new EditorViewModel(_settings);
     editor.Load(text, file.Name);
-    AddDocument(new EditorDocument(editor) { File = file });
+    AddDocument(new EditorDocument(editor) { File = file, FileEncoding = encoding, SavedContentsHash = contentsHash });
     Status = $"Opened {file.Name}";
   }
 
@@ -988,7 +988,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private async Task<bool> SaveAsync(EditorDocument document, bool saveAs)
   {
     var editor = document.Editor;
-    var file = saveAs || document.File is null ? await _dialogs.SaveFileAsync(editor.FileName) : document.File;
+    var currentPath = document.File?.TryGetLocalPath();
+    var file = saveAs || currentPath is null ? await _dialogs.SaveFileAsync(editor.FileName) : document.File;
 
     if (file is null)
       return false;
@@ -1005,15 +1006,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       editor.TrimTrailingWhitespace();
 
     var text = editor.Text;
-
-    await using (var stream = await file.OpenWriteAsync())
-    {
-      stream.SetLength(0);
-      await using var writer = new StreamWriter(stream);
-      await writer.WriteAsync(text);
-    }
+    var path = file.TryGetLocalPath()
+      ?? throw new IOException("Choose a local file to save your changes.");
+    var sameFile = string.Equals(currentPath, path, comparison);
+    var contentsHash = await EditorFile.WriteAsync(path, text, document.FileEncoding,
+      sameFile ? document.SavedContentsHash : null);
 
     document.File = file;
+    document.SavedContentsHash = contentsHash;
     editor.MarkSaved(file.Name, text);
     Status = $"Saved {file.Name}";
 

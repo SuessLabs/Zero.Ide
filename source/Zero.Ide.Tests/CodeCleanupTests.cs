@@ -3,12 +3,12 @@
 
 using System;
 using System.IO;
-using System.Text;
 using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using Moq;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
+using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Tests;
@@ -48,18 +48,16 @@ public class CodeCleanupTests
   [DataRow(true, false)]
   [DataRow(true, true)]
   [DataRow(false, false)]
-  public async Task SaveCommandsRespectCleanupPreferenceAsync(bool enabled, bool saveAs)
+  public async Task SaveCommandsRespectCleanupPreferenceAsync(bool enabled, bool saveAs) => await HeadlessTest.RunAsync(async () =>
   {
     const string original = "  mov eax, 1  \r\n\tret\t";
     var expected = enabled ? "  mov eax, 1\r\n\tret" : original;
     var editor = CreateEditor(enabled);
     editor.Load(original, "sample.zasm");
 
-    var stream = new MemoryStream();
-    var file = new Mock<IStorageFile>();
-
-    file.SetupGet(f => f.Name).Returns("sample.zasm");
-    file.Setup(f => f.OpenWriteAsync()).ReturnsAsync(stream);
+    using var fixture = new TemporaryDirectory();
+    var path = Path.Combine(fixture.Path, "sample.zasm");
+    var file = LocalTestFile.Create(path);
 
     var dialogs = new Mock<IEditorDialogService>();
     dialogs.Setup(d => d.SaveFileAsync("sample.zasm")).ReturnsAsync(file.Object);
@@ -75,7 +73,7 @@ public class CodeCleanupTests
     (saveAs ? shell.CmdSaveAs : shell.CmdSave).Execute();
     await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-    Assert.AreEqual(expected, Encoding.UTF8.GetString(stream.ToArray()));
+    Assert.AreEqual(expected, File.ReadAllText(path));
     Assert.AreEqual(expected, editor.Text);
     Assert.IsFalse(editor.IsModified);
 
@@ -85,7 +83,7 @@ public class CodeCleanupTests
       Assert.AreEqual(original, editor.Text);
       Assert.IsTrue(editor.IsModified);
     }
-  }
+  });
 
   [TestMethod]
   public async Task CancelledSaveDoesNotCleanDocumentAsync()
@@ -109,8 +107,8 @@ public class CodeCleanupTests
     var editor = CreateEditor(true);
     editor.Text = "ret \t";
 
-    var file = new Mock<IStorageFile>();
-    file.Setup(f => f.OpenWriteAsync()).ThrowsAsync(new IOException("Disk full"));
+    using var fixture = new TemporaryDirectory();
+    var file = LocalTestFile.Create(Path.Combine(fixture.Path, "missing-folder", "sample.zasm"));
 
     var dialogs = new Mock<IEditorDialogService>();
     dialogs.Setup(d => d.ConfirmSaveAsync("Untitled")).ReturnsAsync(SaveChangesChoice.Save);

@@ -20,6 +20,7 @@ using Zero.Ide.Docking;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
+using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Tests;
@@ -30,9 +31,10 @@ public class BuildTests
   [TestMethod]
   [DataRow(true)]
   [DataRow(false)]
-  public async Task BuildAndRunDoesNotLaunchAfterFailureOrSaveCancellationAsync(bool cancelSave)
+  public async Task BuildAndRunDoesNotLaunchAfterFailureOrSaveCancellationAsync(bool cancelSave) => await HeadlessTest.RunAsync(async () =>
   {
-    var file = CreateFile("sample.zasm");
+    using var fixture = new TemporaryDirectory();
+    var file = LocalTestFile.Create(Path.Combine(fixture.Path, "sample.zasm"));
     var compiler = new Mock<ICompilerService>();
     compiler.Setup(c => c.BuildAsync(
       compilerPath: It.IsAny<string>(),
@@ -50,12 +52,13 @@ public class BuildTests
     await ExecuteAsync(shell, shell.CmdBuildAndRun);
     runner.Verify(r => r.Run(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     Assert.AreEqual(cancelSave ? "Idle" : "Build failure", shell.BuildStatus);
-  }
+  });
 
   [TestMethod]
-  public async Task BuildAndRunLaunchesOnlyAfterSuccessfulCompilationAsync()
+  public async Task BuildAndRunLaunchesOnlyAfterSuccessfulCompilationAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var file = CreateFile("sample.zasm");
+    using var fixture = new TemporaryDirectory();
+    var file = LocalTestFile.Create(Path.Combine(fixture.Path, "sample.zasm"));
     var compiler = new Mock<ICompilerService>(MockBehavior.Strict);
     var runner = new Mock<IProgramRunner>(MockBehavior.Strict);
     var sequence = new MockSequence();
@@ -73,15 +76,16 @@ public class BuildTests
     Assert.AreEqual("Idle", shell.BuildStatus);
     Assert.IsFalse(shell.IsBusy);
     Assert.Contains("Started", shell.Status);
-  }
+  });
 
   [TestMethod]
-  public async Task BuildSavesCurrentTextAndTransitionsFromBuildingToIdleAsync()
+  public async Task BuildSavesCurrentTextAndTransitionsFromBuildingToIdleAsync() => await HeadlessTest.RunAsync(async () =>
   {
     var editor = CreateEditor();
     editor.Text = "ret \t";
 
-    var file = CreateFile("sample.ZASM");
+    using var fixture = new TemporaryDirectory();
+    var file = LocalTestFile.Create(Path.Combine(fixture.Path, "sample.ZASM"));
     var dialogs = CreateDialogs(file.Object);
     var compiler = new Mock<ICompilerService>();
     var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -117,7 +121,7 @@ public class BuildTests
     Assert.Contains("Compiled sample", shell.BuildOutput);
 
     compiler.Verify(c => c.BuildAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Once);
-  }
+  });
 
   [TestMethod]
   public async Task CancellingSavePreventsCompilationAsync()
@@ -183,9 +187,10 @@ public class BuildTests
   }
 
   [TestMethod]
-  public async Task CompilerLaunchExceptionBecomesBuildFailureAsync()
+  public async Task CompilerLaunchExceptionBecomesBuildFailureAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var file = CreateFile("sample.zasm");
+    using var fixture = new TemporaryDirectory();
+    var file = LocalTestFile.Create(Path.Combine(fixture.Path, "sample.zasm"));
     var dialogs = CreateDialogs(file.Object);
     var compiler = new Mock<ICompilerService>();
 
@@ -199,7 +204,7 @@ public class BuildTests
     Assert.IsFalse(shell.IsBuilding);
     Assert.IsFalse(shell.IsBusy);
     Assert.Contains("could not start", shell.BuildOutput);
-  }
+  });
 
   [TestMethod]
   public void ContainerInjectsCompilerServiceIntoBuildCommands()
@@ -301,9 +306,10 @@ public class BuildTests
       });
 
   [TestMethod]
-  public async Task FailedBuildDisplaysDiagnosticsAndSuccessfulRetryClearsFailureAsync()
+  public async Task FailedBuildDisplaysDiagnosticsAndSuccessfulRetryClearsFailureAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var file = CreateFile("sample.zasm");
+    using var fixture = new TemporaryDirectory();
+    var file = LocalTestFile.Create(Path.Combine(fixture.Path, "sample.zasm"));
     var dialogs = CreateDialogs(file.Object);
     var compiler = new Mock<ICompilerService>();
 
@@ -331,7 +337,7 @@ public class BuildTests
     dialogs.Verify(d => d.SaveFileAsync(It.IsAny<string>()), Times.Once);
     await ExecuteAsync(shell, shell.CmdClean);
     compiler.Verify(c => c.Clean(file.Object.Path.LocalPath, "Debug"), Times.Once);
-  }
+  });
 
   [TestMethod]
   public async Task MissingCompilerExplainsHowToConfigureItAsync()
@@ -349,9 +355,10 @@ public class BuildTests
   }
 
   [TestMethod]
-  public async Task RunFailurePreservesSuccessfulBuildDiagnosticsAndAllowsRetryAsync()
+  public async Task RunFailurePreservesSuccessfulBuildDiagnosticsAndAllowsRetryAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var file = CreateFile("sample.zasm");
+    using var fixture = new TemporaryDirectory();
+    var file = LocalTestFile.Create(Path.Combine(fixture.Path, "sample.zasm"));
     var compiler = new Mock<ICompilerService>();
     compiler.Setup(c => c.BuildAsync(
       It.IsAny<string>(),
@@ -380,13 +387,13 @@ public class BuildTests
     Assert.AreEqual("Idle", shell.BuildStatus);
     Assert.IsFalse(shell.HasRunFailed);
     runner.Verify(r => r.Run(It.IsAny<string>(), It.IsAny<string>()), Times.Once);
-  }
+  });
 
   [TestMethod]
-  public async Task SaveFailurePreventsCompilerInvocationAsync()
+  public async Task SaveFailurePreventsCompilerInvocationAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var file = CreateFile("sample.zasm");
-    file.Setup(f => f.OpenWriteAsync()).ThrowsAsync(new IOException("Disk full"));
+    using var fixture = new TemporaryDirectory();
+    var file = LocalTestFile.Create(Path.Combine(fixture.Path, "missing-folder", "sample.zasm"));
 
     var compiler = new Mock<ICompilerService>();
     var editor = CreateEditor();
@@ -397,10 +404,10 @@ public class BuildTests
 
     Assert.AreEqual("Build failure", shell.BuildStatus);
     Assert.IsTrue(editor.IsModified);
-    Assert.Contains("Disk full", shell.BuildOutput);
+    Assert.Contains("missing-folder", shell.BuildOutput);
 
     compiler.Verify(c => c.BuildAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
-  }
+  });
 
   /// <summary>Verifies folder export, startup persistence, solution copies, closing, and the reopened solution's F5 target.</summary>
   [TestMethod]
@@ -435,8 +442,8 @@ public class BuildTests
           var dialogs = CreateDialogs(null);
 
           dialogs.Setup(d => d.OpenFolderAsync()).ReturnsAsync(folder);
-          dialogs.Setup(d => d.SaveSolutionFileAsync("workspace.zero", folder)).ReturnsAsync(CreateFile(solution).Object);
-          dialogs.Setup(d => d.SaveSolutionFileAsync("Workspace.zero", folder)).ReturnsAsync(CreateFile(copy).Object);
+          dialogs.Setup(d => d.SaveSolutionFileAsync("workspace.zero", folder)).ReturnsAsync(LocalTestFile.Create(solution).Object);
+          dialogs.Setup(d => d.SaveSolutionFileAsync("Workspace.zero", folder)).ReturnsAsync(LocalTestFile.Create(copy).Object);
 
           var settings = Mock.Of<ISettingsService>(s => s.Ide == IdeSettings.Default);
           Mock.Get(settings).Setup(s => s.ReadAddinOptions("Compiler")).Returns(new Dictionary<string, string> { ["Path"] = "compiler" });
@@ -529,9 +536,10 @@ public class BuildTests
       });
 
   [TestMethod]
-  public async Task UnregisteredSourceIsRejectedBeforeCompilerInvocationAsync()
+  public async Task UnregisteredSourceIsRejectedBeforeCompilerInvocationAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var file = CreateFile("sample.txt");
+    using var fixture = new TemporaryDirectory();
+    var file = LocalTestFile.Create(Path.Combine(fixture.Path, "sample.txt"));
     var compiler = new Mock<ICompilerService>();
     var shell = new MainWindowViewModel(CreateEditor(), CreateDialogs(file.Object).Object, compilerService: compiler.Object);
 
@@ -540,7 +548,7 @@ public class BuildTests
     Assert.AreEqual("Build failure", shell.BuildStatus);
     Assert.Contains("No compiler is registered for '.txt'", shell.BuildOutput);
     compiler.Verify(c => c.BuildAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
-  }
+  });
 
   /// <summary>Checks that opening and closing a workspace toggles only the Welcome Page.</summary>
   /// <param name="fileName">Manifest to open after testing a failed load.</param>
@@ -631,15 +639,6 @@ public class BuildTests
     settings.Setup(s => s.ReadAddinOptions("Compiler")).Returns(new Dictionary<string, string> { ["Path"] = "compiler" });
 
     return new EditorViewModel(settings.Object);
-  }
-
-  private static Mock<IStorageFile> CreateFile(string name)
-  {
-    var file = new Mock<IStorageFile>();
-    file.SetupGet(f => f.Name).Returns(name);
-    file.SetupGet(f => f.Path).Returns(new Uri(Path.Combine(Path.GetTempPath(), name)));
-    file.Setup(f => f.OpenWriteAsync()).ReturnsAsync(() => new MemoryStream());
-    return file;
   }
 
   private static async Task ExecuteAsync(MainWindowViewModel shell, DelegateCommand command)

@@ -431,6 +431,7 @@ public class AddinIntegrationTests
   [DataRow("Example Project.zproj", true)]
   [DataRow("Example Assembly.ZASM", false)]
   [DataRow("Example Source.zsrc", false)]
+  [DataRow("Example Notes.txt", false)]
   public async Task StartupFileOpensInTheAppropriateViewAsync(string fileName, bool isWorkspace)
   {
     await HeadlessTest.RunAsync(async () =>
