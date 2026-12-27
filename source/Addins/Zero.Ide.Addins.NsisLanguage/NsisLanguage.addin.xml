@@ -51,13 +51,13 @@
 
   <!-- Register IntelliSense -->
   <Extension path="/Zero/Ide/TextEditorExtensions">
-    <Class id="Zero.Ide.IntelliSense.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
-    <Class id="Zero.Ide.IntelliSense.Nsl" class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
+    <Class id="Zero.Ide.IntelliSense.Nsis" mimeTypes="text/x-nsis" class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
+    <Class id="Zero.Ide.IntelliSense.Nsl" mimeTypes="text/x-nsl" class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
   </Extension>
 
   <!-- Register Syntax Highlighting Bundles -->
   <Extension path="/Zero/Ide/Editor/Bundles">
-    <Bundle id="Zero.Ide.Highlighting.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
-    <Bundle id="Zero.Ide.Highlighting.Nsl" class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
+    <Bundle id="Zero.Ide.Highlighting.Nsis" mimeTypes="text/x-nsis" class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
+    <Bundle id="Zero.Ide.Highlighting.Nsl" mimeTypes="text/x-nsl" class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
   </Extension>
 </Addin>

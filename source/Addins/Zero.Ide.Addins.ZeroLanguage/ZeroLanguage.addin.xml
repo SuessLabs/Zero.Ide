@@ -50,11 +50,11 @@
 
   <!-- Register IntelliSense -->
   <Extension path="/Zero/Ide/TextEditorExtensions">
-    <Class id="Zero.Ide.IntelliSense.Zasm" class="Zero.Ide.Addins.ZeroLanguage.ZasmIntelliSenseProvider" />
+    <Class id="Zero.Ide.IntelliSense.Zasm" mimeTypes="text/x-zasm" class="Zero.Ide.Addins.ZeroLanguage.ZasmIntelliSenseProvider" />
   </Extension>
 
   <!-- Register Syntax Highlighting Bundles -->
   <Extension path="/Zero/Ide/Editor/Bundles">
-    <Bundle id="Zero.Ide.Highlighting.Zasm" class="Zero.Ide.Addins.ZeroLanguage.ZasmHighlighting" />
+    <Bundle id="Zero.Ide.Highlighting.Zasm" mimeTypes="text/x-zasm" class="Zero.Ide.Addins.ZeroLanguage.ZasmHighlighting" />
   </Extension>
 </Addin>

@@ -32,6 +32,12 @@ public sealed record EditorIntelliSenseQuery(
   /// <summary>Gets the current, unsaved document text when available.</summary>
   public string? DocumentText { get; init; }
 
+  /// <summary>Gets the zero-based position in DocumentText for completion or hover.</summary>
+  public int? DocumentOffset { get; init; }
+
+  /// <summary>Gets the local file path for resolving document-relative references.</summary>
+  public string? DocumentPath { get; init; }
+
   /// <summary>Reads the selected project's entry source when the provider needs project context.</summary>
   public Func<string?>? ReadProjectEntryText { get; init; }
 

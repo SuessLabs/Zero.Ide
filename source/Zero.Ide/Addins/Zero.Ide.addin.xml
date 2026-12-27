@@ -28,10 +28,23 @@
     <ExtensionNode name="MimeType" type="Zero.Ide.Addins.MimeTypeNode" />
   </ExtensionPoint>
 
+  <Extension path="/Zero/Ide/Core/MimeTypes">
+    <MimeType id="application/xml" description="XML document" isText="true">
+      <File pattern="*.xml" />
+    </MimeType>
+    <MimeType id="text/plain" description="Text file" isText="true">
+      <File pattern="*.txt" />
+    </MimeType>
+  </Extension>
+
   <!-- Syntax highlighting for additional file types. -->
   <ExtensionPoint path="/Zero/Ide/Editor/Bundles">
-    <ExtensionNode name="Bundle" />
+    <ExtensionNode name="Bundle" type="Zero.Ide.Addins.EditorProviderNode" />
   </ExtensionPoint>
+
+  <Extension path="/Zero/Ide/Editor/Bundles">
+    <Bundle id="Zero.Ide.Highlighting.Xml" mimeTypes="application/xml" class="Zero.Ide.Highlighting.XmlHighlighting" />
+  </Extension>
 
   <!-- Baseline text for editor change markers. -->
   <ExtensionPoint path="/Zero/Ide/Editor/ChangeBaselines">
@@ -76,8 +89,12 @@
 
   <!-- Editor completion and hover help. -->
   <ExtensionPoint path="/Zero/Ide/TextEditorExtensions">
-    <ExtensionNode name="Class" />
+    <ExtensionNode name="Class" type="Zero.Ide.Addins.EditorProviderNode" />
   </ExtensionPoint>
+
+  <Extension path="/Zero/Ide/TextEditorExtensions">
+    <Class id="Zero.Ide.IntelliSense.Xml" mimeTypes="application/xml" class="Zero.Ide.IntelliSense.XmlIntelliSenseProvider" />
+  </Extension>
 
   <!-- Content providers for the Welcome Page. -->
   <ExtensionPoint path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
