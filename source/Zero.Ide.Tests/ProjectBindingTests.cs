@@ -110,7 +110,7 @@ public class ProjectBindingTests
               <File pattern="InstallerDefinition" />
               <File pattern="*.setup.zasm" />
             </MimeType>
-            <MimeType id="text/x-test-child" baseType="TEXT/X-TEST-PARENT">
+            <MimeType id="text/x-test-child" baseType="TEXT/X-TEST-PARENT" isText="true">
               <File pattern="*.child.zasm" />
             </MimeType>
             <MimeType id="text/x-test-parent" baseType="text/x-test-setup" />
@@ -121,6 +121,13 @@ public class ProjectBindingTests
               <File pattern="*.cycle.zasm" />
             </MimeType>
             <MimeType id="text/x-test-cycle-parent" baseType="TEXT/X-TEST-CYCLE" />
+            <MimeType id="text/plain" isText="true" />
+            <MimeType id="text/x-test-plain-fallback" isText="true">
+              <File pattern="*.plain-fallback.zasm" />
+            </MimeType>
+            <MimeType id="text/x-test-nontext" isText="false">
+              <File pattern="*.nontext.zasm" />
+            </MimeType>
             <MimeType id="text/x-test-unhandled" baseType="text/x-test-missing">
               <File pattern="*.unhandled.zasm" />
             </MimeType>
@@ -129,13 +136,13 @@ public class ProjectBindingTests
             </MimeType>
           </Extension>
           <Extension path="/Zero/Ide/Editor/Bundles">
-            <Bundle id="Zero.Ide.Tests.MimeBundle" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias"
+            <Bundle id="Zero.Ide.Tests.MimeBundle" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias, text/plain"
                     class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
             <Bundle id="Zero.Ide.Tests.ChildMimeBundle" mimeTypes="text/x-test-child"
                     class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
           </Extension>
           <Extension path="/Zero/Ide/TextEditorExtensions">
-            <Class id="Zero.Ide.Tests.MimeCompletion" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias"
+            <Class id="Zero.Ide.Tests.MimeCompletion" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias, text/plain"
                    class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
           </Extension>
         </Addin>
@@ -143,7 +150,7 @@ public class ProjectBindingTests
 
       using var host = new AddinHost();
       host.Discover(Path.Combine(directory.FullName, "registry"), AppContext.BaseDirectory, packages.FullName);
-      foreach (var file in new[] { "installerdefinition", "build/Example.Setup.Zasm", "example.setupalias", "example.inherited.zasm" })
+      foreach (var file in new[] { "installerdefinition", "build/Example.Setup.Zasm", "example.setupalias", "example.inherited.zasm", "example.plain-fallback.zasm" })
       {
         Assert.IsInstanceOfType<NsisLanguage>(host.GetEditorSyntaxBundleForFile(file));
         Assert.IsInstanceOfType<NsisLanguage>(host.GetEditorIntelliSenseProviderForFile(file));
@@ -159,7 +166,10 @@ public class ProjectBindingTests
         registry.GetInheritanceChain("text/x-test-child").ToArray());
       CollectionAssert.AreEqual(new[] { "text/x-test-cycle", "text/x-test-cycle-parent" },
         registry.GetInheritanceChain("text/x-test-cycle").ToArray());
-      foreach (var file in new[] { "example.unhandled.zasm", "example.cycle.zasm" })
+      CollectionAssert.AreEqual(new[] { "text/x-test-plain-fallback", "text/plain" },
+        registry.GetInheritanceChain("text/x-test-plain-fallback").ToArray());
+      CollectionAssert.AreEqual(new[] { "text/plain" }, registry.GetInheritanceChain("text/plain").ToArray());
+      foreach (var file in new[] { "example.unhandled.zasm", "example.cycle.zasm", "example.nontext.zasm" })
       {
         Assert.IsInstanceOfType<ZasmHighlighting>(host.GetEditorSyntaxBundleForFile(file));
         Assert.IsInstanceOfType<ZasmIntelliSenseProvider>(host.GetEditorIntelliSenseProviderForFile(file));

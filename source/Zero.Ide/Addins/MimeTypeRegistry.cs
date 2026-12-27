@@ -36,11 +36,13 @@ internal sealed record MimeTypeRegistration(string Id, string Description, bool 
 
 internal sealed class MimeTypeRegistry
 {
+  private const string PlainText = "text/plain";
   private readonly Dictionary<string, string> _baseTypes = new(StringComparer.OrdinalIgnoreCase);
 
   internal MimeTypeRegistry(IEnumerable<MimeTypeNode> nodes)
   {
     var types = new List<MimeTypeRegistration>();
+    var implicitTextTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach (var node in nodes)
     {
       if (!IsValidMimeType(node.Id))
@@ -56,6 +58,10 @@ internal sealed class MimeTypeRegistry
           _baseTypes.TryAdd(node.Id, baseType);
         else
           Trace.TraceWarning($"Ignoring invalid base MIME type '{baseType}' for '{node.Id}'.");
+      }
+      else if (node.IsText && !string.Equals(node.Id, PlainText, StringComparison.OrdinalIgnoreCase))
+      {
+        implicitTextTypes.Add(node.Id);
       }
 
       var patterns = new List<string>();
@@ -83,12 +89,15 @@ internal sealed class MimeTypeRegistry
       }
     }
 
+    foreach (var textType in implicitTextTypes)
+      _baseTypes.TryAdd(textType, PlainText);
+
     Types = types.AsReadOnly();
   }
 
   internal IReadOnlyList<MimeTypeRegistration> Types { get; }
 
-  /// <summary>Enumerates the MIME ID and its declared parents, nearest first.</summary>
+  /// <summary>Enumerates the MIME ID and its parents, nearest first.</summary>
   internal IEnumerable<string> GetInheritanceChain(string mimeType)
   {
     yield return mimeType;
