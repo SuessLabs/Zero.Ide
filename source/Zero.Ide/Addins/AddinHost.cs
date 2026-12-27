@@ -30,6 +30,7 @@ public sealed class AddinHost : IDisposable
   private Dictionary<string, IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
   private Dictionary<string, IEditorSyntaxBundle>? _editorSyntaxBundles;
   private Dictionary<string, FileTemplate[]>? _fileTemplates;
+  private MimeTypeRegistry? _mimeTypes;
   private bool _registryScanned;
 
   private string? _startupPath;
@@ -49,6 +50,12 @@ public sealed class AddinHost : IDisposable
 
   /// <summary>Gets the cached project and compiler mappings for this registry.</summary>
   internal ProjectWorkspaceLoader Workspaces => _workspaces.Value;
+
+  internal MimeTypeRegistry GetMimeTypes()
+  {
+    EnsureDefaultRegistry();
+    return _mimeTypes ??= new MimeTypeRegistry(_engine.GetExtensionNodes<MimeTypeNode>(AddinPath.IdeMimeTypes));
+  }
 
   /// <summary>Creates welcome content from the first available provider in extension order.</summary>
   public IdeWelcomePage? CreateWelcomePage()

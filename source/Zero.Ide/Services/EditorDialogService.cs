@@ -305,15 +305,20 @@ public class EditorDialogService : IEditorDialogService
       { OptionsDialogViewModel.CategoryKeyParameter, categoryKey },
       });
 
-  /// <summary>Uses file templates to expose installed file types in both native pickers.</summary>
+  /// <summary>Builds native picker filters from registered file types and templates.</summary>
   /// <param name="includeProjects">Whether to include the workspace formats accepted by Open.</param>
-  private IReadOnlyList<FilePickerFileType> FileFilters(bool includeProjects)
+  internal IReadOnlyList<FilePickerFileType> FileFilters(bool includeProjects)
   {
     var patterns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     var types = new List<FilePickerFileType>();
     if (includeProjects)
     {
       patterns.UnionWith(_addins.Workspaces.ManifestPatterns);
+      foreach (var type in _addins.GetMimeTypes().Types)
+      {
+        patterns.UnionWith(type.Patterns);
+        types.Add(new FilePickerFileType(type.Description) { Patterns = type.Patterns });
+      }
     }
 
     foreach (var extension in _addins.Workspaces.Bindings.SourceExtensions)
