@@ -7,6 +7,7 @@ public class AddinPath
 {
   public const string IdeCommands = "/Zero/Ide/Commands";
   public const string IdeCompilerProviders = "/Zero/Ide/CompilerProviders";
+  public const string IdeMimeTypes = "/Zero/Ide/Core/MimeTypes";
   public const string IdeEditorBundles = "/Zero/Ide/Editor/Bundles";
   public const string IdeEditorChangesBaseline = "/Zero/Ide/Editor/ChangeBaselines";
   public const string IdeFileTemplates = "/Zero/Ide/FileTemplates";

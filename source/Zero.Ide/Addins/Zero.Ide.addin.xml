@@ -23,6 +23,11 @@
     <ExtensionNode name="CompilerProvider" />
   </ExtensionPoint>
 
+  <!-- MIME types and their filename patterns. -->
+  <ExtensionPoint path="/Zero/Ide/Core/MimeTypes">
+    <ExtensionNode name="MimeType" type="Zero.Ide.Addins.MimeTypeNode" />
+  </ExtensionPoint>
+
   <!-- Syntax highlighting for additional file types. -->
   <ExtensionPoint path="/Zero/Ide/Editor/Bundles">
     <ExtensionNode name="Bundle" />

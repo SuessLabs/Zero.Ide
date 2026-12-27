@@ -12,6 +12,16 @@
     <Addin id="Zero.Ide" version="1.0" />
   </Dependencies>
 
+  <Extension path="/Zero/Ide/Core/MimeTypes">
+    <MimeType id="text/x-nsis" description="NSIS scripts and headers" isText="true">
+      <File pattern="*.nsi" />
+      <File pattern="*.nsh" />
+    </MimeType>
+    <MimeType id="text/x-nsl" description="NSIS installer language" isText="true">
+      <File pattern="*.nsl" />
+    </MimeType>
+  </Extension>
+
   <!-- New Project Template -->
   <Extension path="/Zero/Ide/ProjectTemplates">
     <ProjectTemplate id="Zero.Ide.Nsis.Installer" file="Templates/Installer.xpt.xml" />

@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Xml.Linq;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.NsisLanguage;
@@ -60,6 +61,34 @@ public class ProjectBindingTests
     }
 
     Assert.ThrowsExactly<InvalidOperationException>(() => bindings.RequireCompiler("example.txt"));
+  }
+
+  /// <summary>Checks that bundled MIME registrations drive the Open picker and resolve filenames.</summary>
+  [TestMethod]
+  public void BundledMimeTypesAppearInOpenFileFilters()
+  {
+    var host = AddinHost.Default;
+    var types = host.GetMimeTypes();
+    Assert.AreEqual("text/x-zasm", types.FindForFile("MAIN.ZASM")?.Id);
+    Assert.AreEqual("text/x-zasm", types.FindForFile("include/common.zh")?.Id);
+    Assert.AreEqual("text/x-nsis", types.FindForFile("setup.nsi")?.Id);
+    Assert.AreEqual("text/x-nsis", types.FindForFile("include/common.nsh")?.Id);
+    Assert.AreEqual("text/x-nsl", types.FindForFile("setup.nsl")?.Id);
+    Assert.IsTrue(types.FindForFile("main.zasm")!.IsText);
+    Assert.IsNull(types.FindForFile("unknown.unregistered"));
+
+    var dialogs = new EditorDialogService(Moq.Mock.Of<Prism.Dialogs.IDialogService>(), host);
+    var filters = dialogs.FileFilters(includeProjects: true);
+    CollectionAssert.AreEqual(new[] { "*.zasm", "*.zh" },
+      filters.Single(item => item.Name == "Zero Assembly").Patterns!.ToArray());
+    CollectionAssert.AreEqual(new[] { "*.nsi", "*.nsh" },
+      filters.Single(item => item.Name == "NSIS scripts and headers").Patterns!.ToArray());
+    CollectionAssert.AreEqual(new[] { "*.nsl" },
+      filters.Single(item => item.Name == "NSIS installer language").Patterns!.ToArray());
+    foreach (var pattern in new[] { "*.zasm", "*.zh", "*.nsi", "*.nsh", "*.nsl", "*.txt", "*.zproj" })
+      Assert.Contains(pattern, filters[0].Patterns!);
+    Assert.AreEqual("Supported files", filters[0].Name);
+    Assert.AreSame(Avalonia.Platform.Storage.FilePickerFileTypes.All, filters[^1]);
   }
 
   /// <summary>Proves an independent binding can replace both bundled formats without fallback rules in the host.</summary>
