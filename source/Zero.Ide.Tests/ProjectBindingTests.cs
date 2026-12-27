@@ -91,9 +91,9 @@ public class ProjectBindingTests
     Assert.AreSame(Avalonia.Platform.Storage.FilePickerFileTypes.All, filters[^1]);
   }
 
-  /// <summary>Checks MIME provider lookup and compatibility with extension-only registrations.</summary>
+  /// <summary>Checks MIME provider lookup, inheritance, and file-extension fallback.</summary>
   [TestMethod]
-  public void EditorProvidersMatchMimePatternsAndFallBackToFileExtensions()
+  public void EditorProvidersMatchMimeTypesThenParentsThenFileExtensions()
   {
     var directory = Directory.CreateTempSubdirectory("zero-editor-mime-");
     try
@@ -110,7 +110,18 @@ public class ProjectBindingTests
               <File pattern="InstallerDefinition" />
               <File pattern="*.setup.zasm" />
             </MimeType>
-            <MimeType id="text/x-test-unhandled">
+            <MimeType id="text/x-test-child" baseType="TEXT/X-TEST-PARENT">
+              <File pattern="*.child.zasm" />
+            </MimeType>
+            <MimeType id="text/x-test-parent" baseType="text/x-test-setup" />
+            <MimeType id="text/x-test-inherited" baseType="text/x-test-parent">
+              <File pattern="*.inherited.zasm" />
+            </MimeType>
+            <MimeType id="text/x-test-cycle" baseType="text/x-test-cycle-parent">
+              <File pattern="*.cycle.zasm" />
+            </MimeType>
+            <MimeType id="text/x-test-cycle-parent" baseType="TEXT/X-TEST-CYCLE" />
+            <MimeType id="text/x-test-unhandled" baseType="text/x-test-missing">
               <File pattern="*.unhandled.zasm" />
             </MimeType>
             <MimeType id="text/x-test-setup-alias">
@@ -120,6 +131,8 @@ public class ProjectBindingTests
           <Extension path="/Zero/Ide/Editor/Bundles">
             <Bundle id="Zero.Ide.Tests.MimeBundle" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias"
                     class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
+            <Bundle id="Zero.Ide.Tests.ChildMimeBundle" mimeTypes="text/x-test-child"
+                    class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
           </Extension>
           <Extension path="/Zero/Ide/TextEditorExtensions">
             <Class id="Zero.Ide.Tests.MimeCompletion" mimeTypes="TEXT/X-TEST-SETUP, text/x-test-setup-alias"
@@ -130,14 +143,28 @@ public class ProjectBindingTests
 
       using var host = new AddinHost();
       host.Discover(Path.Combine(directory.FullName, "registry"), AppContext.BaseDirectory, packages.FullName);
-      foreach (var file in new[] { "installerdefinition", "build/Example.Setup.Zasm", "example.setupalias" })
+      foreach (var file in new[] { "installerdefinition", "build/Example.Setup.Zasm", "example.setupalias", "example.inherited.zasm" })
       {
         Assert.IsInstanceOfType<NsisLanguage>(host.GetEditorSyntaxBundleForFile(file));
         Assert.IsInstanceOfType<NsisLanguage>(host.GetEditorIntelliSenseProviderForFile(file));
       }
 
-      Assert.IsInstanceOfType<ZasmHighlighting>(host.GetEditorSyntaxBundleForFile("example.unhandled.zasm"));
-      Assert.IsInstanceOfType<ZasmIntelliSenseProvider>(host.GetEditorIntelliSenseProviderForFile("example.unhandled.zasm"));
+      Assert.IsInstanceOfType<NslLanguage>(host.GetEditorSyntaxBundleForFile("example.child.zasm"));
+      var inheritedProvider = host.GetEditorIntelliSenseProviderForFile("example.child.zasm");
+      Assert.IsNotNull(inheritedProvider);
+      Assert.AreEqual(typeof(NsisLanguage), inheritedProvider.GetType());
+
+      var registry = host.GetMimeTypes();
+      CollectionAssert.AreEqual(new[] { "text/x-test-child", "TEXT/X-TEST-PARENT", "text/x-test-setup" },
+        registry.GetInheritanceChain("text/x-test-child").ToArray());
+      CollectionAssert.AreEqual(new[] { "text/x-test-cycle", "text/x-test-cycle-parent" },
+        registry.GetInheritanceChain("text/x-test-cycle").ToArray());
+      foreach (var file in new[] { "example.unhandled.zasm", "example.cycle.zasm" })
+      {
+        Assert.IsInstanceOfType<ZasmHighlighting>(host.GetEditorSyntaxBundleForFile(file));
+        Assert.IsInstanceOfType<ZasmIntelliSenseProvider>(host.GetEditorIntelliSenseProviderForFile(file));
+      }
+
       Assert.IsInstanceOfType<ZasmHighlighting>(host.GetEditorSyntaxBundle(".ZASM"));
       Assert.IsInstanceOfType<ZasmIntelliSenseProvider>(host.GetEditorIntelliSenseProvider(".ZASM"));
       Assert.IsNull(host.GetEditorSyntaxBundleForFile("unknown.unregistered"));

@@ -385,9 +385,16 @@ public sealed class AddinHost : IDisposable
 
   private T? FindEditorProviderForFile<T>(EditorProviders<T> providers, string fileName) where T : class
   {
-    if (providers.ByMimeType.Count > 0 && GetMimeTypes().FindForFile(fileName) is { } mimeType &&
-        providers.ByMimeType.TryGetValue(mimeType.Id, out var provider))
-      return provider;
+    if (providers.ByMimeType.Count > 0)
+    {
+      var mimeTypes = GetMimeTypes();
+      if (mimeTypes.FindForFile(fileName) is { } mimeType)
+      {
+        foreach (var id in mimeTypes.GetInheritanceChain(mimeType.Id))
+          if (providers.ByMimeType.TryGetValue(id, out var provider))
+            return provider;
+      }
+    }
 
     var extension = Path.GetExtension(fileName);
     return extension.Length > 0 ? providers.ByExtension.GetValueOrDefault(extension) : null;
