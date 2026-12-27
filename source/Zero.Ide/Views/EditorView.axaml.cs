@@ -60,7 +60,7 @@ public partial class EditorView : UserControl
     _intelliSense = new EditorIntelliSense(Editor, () =>
       _viewModel?.FileName is { Length: > 0 } fileName
         ? _addins?.GetEditorIntelliSenseProviderForFile(fileName)
-        : null, () => _viewModel?.ReadProjectEntryText?.Invoke());
+        : null, () => _viewModel?.ReadProjectEntryText?.Invoke(), () => _viewModel?.LocalFilePath);
 
     ActualThemeVariantChanged += (_, _) => UpdateHighlighting();
     DataContextChanged += (_, _) => ConnectViewModel();

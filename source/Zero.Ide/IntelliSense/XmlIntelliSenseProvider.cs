@@ -8,7 +8,7 @@ using Zero.Ide.Extensibility;
 
 namespace Zero.Ide.IntelliSense;
 
-/// <summary>Suggests XML names from the unsaved document and predefined XML entities.</summary>
+/// <summary>Suggests XML names from the associated schema or document, and predefined XML entities.</summary>
 public sealed class XmlIntelliSenseProvider : IEditorIntelliSenseProvider
 {
   private const string Name = @"[\p{L}_:][\p{L}\p{N}\p{M}_.:\-]*";
@@ -35,6 +35,8 @@ public sealed class XmlIntelliSenseProvider : IEditorIntelliSenseProvider
     new("quot;", "&quot;", ["Double quote (\")"]),
     new("apos;", "&apos;", ["Apostrophe (')"]),
   ];
+
+  private readonly XmlSchemaCompletions _schemas = new();
 
   public string FileExtension => string.Empty;
 
@@ -68,7 +70,7 @@ public sealed class XmlIntelliSenseProvider : IEditorIntelliSenseProvider
       return null;
 
     var elements = new HashSet<string>(StringComparer.Ordinal);
-    var open = new Stack<string>();
+    var open = new Stack<Match>();
     Match? current = null;
     var matches = Markup.Matches(text);
     foreach (Match match in matches)
@@ -88,7 +90,7 @@ public sealed class XmlIntelliSenseProvider : IEditorIntelliSenseProvider
       var name = match.Groups["tag"].Value;
       if (name.Length == 0 || match.Groups["close"].Length != 0)
       {
-        if (limit <= position && name.Length > 0 && open.TryPeek(out var parent) && parent == name)
+        if (limit <= position && name.Length > 0 && open.TryPeek(out var parent) && parent.Groups["tag"].Value == name)
           open.Pop();
 
         continue;
@@ -98,7 +100,7 @@ public sealed class XmlIntelliSenseProvider : IEditorIntelliSenseProvider
         elements.Add(name);
 
       if (limit <= position && match.Groups["end"].Success && text[limit - 2] != '/')
-        open.Push(name);
+        open.Push(match);
     }
 
     if (entity)
@@ -113,10 +115,13 @@ public sealed class XmlIntelliSenseProvider : IEditorIntelliSenseProvider
       return null;
 
     if (position == current.Index + 1)
-      return Suggestions(range, elements, "XML element");
+    {
+      var children = _schemas.GetNames(query.DocumentPath, open, current, attributes: false);
+      return Suggestions(range, children ?? elements, "XML element");
+    }
 
     if (preceding == '/' && position == current.Index + 2 && open.TryPeek(out var closing))
-      return Suggestions(range, [closing], "Closing element");
+      return Suggestions(range, [closing.Groups["tag"].Value], "Closing element");
 
     var tag = current.Groups["tag"].Value;
     if (tag.Length == 0 || current.Groups["close"].Length != 0 || !char.IsWhiteSpace(preceding))
@@ -126,17 +131,24 @@ public sealed class XmlIntelliSenseProvider : IEditorIntelliSenseProvider
       if (value.Index < position && position <= value.Index + value.Length)
         return null;
 
+    var attributes = _schemas.GetNames(query.DocumentPath, open, current, attributes: true)
+      ?? DocumentAttributes(matches, current, tag);
+    foreach (Capture attribute in current.Groups["attr"].Captures)
+      if (attribute.Index != position)
+        attributes.Remove(attribute.Value);
+
+    return Suggestions(range, attributes, $"Attribute of <{tag}>");
+  }
+
+  private static HashSet<string> DocumentAttributes(MatchCollection matches, Match current, string tag)
+  {
     var attributes = new HashSet<string>(StringComparer.Ordinal) { "xml:lang", "xml:space", "xmlns" };
     foreach (Match match in matches)
       if (match.Index != current.Index && match.Groups["tag"].Value == tag)
         foreach (Capture attribute in match.Groups["attr"].Captures)
           attributes.Add(attribute.Value);
 
-    foreach (Capture attribute in current.Groups["attr"].Captures)
-      if (attribute.Index != position)
-        attributes.Remove(attribute.Value);
-
-    return Suggestions(range, attributes, $"Attribute of <{tag}>");
+    return attributes;
   }
 
   private static bool IsNameCharacter(char c) => char.IsLetterOrDigit(c) || c is '_' or ':' or '-' or '.';

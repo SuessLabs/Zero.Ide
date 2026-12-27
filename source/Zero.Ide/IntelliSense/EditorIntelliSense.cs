@@ -21,14 +21,16 @@ internal sealed class EditorIntelliSense
   private readonly TextEditor _editor;
   private readonly Func<IEditorIntelliSenseProvider?> _getProvider;
   private readonly Func<string?>? _readProjectEntryText;
+  private readonly Func<string?>? _getDocumentPath;
   private CompletionWindow? _completion;
 
   public EditorIntelliSense(TextEditor editor, Func<IEditorIntelliSenseProvider?> getProvider,
-    Func<string?>? readProjectEntryText = null)
+    Func<string?>? readProjectEntryText = null, Func<string?>? getDocumentPath = null)
   {
     _editor = editor;
     _getProvider = getProvider;
     _readProjectEntryText = readProjectEntryText;
+    _getDocumentPath = getDocumentPath;
 
     var area = editor.TextArea;
     area.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
@@ -121,6 +123,7 @@ internal sealed class EditorIntelliSense
     {
       DocumentText = document.Text,
       DocumentOffset = offset,
+      DocumentPath = _getDocumentPath?.Invoke(),
       ReadProjectEntryText = _readProjectEntryText,
       IsHover = isHover,
     };
