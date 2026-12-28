@@ -92,7 +92,6 @@ Under **Tools > Options > Languages > NSIS**, use **...** to select the folder c
 
 On Windows, **F5** compiles the startup script and launches the installer specified by its `OutFile` directive after a successful build. With no project open, **F5** uses the active saved `.nsi` file. Use **Build** to compile without launching.
 
-
 ### Setting Startup File
 
 Right-click an `.nsi` file in Solution Explorer and choose **Set as Startup File**. The script appears in bold and the IDE saves the change in the `.nsisproj` file. **F5** uses the new script immediately if its project is the startup project.

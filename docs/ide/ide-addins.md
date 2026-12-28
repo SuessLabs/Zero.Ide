@@ -37,8 +37,8 @@ When renaming an add-in, update project references, manifest imports and class n
 | Extension path                | Nodes               | Description |
 | ----------------------------- | ------------------- | --------------- |
 | `/Zero/Ide/Commands`          | `Command`           | [Shared IDE commands](ide-addins--commands.md) and Tools menu placement. |
-| `/Zero/Ide/ProjectTemplates`  | `ProjectTemplate`   | [New Project wizard definitions](ide-addins--project-templates.md) in `.xpt.xml` files. |
-| `/Zero/Ide/FileTemplates`     | `FileTemplate`      | [New File choices and reusable project sources](ide-addins--project-templates.md) in `.xft.xml` files. |
+| `/Zero/Ide/ProjectTemplates`  | `ProjectTemplate`   | [New Project wizard definitions](ide-addins--custom-project-and-templates.md) in `.xpt.xml` files. |
+| `/Zero/Ide/FileTemplates`     | `FileTemplate`      | [New File choices and reusable project sources](ide-addins--custom-project-and-templates.md) in `.xft.xml` files. |
 | `/Zero/Ide/ToolWindows`       |                     | Docked panels such as Git or diagnostics. |
 | `/Zero/Ide/Documents`         |                     | Editors and viewers for additional file types. |
 | `/Zero/Ide/ProjectBindings`   | `ProjectBinding`    | [Project formats, editor file types, compiler routing and launch capabilities](#project-bindings) through `IProjectBinding`. |
@@ -147,6 +147,8 @@ from nearest to farthest, then the provider's `FileExtensions`.
 The editor loads the syntax bundle's definition for the current theme.
 
 #### Embedded XSHD grammars
+
+See [Syntax highlighting for language add-ins](ide-addins--custom-project-and-templates.md#syntax-highlighting-for-language-add-ins) for the XSHD namespace, a sample grammar, and the official schema and loader references.
 
 Derive a highlighting provider from `Zero.Ide.Extensibility.XshdSyntaxBundle`. Keep the grammar in the add-in and include it as an embedded resource in its project.
 

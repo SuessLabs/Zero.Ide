@@ -1,8 +1,8 @@
 ---
-title: Project and file template add-ins
+title: Custom projects, templates, and language add-ins
 ---
 
-# Project and file template add-ins
+# Custom projects, templates, and language add-ins
 
 A template add-in can be three XML files. The manifest registers the templates with Lite.Addins, the project template describes a workspace, and the file template supplies reusable text. The example below adds **Example Project** to **File > New Project…** and **Assembly module** to **File > New…**. Both choices use the same assembly source.
 
@@ -137,6 +137,63 @@ A file template can offer a new text suffix such as `.note` in New File, Open an
 The wizard matches the project `type` to the registered project suffix, ignoring case and an optional leading dot. If you omit `type`, the wizard uses the default binding. When a binding is unavailable, templates that require it are skipped. The host owns the `.zero` solution format. See [solution and project files](ide-solution-and-project-files.md) for the bundled formats.
 
 The design follows MonoDevelop's [template model](https://www.monodevelop.com/developers/articles/creating-a-simple-project-template/) and [project model](https://www.monodevelop.com/developers/articles/how-to-extend-the-project-model/). Zero uses its own extension paths and Lite.Addins. Multi-project templates and scripted post-creation actions are outside the current format.
+
+## Syntax highlighting for language add-ins
+
+A template supplies the initial contents of a file. To color the source as the user edits it, contribute a syntax bundle at `/Zero/Ide/Editor/Bundles`. Zero IDE uses AvaloniaEdit, a port of AvalonEdit, to apply XML Syntax Highlighting Definition (XSHD) rules. IntelliSense and compilation have their own providers.
+
+### Why the namespace matters
+
+The SharpDevelop team (ICSharpCode) defined `http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008` as the XML namespace for XSHD version 2. The `xmlns` attribute on `SyntaxDefinition` puts the root and its unprefixed child elements in that namespace.
+
+**Keep the namespace exactly as written, including `http://`.** It identifies the XML vocabulary. Zero IDE loads the grammar from the add-in assembly without contacting that address, so highlighting works offline. Changing `http` to `https`, adding a trailing slash, or omitting `xmlns` changes the element names that the loader sees. Zero IDE rejects a root element outside the expected namespace.
+
+### Define a grammar
+
+For example, save this grammar as `Note.xshd` for the `.note` files mentioned above.
+
+```xml
+<SyntaxDefinition name="Note" extensions=".note"
+                  xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Comment" foreground="#6A9955" />
+  <Color name="Instruction" foreground="#569CD6" />
+  <Color name="Number" foreground="#B5CEA8" />
+  <RuleSet ignoreCase="true">
+    <Span color="Comment" begin="//" />
+    <Keywords color="Instruction">
+      <Word>TODO</Word>
+      <Word>DONE</Word>
+    </Keywords>
+    <Rule color="Number">\b\d+\b</Rule>
+  </RuleSet>
+</SyntaxDefinition>
+```
+
+| Element | Purpose |
+| --- | --- |
+| `SyntaxDefinition` | Names the grammar and lists the file extensions it describes. |
+| `Color` | Defines a named style that highlighting rules can reference. |
+| `RuleSet` | Groups rules and controls case sensitivity. |
+| `Span` | Marks a region such as a comment or quoted string. A line comment can omit the end marker. |
+| `Keywords` | Applies a single style to a group of words. |
+| `Word` | Adds one literal keyword to the group. |
+| `Rule` | Matches a token using a regular expression. |
+
+### Connect the grammar to Zero IDE
+
+1. Add `<EmbeddedResource Include="Note.xshd" />` to an `ItemGroup` in the language add-in project. Keep the grammar at the project root when the provider uses the root namespace.
+2. Derive a provider from [XshdSyntaxBundle](../../source/Zero.Ide.Extensibility/XshdSyntaxBundle.cs) and pass `"Note.xshd"` and `".note"` to the base constructor. Register the provider in the manifest using the [embedded XSHD example](ide-addins.md#embedded-xshd-grammars).
+3. Rebuild the add-in, restart the IDE, and open a `.note` file. Try `todo 42 // DONE`. The editor should highlight `todo` as an instruction, `42` as a number, and the entire `// DONE` suffix as a comment. Check both light and dark themes.
+
+`XshdSyntaxBundle` loads the embedded XML, checks the namespace, runs `ConfigureSyntax`, and applies light-theme colors when requested. [EditorHighlighting](../../source/Zero.Ide/Highlighting/EditorHighlighting.cs) passes the resulting reader to AvaloniaEdit and caches the definition for each bundle and theme.
+
+For working examples, compare [Nsis.xshd](../../source/Addins/Zero.Ide.Addins.NsisLanguage/Nsis.xshd) for scripts and headers with [Nsl.xshd](../../source/Addins/Zero.Ide.Addins.NsisLanguage/Nsl.xshd) for case-sensitive nsL files. Both use the same command lists as IntelliSense. [Zasm.xshd](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/Zasm.xshd) combines embedded keywords with compiler mnemonics.
+
+### Official XSHD references
+
+* [AvalonEdit XSHD v2 schema (ModeV2.xsd)](https://github.com/icsharpcode/AvalonEdit/blob/master/ICSharpCode.AvalonEdit/Highlighting/Resources/ModeV2.xsd) defines the namespace, allowed elements, and attributes. Use the [raw schema](https://raw.githubusercontent.com/icsharpcode/AvalonEdit/master/ICSharpCode.AvalonEdit/Highlighting/Resources/ModeV2.xsd) for XML validation.
+* [AvalonEdit V2Loader.cs](https://github.com/icsharpcode/AvalonEdit/blob/master/ICSharpCode.AvalonEdit/Highlighting/Xshd/V2Loader.cs) shows how the original SharpDevelop editor recognizes XSHD v2.
+* [AvaloniaEdit V2Loader.cs](https://github.com/AvaloniaUI/AvaloniaEdit/blob/master/src/AvaloniaEdit/Highlighting/Xshd/V2Loader.cs) shows how the editor used by Zero IDE reads the grammar.
 
 ## Package templates with a compiled add-in
 
