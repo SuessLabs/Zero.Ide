@@ -37,8 +37,8 @@ When renaming an add-in, update project references, manifest imports and class n
 | Extension path                | Nodes               | Description |
 | ----------------------------- | ------------------- | --------------- |
 | `/Zero/Ide/Commands`          | `Command`           | [Shared IDE commands](ide-addins--commands.md) and Tools menu placement. |
-| `/Zero/Ide/ProjectTemplates`  | `ProjectTemplate`   | [New Project wizard definitions](ide-addins--project-templates.md) in `.xpt.xml` files. |
-| `/Zero/Ide/FileTemplates`     | `FileTemplate`      | [New File choices and reusable project sources](ide-addins--project-templates.md) in `.xft.xml` files. |
+| `/Zero/Ide/ProjectTemplates`  | `ProjectTemplate`   | [New Project wizard definitions](ide-addins--custom-project-and-templates.md) in `.xpt.xml` files. |
+| `/Zero/Ide/FileTemplates`     | `FileTemplate`      | [New File choices and reusable project sources](ide-addins--custom-project-and-templates.md) in `.xft.xml` files. |
 | `/Zero/Ide/ToolWindows`       |                     | Docked panels such as Git or diagnostics. |
 | `/Zero/Ide/Documents`         |                     | Editors and viewers for additional file types. |
 | `/Zero/Ide/ProjectBindings`   | `ProjectBinding`    | [Project formats, editor file types, compiler routing and launch capabilities](#project-bindings) through `IProjectBinding`. |
@@ -145,6 +145,64 @@ default to `application/xml`. Other types with `isText="true"` default to
 For each feature, the editor checks the matched MIME type, then its parents
 from nearest to farthest, then the provider's `FileExtensions`.
 The editor loads the syntax bundle's definition for the current theme.
+
+#### Embedded XSHD grammars
+
+See [Syntax highlighting for language add-ins](ide-addins--custom-project-and-templates.md#syntax-highlighting-for-language-add-ins) for the XSHD namespace, a sample grammar, and the official schema and loader references.
+
+Derive a highlighting provider from `Zero.Ide.Extensibility.XshdSyntaxBundle`. Keep the grammar in the add-in and include it as an embedded resource in its project.
+
+```xml
+<ItemGroup>
+  <EmbeddedResource Include="Example.xshd" />
+</ItemGroup>
+```
+
+Place `Example.xshd` at the project root and use the project root namespace for the provider. The loader resolves the resource relative to the provider's namespace.
+
+```xml
+<SyntaxDefinition name="Example" extensions=".example"
+                  xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Instruction" foreground="#569CD6" />
+  <RuleSet ignoreCase="true">
+    <Keywords color="Instruction" />
+  </RuleSet>
+</SyntaxDefinition>
+```
+
+```csharp
+using System.Xml.Linq;
+using Zero.Ide.Extensibility;
+
+namespace Zero.Ide.Addins.ExampleLanguage;
+
+public sealed class ExampleHighlighting() : XshdSyntaxBundle("Example.xshd", ".example")
+{
+  protected override void ConfigureSyntax(XElement syntax) =>
+    AddKeywords(syntax, "Instruction", ["print", "return"]);
+}
+```
+
+Register the provider in the add-in manifest.
+
+```xml
+<Extension path="/Zero/Ide/Editor/Bundles">
+  <Bundle id="Zero.Ide.Highlighting.Example"
+          class="Zero.Ide.Addins.ExampleLanguage.ExampleHighlighting" />
+</Extension>
+```
+
+`ConfigureSyntax` is optional for static grammars. `AddKeywords` requires exactly one matching keyword group and skips duplicates according to the enclosing rule set's `ignoreCase` attribute. The embedded colors supply the dark theme. Override `GetLightForeground` for custom light colors and delegate other names to the base method. The IDE caches the resulting highlighting definition per bundle and theme.
+
+| Grammar | Files | Keyword source |
+| --- | --- | --- |
+| [Nsis.xshd](../../source/Addins/Zero.Ide.Addins.NsisLanguage/Nsis.xshd) | `.nsi`, `.nsh` | MakeNSIS signatures from `Commands.txt` |
+| [Nsl.xshd](../../source/Addins/Zero.Ide.Addins.NsisLanguage/Nsl.xshd) | `.nsl` | Case-sensitive nsL keywords and NSIS instructions |
+| [Zasm.xshd](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/Zasm.xshd) | `.zasm`, `.zh` | Embedded keywords and compiler mnemonics |
+
+The NSIS add-in shares `NsisInstructions` between its highlighting and IntelliSense providers. Manifests referencing the former combined classes should use `NsisHighlighting` or `NslHighlighting` for bundles and `NsisIntelliSenseProvider` or `NslIntelliSenseProvider` for completions.
+
+#### ZASM completion
 
 ZASM operand suggestions use the document's `#TARGET` directive and the
 instruction's operand position. A file without a directive can use the selected

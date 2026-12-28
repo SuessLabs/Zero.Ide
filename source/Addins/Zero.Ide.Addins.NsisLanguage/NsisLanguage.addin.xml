@@ -12,6 +12,7 @@
     <Addin id="Zero.Ide" version="1.0" />
   </Dependencies>
 
+  <!-- Associated File Types -->
   <Extension path="/Zero/Ide/Core/MimeTypes">
     <MimeType id="text/x-nsis" description="NSIS scripts and headers" isText="true">
       <File pattern="*.nsi" />
@@ -51,13 +52,13 @@
 
   <!-- Register IntelliSense -->
   <Extension path="/Zero/Ide/TextEditorExtensions">
-    <Class id="Zero.Ide.IntelliSense.Nsis" mimeTypes="text/x-nsis" class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
-    <Class id="Zero.Ide.IntelliSense.Nsl" mimeTypes="text/x-nsl" class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
+    <Class id="Zero.Ide.IntelliSense.Nsis" mimeTypes="text/x-nsis" class="Zero.Ide.Addins.NsisLanguage.NsisIntelliSenseProvider" />
+    <Class id="Zero.Ide.IntelliSense.Nsl" mimeTypes="text/x-nsl" class="Zero.Ide.Addins.NsisLanguage.NslIntelliSenseProvider" />
   </Extension>
 
   <!-- Register Syntax Highlighting Bundles -->
   <Extension path="/Zero/Ide/Editor/Bundles">
-    <Bundle id="Zero.Ide.Highlighting.Nsis" mimeTypes="text/x-nsis" class="Zero.Ide.Addins.NsisLanguage.NsisLanguage" />
-    <Bundle id="Zero.Ide.Highlighting.Nsl" mimeTypes="text/x-nsl" class="Zero.Ide.Addins.NsisLanguage.NslLanguage" />
+    <Bundle id="Zero.Ide.Highlighting.Nsis" mimeTypes="text/x-nsis" class="Zero.Ide.Addins.NsisLanguage.NsisHighlighting" />
+    <Bundle id="Zero.Ide.Highlighting.Nsl" mimeTypes="text/x-nsl" class="Zero.Ide.Addins.NsisLanguage.NslHighlighting" />
   </Extension>
 </Addin>

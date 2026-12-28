@@ -30,7 +30,7 @@ and packaging instructions.
 
 To add a file, right-click the project in Solution Explorer and choose **Add New File...**. Pick a template, enter a filename and click **Create**. The project keeps its current startup entry.
 
-See [Project and file template add-ins](ide-addins--project-templates.md) to contribute a template.
+See [Custom projects, templates, and language add-ins](ide-addins--custom-project-and-templates.md) to contribute a template.
 
 ## Start with a single assembly file
 

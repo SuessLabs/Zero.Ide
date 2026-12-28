@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SyntaxDefinition name="NSIS" extensions=".nsi;.nsh" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Comment" foreground="#6A9955" />
+  <Color name="String" foreground="#CE9178" />
+  <Color name="Directive" foreground="#C586C0" />
+  <Color name="Instruction" foreground="#569CD6" />
+  <Color name="Variable" foreground="#9CDCFE" />
+  <Color name="Number" foreground="#B5CEA8" />
+  <Color name="Label" foreground="#DCDCAA" />
+
+  <RuleSet ignoreCase="true">
+    <Span color="Comment" multiline="true" begin="/\*" end="\*/" />
+    <Span color="Comment" begin="[;#]" />
+    <Span color="String">
+      <Begin>"(?:\$\\"|[^"])*"?|'(?:\$\\'|[^'])*'?|`(?:\$\\`|[^`])*`?</Begin>
+      <End></End>
+    </Span>
+
+    <Rule color="Directive">!\w+</Rule>
+    <Rule color="Variable">\$(?:\{[^}]+\}|\([^)]+\)|\w+)</Rule>
+    <Rule color="Label">[\w.]+(?=:)</Rule>
+    <Rule color="Number">\b(?:0x[\da-f]+|\d+)\b</Rule>
+
+    <!-- The language provider adds the same instruction names used for completion. -->
+    <Keywords color="Instruction" />
+  </RuleSet>
+</SyntaxDefinition>

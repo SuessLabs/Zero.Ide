@@ -14,4 +14,4 @@ Select the project in Solution Explorer and choose **File > New…** or right-cl
 
 ## Contribute a template
 
-See [Project and file template add-ins](ide-addins--project-templates.md) for the extension paths, a complete XML-only example and packaging instructions.
+See [Custom projects, templates, and language add-ins](ide-addins--custom-project-and-templates.md) for the extension paths, a complete XML-only example and packaging instructions.
