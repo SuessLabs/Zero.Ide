@@ -92,7 +92,7 @@ indent_style = space
 indent_size = 2
 trim_trailing_whitespace = true
 
-[*.{xml,xaml,axml,axaml}]
+[*.{xml,xaml,axml,axaml,xshd}]
 charset = utf-8
 indent_style = space
 indent_size = 2
