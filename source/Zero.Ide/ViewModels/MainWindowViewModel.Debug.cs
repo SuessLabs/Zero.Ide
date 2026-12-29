@@ -15,6 +15,7 @@ using Zero.Dbg.WinPe;
 using Zero.Ide.Events;
 using Zero.Ide.ViewModels.Debugging;
 using Zero.Ide.ViewModels.Editor;
+using static Zero.Ide.Services.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
@@ -78,13 +79,6 @@ public partial class MainWindowViewModel
     _programStateSubscription?.Dispose();
     _debugSession?.Changed -= OnDebuggerChangedAsync;
   }
-
-  /// <summary>Compares two paths for source file identity.</summary>
-  /// <param name="left">The first source path.</param>
-  /// <param name="right">The second source path.</param>
-  /// <returns>True if the paths identify the same source file.</returns>
-  private static bool SameSource(string left, string right) =>
-      string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
   /// <summary>Maps executable source lines to the editor breakpoint margin.</summary>
   /// <param name="editor">The editor whose document state is used.</param>

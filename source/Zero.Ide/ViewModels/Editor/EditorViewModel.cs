@@ -23,6 +23,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
   private string _fileName = "Untitled";
   private bool _isDebugReadOnly;
   private string? _localFilePath;
+  private CodeFormattingOptions? _projectFormatting;
   private int _revision;
   private string _savedText = string.Empty;
   private string _searchText = string.Empty;
@@ -93,7 +94,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
   public bool IsModified => Text != _savedText;
 
   // A new document must start with a fresh undo history.
-  /// <summary>Gets the text revision used to detect intervening edits.</summary>
+  /// <summary>Gets the revision incremented when a new text buffer is loaded.</summary>
   public int Revision
   {
     get => _revision;
@@ -107,19 +108,6 @@ public class EditorViewModel : ViewModelBase, IDisposable
     set
     {
       if (SetProperty(ref _searchText, value ?? string.Empty)) CmdFindNext.RaiseCanExecuteChanged();
-    }
-  }
-
-  private CodeFormattingOptions? _projectFormatting;
-
-  /// <summary>Gets or sets the formatting overrides for the owning project.</summary>
-  internal CodeFormattingOptions? ProjectFormatting
-  {
-    get => _projectFormatting;
-    set
-    {
-      if (SetProperty(ref _projectFormatting, value))
-        RaisePropertyChanged(nameof(Settings));
     }
   }
 
@@ -159,6 +147,17 @@ public class EditorViewModel : ViewModelBase, IDisposable
 
   /// <summary>Gets the text recorded when the document was opened.</summary>
   internal string OpenedText { get; private set; } = string.Empty;
+
+  /// <summary>Gets or sets the formatting overrides for the owning project.</summary>
+  internal CodeFormattingOptions? ProjectFormatting
+  {
+    get => _projectFormatting;
+    set
+    {
+      if (SetProperty(ref _projectFormatting, value))
+        RaisePropertyChanged(nameof(Settings));
+    }
+  }
 
   /// <summary>Gets or sets the callback that reads the project entry source for IntelliSense.</summary>
   internal Func<string?>? ReadProjectEntryText { get; set; }
@@ -327,6 +326,26 @@ public class EditorViewModel : ViewModelBase, IDisposable
     {
       Document.EndUpdate();
     }
+  }
+
+  /// <summary>Formats the buffer in one undo step, preferring project settings over IDE defaults.</summary>
+  /// <param name="formatter">The formatter registered for this file type.</param>
+  internal void Format(ICodeFormatter formatter)
+  {
+    var settings = Settings;
+
+    var options = ProjectFormatting
+      ?? new CodeFormattingOptions(
+        ColumnWidth: CodeFormattingOptions.DefaultColumnWidth,
+        TabWidth: settings.IndentationSize,
+        IndentWidth: settings.IndentationSize,
+        LineEndings: CodeFormattingOptions.DefaultLineEndingsPreserve,
+        Spaces: settings.ConvertTabsToSpaces,
+        Trim: settings.TrimTrailingWhitespaceOnSave);
+
+    var formatted = formatter.Format(Text, options);
+    if (formatted != Text)
+      Document.Replace(0, Document.TextLength, formatted);
   }
 
   /// <summary>Creates a command that delegates to the currently attached editor.</summary>

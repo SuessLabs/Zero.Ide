@@ -1,7 +1,6 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
-using System;
 using System.IO;
 using Zero.Ide.Extensibility.Dialogs;
 using Zero.Ide.Services;
@@ -9,7 +8,8 @@ using Zero.Ide.Services;
 namespace Zero.Ide.ProjectProperties.Pages;
 
 /// <summary>Edits launch settings for the selected build configuration.</summary>
-internal sealed class RunSettingsPage : ProjectFormPage
+/// <param name="runsInstaller">Whether the project binding launches an installer from the output directory.</param>
+internal sealed class RunSettingsPage(bool runsInstaller) : ProjectFormPage
 {
   /// <summary>Gets the parent category in the project properties tree.</summary>
   public override string Category => "Build";
@@ -20,9 +20,6 @@ internal sealed class RunSettingsPage : ProjectFormPage
   /// <summary>Gets the page title displayed under its category.</summary>
   public override string Title => "General";
 
-  /// <summary>Gets whether the current project builds an NSIS installer.</summary>
-  private bool Installer => Path.GetExtension(Context.ProjectPath).Equals(".nsisproj", StringComparison.OrdinalIgnoreCase);
-
   /// <summary>Writes launch attributes to the selected configuration in the draft.</summary>
   public override void ApplyChanges() => WriteFields(Context.Settings);
 
@@ -32,9 +29,9 @@ internal sealed class RunSettingsPage : ProjectFormPage
     Note("Run without debugging");
     Field("Arguments", "Command-line arguments", (string?)Context.Settings.Attribute("Arguments"));
     Field("WorkingDirectory", "Run in directory", (string?)Context.Settings.Attribute("WorkingDirectory"),
-      hint: Installer ? "Installer directory" : "Startup source directory");
+      hint: runsInstaller ? "Installer directory" : "Startup source directory");
 
-    if (!Installer)
+    if (!runsInstaller)
       Field("Environment", "Environment variables (one NAME=value per line)", (string?)Context.Settings.Attribute("Environment"), true);
   }
 
@@ -44,7 +41,7 @@ internal sealed class RunSettingsPage : ProjectFormPage
   {
     try
     {
-      if (!Installer)
+      if (!runsInstaller)
         ProjectConfigurations.ParseEnvironment(Value("Environment"));
 
       return true;

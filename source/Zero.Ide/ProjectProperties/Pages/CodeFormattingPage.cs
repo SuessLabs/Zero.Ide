@@ -53,10 +53,7 @@ internal sealed class CodeFormattingPage : ProjectFormPage
   ///   Accepted ranges are 20–1000 for column width and 1–16 for tab and indent widths.
   ///   Accepted line ending values are Preserve, LF, CRLF, and CR.
   /// </remarks>
-  /// <returns>
-  ///   <see langword="true"/> when all width values are within their allowed ranges and the line ending
-  ///   option is valid; otherwise, <see langword="false"/>.
-  /// </returns>
+  /// <returns>True if the widths and line ending policy are valid.</returns>
   public override bool ValidateChanges()
   {
     foreach (var key in new[]

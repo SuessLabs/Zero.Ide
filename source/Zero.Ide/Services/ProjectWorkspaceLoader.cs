@@ -18,7 +18,6 @@ namespace Zero.Ide.Services;
 /// <param name="bindings">Project formats discovered in the current add-in registry.</param>
 internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, AddinHost? addins = null)
 {
-  internal AddinHost Addins => addins ?? AddinHost.Default;
   /// <summary>The native solution format owned by the IDE.</summary>
   internal const string SolutionExtension = ".zero";
 
@@ -29,7 +28,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
   private const string XmlRootProject = "Project";
   private const string XmlRootSolution = "Solution";
   private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-
+  internal AddinHost Addins => addins ?? AddinHost.Default;
   internal ProjectBindings Bindings { get; } = bindings;
 
   /// <summary>Gets file picker patterns for the native solution and enabled project formats.</summary>
@@ -64,6 +63,13 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
       ShowUnlistedFiles = include,
     });
   }
+
+  /// <summary>Compares absolute file paths using the workspace's platform-specific case rules.</summary>
+  /// <param name="left">The first path to resolve.</param>
+  /// <param name="right">The second path to resolve.</param>
+  /// <returns>True when both paths resolve to the same file name.</returns>
+  internal static bool SameSource(string left, string right) =>
+    PathComparer.Equals(Path.GetFullPath(left), Path.GetFullPath(right));
 
   /// <summary>Registers a source for lazy folder scans, keeping linked files at the project root.</summary>
   /// <param name="project">Owning project row.</param>
@@ -145,6 +151,18 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
     return LoadSolution(path, ReadRoot(path, XmlRootSolution));
   }
 
+  /// <summary>Checks the XML editor snapshot with the same rules as a project opened from disk.</summary>
+  /// <param name="path">The target project path used to resolve relative inputs.</param>
+  /// <param name="text">The exact text about to be saved.</param>
+  /// <returns>The validated XML root and its resolved project settings.</returns>
+  internal (XElement Root, ZeroProject Project) ParseProject(string path, string text)
+  {
+    using var input = new StringReader(text);
+    using var reader = XmlReader.Create(input, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+    var root = ReadRoot(reader, path, XmlRootProject);
+    return (root, ReadProject(path, root));
+  }
+
   /// <summary>Creates a workspace node for a project file and sets startup-file metadata when the project type allows the file to be used as startup.</summary>
   /// <param name="project">The project workspace node that owns the file.</param>
   /// <param name="path">The file path to represent as a workspace node.</param>
@@ -158,6 +176,55 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
       ProjectOwner = project,
       CanBeStartupFile = eligible,
       IsProjectEntry = isEntry,
+    };
+  }
+
+  /// <summary>Reads an entry source and resolves project-relative include directories.</summary>
+  /// <param name="path">The project file path.</param>
+  /// <returns>The resolved project build settings.</returns>
+  internal ZeroProject ReadProject(string path)
+  {
+    return ReadProject(path, ReadRoot(path, XmlRootProject));
+  }
+
+  /// <summary>Delegates entry parsing to the project binding and resolves paths relative to the manifest.</summary>
+  /// <param name="path">The project file path.</param>
+  /// <param name="root">The validated project element.</param>
+  /// <returns>The resolved project build settings.</returns>
+  internal ZeroProject ReadProject(string path, XElement root)
+  {
+    var binding = Bindings.Project(Path.GetExtension(path))
+      ?? throw new InvalidDataException($"No project binding is registered for '{Path.GetExtension(path)}'.");
+
+    var entry = binding.ReadEntry(root);
+    var directory = Path.GetDirectoryName(path)!;
+    var source = ResolvePath(directory, entry.Path);
+
+    List<string> includes = [];
+
+    foreach (var include in entry.IncludeDirectories ?? [])
+      includes.Add(ResolvePath(directory, include));
+
+    var sources = new HashSet<string>(PathComparer);
+
+    foreach (var file in root.Elements(XmlRootFile))
+      sources.Add(ResolvePath(directory, Required(file, XmlAttrPath)));
+
+    var folders = new HashSet<string>(PathComparer);
+    foreach (var folder in root.Elements(XmlRootFolder))
+    {
+      var relative = TemplatePath.Validate(Required(folder, XmlAttrPath));
+      folders.Add(ResolvePath(directory, relative.Split('/')[0]));
+    }
+
+    sources.Remove(source);
+    var options = new ProjectBuildOptions(includes, entry.Point);
+    return new ZeroProject(path, source, options)
+    {
+      Configurations = ProjectConfigurations.Read(root, directory, options),
+      Formatting = root.Element("Formatting") is { } style ? CodeFormattingOptions.Read(style) : null,
+      Files = [.. sources],
+      Folders = [.. folders],
     };
   }
 
@@ -177,18 +244,6 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
     using var stream = File.OpenRead(path);
     using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
     return ReadRoot(reader, path, name);
-  }
-
-  /// <summary>Checks the XML editor snapshot with the same rules as a project opened from disk.</summary>
-  /// <param name="path">The target project path used to resolve relative inputs.</param>
-  /// <param name="text">The exact text about to be saved.</param>
-  /// <returns>The validated XML root and its resolved project settings.</returns>
-  internal (XElement Root, ZeroProject Project) ParseProject(string path, string text)
-  {
-    using var input = new StringReader(text);
-    using var reader = XmlReader.Create(input, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
-    var root = ReadRoot(reader, path, XmlRootProject);
-    return (root, ReadProject(path, root));
   }
 
   /// <summary>Checks the manifest root and version while retaining the original XML layout.</summary>
@@ -316,52 +371,6 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
       AddFolderNode(node, path, include: true);
 
     return node;
-  }
-
-  /// <summary>Reads an entry source and resolves project-relative include directories.</summary>
-  /// <param name="path">The project file path.</param>
-  /// <returns>The resolved project build settings.</returns>
-  internal ZeroProject ReadProject(string path)
-  {
-    return ReadProject(path, ReadRoot(path, XmlRootProject));
-  }
-
-  /// <summary>Delegates entry parsing to the project binding and resolves paths relative to the manifest.</summary>
-  /// <param name="path">The project file path.</param>
-  /// <param name="root">The validated project element.</param>
-  /// <returns>The resolved project build settings.</returns>
-  internal ZeroProject ReadProject(string path, XElement root)
-  {
-    var binding = Bindings.Project(Path.GetExtension(path))
-      ?? throw new InvalidDataException($"No project binding is registered for '{Path.GetExtension(path)}'.");
-    var entry = binding.ReadEntry(root);
-    var directory = Path.GetDirectoryName(path)!;
-    var source = ResolvePath(directory, entry.Path);
-    List<string> includes = [];
-    foreach (var include in entry.IncludeDirectories ?? [])
-      includes.Add(ResolvePath(directory, include));
-
-    var sources = new HashSet<string>(PathComparer);
-
-    foreach (var file in root.Elements(XmlRootFile))
-      sources.Add(ResolvePath(directory, Required(file, XmlAttrPath)));
-
-    var folders = new HashSet<string>(PathComparer);
-    foreach (var folder in root.Elements(XmlRootFolder))
-    {
-      var relative = TemplatePath.Validate(Required(folder, XmlAttrPath));
-      folders.Add(ResolvePath(directory, relative.Split('/')[0]));
-    }
-
-    sources.Remove(source);
-    var options = new ProjectBuildOptions(includes, entry.Point);
-    return new ZeroProject(path, source, options)
-    {
-      Configurations = ProjectConfigurations.Read(root, directory, options),
-      Formatting = root.Element("Formatting") is { } style ? CodeFormattingOptions.Read(style) : null,
-      Files = [.. sources],
-      Folders = [.. folders],
-    };
   }
 }
 

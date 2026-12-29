@@ -8,6 +8,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Dock.Model.Mvvm.Controls;
 using Prism.Commands;
+using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 
@@ -394,6 +395,19 @@ public sealed class SolutionExplorerViewModel : Tool
     }
   }
 
+  /// <summary>Finds a loaded project by its manifest path.</summary>
+  /// <param name="path">The project file to locate.</param>
+  /// <returns>The matching project node or null if it is outside the workspace.</returns>
+  internal WorkspaceNode? FindProjectByPath(string path) =>
+    CanCloseManifest ? FindMatchingProject(Roots[0], node => ProjectWorkspaceLoader.SameSource(node.Path, path)) : null;
+
+  /// <summary>Looks up the formatting preferences for a source file in the active workspace.</summary>
+  /// <param name="path">The local source path, or null for an untitled document.</param>
+  /// <returns>The first applicable project style, or null to use IDE settings.</returns>
+  internal CodeFormattingOptions? FormattingFor(string? path) =>
+    path is null || !CanCloseManifest ? null : FindMatchingProject(Roots[0],
+      node => node.Formatting != null && node.ProjectFiles?.ContainsKey(path) == true)?.Formatting;
+
   /// <summary>Displays a loaded manifest and uses its containing folder as the workspace location.</summary>
   /// <param name="path">The absolute solution or project file path.</param>
   /// <param name="root">The manifest's tree nodes.</param>
@@ -429,6 +443,22 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <returns>A task that completes when the move request finishes.</returns>
   internal Task MoveItemAsync(WorkspaceNode item, WorkspaceNode target) =>
     CanMoveItem(item, target) ? MoveItem!(item, target) : Task.CompletedTask;
+
+  /// <summary>Searches manifest nodes without descending into project file trees.</summary>
+  /// <param name="node">The root of the subtree to inspect.</param>
+  /// <param name="matches">The condition a project must satisfy.</param>
+  /// <returns>The first matching project, or null if none qualifies.</returns>
+  private static WorkspaceNode? FindMatchingProject(WorkspaceNode node, Predicate<WorkspaceNode> matches)
+  {
+    if (node.IsProject)
+      return matches(node) ? node : null;
+
+    foreach (var child in node.Children)
+      if (FindMatchingProject(child, matches) is { } match)
+        return match;
+
+    return null;
+  }
 
   /// <summary>Determines whether an item represents a real file that supports file actions.</summary>
   /// <param name="node">The selected workspace item, or null when nothing is selected.</param>

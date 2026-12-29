@@ -7,9 +7,8 @@ using System.IO;
 using System.Threading.Tasks;
 using Prism.Commands;
 using Zero.Ide.Docking;
-using Zero.Ide.Extensibility.Formatting;
-using Zero.Ide.Models;
 using Zero.Ide.Services;
+using static Zero.Ide.Services.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
@@ -26,22 +25,6 @@ public partial class MainWindowViewModel
 
   /// <summary>Gets the selected project properties tab, if any.</summary>
   internal ProjectPropertiesDocument? ActiveProperties => _activeReadOnlyDocument as ProjectPropertiesDocument;
-
-  /// <summary>Searches the workspace subtree for a project by manifest path.</summary>
-  /// <param name="node">The workspace node to inspect.</param>
-  /// <param name="path">The project manifest path to match.</param>
-  /// <returns>The matching project node, or null if no project matches.</returns>
-  private static WorkspaceNode? FindProjectNode(WorkspaceNode node, string path)
-  {
-    if (node.IsProject)
-      return SameSource(node.Path, path) ? node : null;
-
-    foreach (var child in node.Children)
-      if (FindProjectNode(child, path) is { } match)
-        return match;
-
-    return null;
-  }
 
   /// <summary>Resolves pending edits in the specified properties tabs.</summary>
   /// <param name="tabs">The properties tabs to check for unsaved edits.</param>
@@ -70,45 +53,8 @@ public partial class MainWindowViewModel
     var formatter = Workspaces.Addins.GetCodeFormatter(Path.GetExtension(Editor.FileName))
       ?? throw new InvalidOperationException("No formatter is registered for this file type.");
 
-    var settings = Editor.Settings;
-
-    var options = Editor.ProjectFormatting
-      ?? new CodeFormattingOptions(
-        ColumnWidth: 100,
-        TabWidth: settings.IndentationSize,
-        IndentWidth: settings.IndentationSize,
-        LineEndings: CodeFormattingOptions.DefaultLineEndingsPreserve,
-        Spaces: settings.ConvertTabsToSpaces,
-        Trim: settings.TrimTrailingWhitespaceOnSave);
-
-    var formatted = formatter.Format(Editor.Text, options);
-    if (formatted != Editor.Text)
-      Editor.Document.Replace(0, Editor.Document.TextLength, formatted);
-
+    Editor.Format(formatter);
     return Task.CompletedTask;
-  }
-
-  /// <summary>Looks up formatting preferences for the project containing the file.</summary>
-  /// <param name="path">The path to inspect.</param>
-  /// <returns>The project formatting options, or null if unavailable.</returns>
-  private CodeFormattingOptions? FormattingFor(string? path)
-  {
-    if (path == null || SolutionExplorer.Roots.Count == 0 || !SolutionExplorer.CanCloseManifest)
-      return null;
-
-    return FindStyle(SolutionExplorer.Roots[0]);
-
-    CodeFormattingOptions? FindStyle(WorkspaceNode node)
-    {
-      if (node.IsProject)
-        return node.ProjectFiles?.ContainsKey(path) == true ? node.Formatting : null;
-
-      foreach (var child in node.Children)
-        if (FindStyle(child) is { } style)
-          return style;
-
-      return null;
-    }
   }
 
   /// <summary>Opens or activates the selected project's properties tab.</summary>
@@ -148,7 +94,7 @@ public partial class MainWindowViewModel
     var workspace = Workspaces.Load(manifest);
     SolutionExplorer.LoadManifest(manifest, workspace.Root);
     SetStartupProject(workspace.StartupProject, manifestOpen: true);
-    SolutionExplorer.SelectedNode = FindProjectNode(workspace.Root, path) ?? workspace.Root;
+    SolutionExplorer.SelectedNode = SolutionExplorer.FindProjectByPath(path) ?? workspace.Root;
   }
 
   /// <summary>Routes Save to the active project properties tab or text editor.</summary>
@@ -190,18 +136,8 @@ public partial class MainWindowViewModel
     }
 
     RefreshSavedProject(project.Path);
-    if (xml?.File is { } file)
-    {
-      var snapshot = await EditorFile.ReadAsync(file);
-      // The user may have typed while the file was being read.
-      if (!xml.Editor.IsModified)
-      {
-        xml.FileEncoding = snapshot.Encoding;
-        xml.SavedContentsHash = snapshot.ContentsHash;
-        if (xml.Editor.Text != snapshot.Text)
-          xml.Editor.Load(snapshot.Text, file.Name);
-      }
-    }
+    if (xml is not null)
+      await xml.ReloadIfCleanAsync();
 
     Status = $"Saved {Path.GetFileName(project.Path)}";
     return true;

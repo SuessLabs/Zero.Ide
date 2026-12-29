@@ -4,8 +4,10 @@
 using System;
 using System.ComponentModel;
 using System.Text;
+using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using Dock.Model.Mvvm.Controls;
+using Zero.Ide.Services;
 using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Docking;
@@ -13,8 +15,8 @@ namespace Zero.Ide.Docking;
 /// <summary>Tracks a docked editor's file, title, and unsaved changes.</summary>
 public sealed class EditorDocument : Document, IDisposable
 {
-  private IStorageFile? _file;
   public const string ModifiedSuffix = "*";
+  private IStorageFile? _file;
 
   /// <summary>Creates a document tab and subscribes to changes in its editor.</summary>
   /// <param name="editor">The editor owned by the new tab.</param>
@@ -54,6 +56,27 @@ public sealed class EditorDocument : Document, IDisposable
   {
     Editor.PropertyChanged -= OnEditorChanged;
     Editor.Dispose();
+  }
+
+  /// <summary>Refreshes a clean editor after another tab saves the same file.</summary>
+  /// <returns>A task that completes after reloading or detecting intervening edits.</returns>
+  internal async Task ReloadIfCleanAsync()
+  {
+    if (Editor.IsModified || File is not { } file)
+      return;
+
+    var revision = Editor.Revision;
+    var baseline = SavedContentsHash;
+    var snapshot = await EditorFile.ReadAsync(file);
+
+    if (!ReferenceEquals(File, file) || !ReferenceEquals(SavedContentsHash, baseline) ||
+        Editor.IsModified || Editor.Revision != revision)
+      return;
+
+    FileEncoding = snapshot.Encoding;
+    SavedContentsHash = snapshot.ContentsHash;
+    if (Editor.Text != snapshot.Text)
+      Editor.Load(snapshot.Text, file.Name);
   }
 
   /// <summary>Refreshes the tab title when the file name or modification state changes.</summary>

@@ -896,7 +896,7 @@ public partial class MainWindowViewModel
     RaisePropertyChanged(nameof(BuildConfigurations));
     RaisePropertyChanged(nameof(BuildConfiguration));
     foreach (var document in Documents)
-      document.Editor.ProjectFormatting = FormattingFor(document.File?.TryGetLocalPath());
+      document.Editor.ProjectFormatting = SolutionExplorer.FormattingFor(document.File?.TryGetLocalPath());
 
     _manifestOpen = manifestOpen;
     _intelliSenseEntry = null;

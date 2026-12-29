@@ -16,7 +16,7 @@ Match the namespace to the folder. Use the same feature name under `Zero.Ide.Vie
 | About, New File and New Project | `Views.Dialogs` | `ViewModels.Dialogs` |
 | Text editor and editor prompts | `Views.Editor` | `ViewModels.Editor` |
 | IDE preferences | `Views.Options` | `ViewModels.Options` |
-| Project Properties | `Views.ProjectProperties` | `Docking.ProjectPropertiesDocument` and `ProjectProperties.Pages` |
+| Project Properties | `Views.ProjectProperties` | `ViewModels.ProjectProperties`, `Docking.ProjectPropertiesDocument` and `ProjectProperties.Pages` |
 | Welcome tab | `Views.Welcome` | `Docking.WelcomePageDocument` |
 | Solution Explorer | `Views.Workspace` | `ViewModels.Workspace` |
 
@@ -46,9 +46,24 @@ Match the namespace to the folder. Use the same feature name under `Zero.Ide.Vie
 
 Use `ProjectFormPage` for standard fields and `ProjectPropertiesPage` for custom controls. Load fields in `Initialize()`, check edits in `ValidateChanges()` and update the draft in `ApplyChanges()`. Configuration list commands already edit the document draft, so `BuildConfigurationsPage.ApplyChanges()` has no additional work. Keep disk writes in the document save flow. See the [project configuration guide](../../docs/ide/ide-addins--project-config.md) for the provider contract.
 
+### Configuration editing and launch settings
+
+[BuildConfigurationsView](Views/ProjectProperties/BuildConfigurationsView.axaml) binds to [BuildConfigurationsViewModel](ViewModels/ProjectProperties/BuildConfigurationsViewModel.cs). The view model holds the proposed name and the add and remove commands. The list and the toolbar selector share the document's `Configuration` and `Configurations`. The document validates names, protects Debug and Release, and tracks changes to the draft. Selecting a different configuration alone leaves the project clean.
+
+The active project binding supplies `IProjectBinding.RunsInstaller`. [RunSettingsPage](ProjectProperties/Pages/RunSettingsPage.cs) uses that capability to show an installer directory hint for NSIS or a startup source directory hint and environment editor for Zero Assembly. Both support arguments and a working directory. New installer bindings get the same behavior without adding file suffix checks to the host.
+
+## Shell responsibilities
+
+[MainWindowViewModel](ViewModels/MainWindowViewModel.Properties.cs) routes commands and coordinates tabs. Keep operations that depend on one component with that component.
+
+* [SolutionExplorerViewModel](ViewModels/Workspace/SolutionExplorerViewModel.cs) locates loaded projects by path and resolves formatting preferences for project files.
+* [EditorViewModel](ViewModels/Editor/EditorViewModel.cs) applies the selected formatter with project settings or IDE defaults. A changed buffer produces one undo step.
+* [EditorDocument](Docking/EditorDocument.cs) refreshes a clean XML editor after a properties save. It checks the file and editor revision again after reading so a delayed read cannot replace intervening edits.
+
 ## Documentation and verification
 
 * Use two spaces for indentation. Document types, constructors, properties, events and methods, including private handlers. Explain the purpose, scope and relevant side effects.
+* Keep short XML elements on one line, including their opening and closing tags. Wrap longer descriptions when that improves readability.
 * Use `<summary>`, one `<param>` per parameter including primary constructor parameters, and `<typeparam>` for type parameters. Include `<returns>` for non-void methods, describing the result of asynchronous work. Omit it for constructors and `void` methods.
 * When moving a type, check C# imports, AXAML namespace aliases, compiled bindings, data templates, Prism registrations, docking mappings, tests and documentation links.
 * Run the IDE tests from the repository root. Include headless tests for view resolution and exercise both project bindings when changing shared properties.

@@ -23,6 +23,7 @@ using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels.Editor;
 using Zero.Ide.ViewModels.Workspace;
+using static Zero.Ide.Services.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
@@ -561,10 +562,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     NotifyActiveDocumentChanged();
   }
 
-  /// <summary>
-  ///   Removes the startup placeholder document when the only open document is an
-  ///   unmodified, empty, untitled document with no associated file.
-  /// </summary>
+  /// <summary>Removes the untouched Untitled placeholder when it is the only open document.</summary>
   internal void RemoveStartupPlaceholder()
   {
     if (Documents is [var document] &&
@@ -577,12 +575,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
-  /// <summary>
-  ///   Configures an editor document for project text access and change notifications, then adds it to the document
-  ///   collection and docking layout.
-  /// </summary>
-  /// <remarks>Subscribes document and editor property change handlers before adding the document to
-  /// application-managed containers.</remarks>
+  /// <summary>Connects project text and change notifications before docking the editor.</summary>
   /// <param name="document">The editor document to initialize and add.</param>
   private void AddDocument(EditorDocument document)
   {
@@ -594,10 +587,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     DockFactory.AddDocument(document);
   }
 
-  /// <summary>
-  ///   Builds the startup project or active document using the selected configuration and execution mode, and updates build state, status,
-  ///   and output for build, run, and failure outcomes.
-  /// </summary>
+  /// <summary>Builds the selected target and reports progress, output and failures.</summary>
   /// <remarks>If debugging is requested, debug execution mode is used and takes precedence over run mode.</remarks>
   /// <param name="cleanFirst">Indicates whether to clean build artifacts before compiling.</param>
   /// <param name="runAfterBuild">Indicates whether to run the compiled output after a successful build.</param>
@@ -909,10 +899,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   /// <remarks>The command is executable only when IsBusy is false, IsDebugging is false, and canExecute does not return false.</remarks>
   /// <param name="action">Asynchronous operation to invoke when the command executes.</param>
   /// <param name="canExecute">Optional predicate that determines whether execution is allowed.</param>
-  /// <returns>
-  ///   A DelegateCommand that executes the operation through ExecuteCommandAsync and reevaluates
-  ///   command availability when IsBusy or IsDebugging changes.
-  /// </returns>
+  /// <returns>A command that observes changes to the busy and debugging states.</returns>
   private DelegateCommand CreateCommand(Func<Task> action, Func<bool>? canExecute = null) =>
     new DelegateCommand(
       async () => await ExecuteCommandAsync(action, canExecute),
@@ -920,19 +907,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     .ObservesProperty(() => IsBusy)
     .ObservesProperty(() => IsDebugging);
 
-  /// <summary>
-  ///   Executes an asynchronous command when execution is allowed, manages busy state for the operation,
-  ///   and reports failures through the status message and dialog service.
-  /// </summary>
-  /// <remarks>
-  ///   Execution is skipped when the instance is already busy, currently debugging, or when the predicate
-  ///   returns false. The busy state is always cleared after execution, including when an exception is thrown.
-  /// </remarks>
+  /// <summary>Runs an allowed command, manages the busy state and reports failures.</summary>
+  /// <remarks>Busy or debugging shells skip the command. Failures always clear the busy state.</remarks>
   /// <param name="action">The asynchronous operation to execute.</param>
-  /// <param name="canExecute">
-  ///   An optional predicate that determines whether the operation can run. If omitted, execution is
-  ///   allowed unless the instance is busy or debugging.
-  /// </param>
+  /// <param name="canExecute">An optional additional check before execution.</param>
   /// <returns>A task that represents the asynchronous command execution.</returns>
   private async Task ExecuteCommandAsync(Func<Task> action, Func<bool>? canExecute = null)
   {
@@ -1031,7 +1009,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     var editor = new EditorViewModel(_settings);
     editor.Load(text, file.Name);
-    editor.ProjectFormatting = FormattingFor(file.TryGetLocalPath());
+    editor.ProjectFormatting = SolutionExplorer.FormattingFor(file.TryGetLocalPath());
     AddDocument(new EditorDocument(editor) { File = file, FileEncoding = encoding, SavedContentsHash = contentsHash });
     Status = $"Opened {file.Name}";
   }
@@ -1173,15 +1151,15 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       editor.TrimTrailingWhitespace();
 
     var text = editor.Text;
-    var loadedProject = properties != null || (Workspaces.IsProject(path) && SolutionExplorer.CanCloseManifest &&
-      SolutionExplorer.Roots.Count > 0 && FindProjectNode(SolutionExplorer.Roots[0], path) != null);
+    var loadedProject = properties != null || (Workspaces.IsProject(path) &&
+      SolutionExplorer.FindProjectByPath(path) != null);
     var snapshot = loadedProject ? Workspaces.ParseProject(path, text) : default;
     var sameFile = string.Equals(currentPath, path, comparison);
     var contentsHash = await EditorFile.WriteAsync(path, text, document.FileEncoding,
       sameFile ? document.SavedContentsHash : null);
 
     document.File = file;
-    editor.ProjectFormatting = FormattingFor(path);
+    editor.ProjectFormatting = SolutionExplorer.FormattingFor(path);
     document.SavedContentsHash = contentsHash;
     editor.MarkSaved(file.Name, text);
     if (loadedProject)
