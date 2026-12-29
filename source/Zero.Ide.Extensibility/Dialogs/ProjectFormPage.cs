@@ -19,15 +19,35 @@ public abstract class ProjectFormPage : ProjectPropertiesPage
 
   public IReadOnlyDictionary<string, PropertyField> Fields => _fields;
 
+  /// <summary>Builds the property form from the registered controls.</summary>
+  /// <returns>A user control bound to this page with the controls in registration order.</returns>
   public override UserControl CreatePage()
   {
-    var form = new StackPanel { Spacing = 16, MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Stretch };
+    var form = new StackPanel { Spacing = 16, HorizontalAlignment = HorizontalAlignment.Stretch };
     foreach (var control in _controls)
       form.Children.Add(control);
 
     return new UserControl { Content = form, DataContext = this };
   }
 
+  /// <summary>Adds a drop-down list bound to a project property.</summary>
+  /// <param name="key">The unique field key on this page.</param>
+  /// <param name="label">The visible label and accessible name of the list.</param>
+  /// <param name="value">The initially selected value.</param>
+  /// <param name="choices">The available values in display order.</param>
+  protected void Choice(string key, string label, string value, params string[] choices)
+  {
+    var input = new ComboBox { ItemsSource = choices, DataContext = AddField(key, value), HorizontalAlignment = HorizontalAlignment.Stretch };
+    input.Bind(ComboBox.SelectedItemProperty, new Binding(nameof(PropertyField.Value)) { Mode = BindingMode.TwoWay });
+    AddInput(label, input);
+  }
+
+  /// <summary>Adds a text box bound to a project property.</summary>
+  /// <param name="key">The unique field key on this page.</param>
+  /// <param name="label">The visible label and accessible name of the text box.</param>
+  /// <param name="value">The initial text, or null for an empty field.</param>
+  /// <param name="multiline">Whether the text box accepts line breaks.</param>
+  /// <param name="hint">Optional placeholder text shown when the field is empty.</param>
   protected void Field(string key, string label, string? value, bool multiline = false, string? hint = null)
   {
     var field = AddField(key, value ?? "");
@@ -40,7 +60,7 @@ public abstract class ProjectFormPage : ProjectPropertiesPage
     };
 
     input.Bind(TextBox.TextProperty, new Binding(nameof(PropertyField.Value)) { Mode = BindingMode.TwoWay });
-    _controls.Add(new StackPanel { Spacing = 5, Children = { new TextBlock { Text = label }, input } });
+    AddInput(label, input);
   }
 
   protected void Note(string text) => _controls.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
@@ -66,5 +86,14 @@ public abstract class ProjectFormPage : ProjectPropertiesPage
     var field = new PropertyField(value, Context.MarkChanged);
     _fields.Add(key, field);
     return field;
+  }
+
+  /// <summary>Groups an input with its label and sets its accessible name.</summary>
+  /// <param name="label">The text displayed above the input and announced by screen readers.</param>
+  /// <param name="input">The control to append to the form.</param>
+  private void AddInput(string label, Control input)
+  {
+    Avalonia.Automation.AutomationProperties.SetName(input, label);
+    _controls.Add(new StackPanel { Spacing = 5, Children = { new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap }, input } });
   }
 }

@@ -12,11 +12,25 @@
     <Addin id="Zero.Ide" version="1.0" />
   </Dependencies>
 
+  <!-- Register File Types -->
   <Extension path="/Zero/Ide/Core/MimeTypes">
+    <MimeType id="application/x-zproj+xml" description="Zero Assembly project" isText="true">
+      <File pattern="*.zproj" />
+    </MimeType>
     <MimeType id="text/x-zasm" description="Zero Assembly" isText="true">
       <File pattern="*.zasm" />
       <File pattern="*.zh" />
     </MimeType>
+  </Extension>
+
+  <!-- Register New Project Type -->
+  <Extension path="/Zero/Ide/ProjectBindings">
+    <ProjectBinding id="Zero.Ide.Project.ZeroCompiler" class="Zero.Ide.Addins.ZeroLanguage.ZeroProjectBinding" />
+  </Extension>
+
+  <!-- Register Code Formatter -->
+  <Extension path="/Zero/Ide/CodeFormatters">
+    <CodeFormatter id="Zero.Whitespace" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroCodeFormatter" />
   </Extension>
 
   <!-- New Project Template -->
@@ -33,7 +47,7 @@
     <FileTemplate id="Zero.Ide.ZeroCompiler.Source" file="Templates/ZeroAsm/Source.xft.xml" />
   </Extension>
 
-  <!-- New Project Binding -->
+  <!-- Register New Project Properties Pages-->
   <Extension path="/Zero/Ide/ProjectProperties">
     <Page id="Zero.Application" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroApplicationPage" />
     <Page id="Zero.Compiler" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroCompilerPage" />
@@ -41,15 +55,7 @@
     <Page id="Zero.Debug" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroDebugPage" />
   </Extension>
 
-  <Extension path="/Zero/Ide/CodeFormatters">
-    <CodeFormatter id="Zero.Whitespace" class="Zero.Ide.Addins.ZeroLanguage.ZeroCodeFormatter" />
-  </Extension>
-
-  <Extension path="/Zero/Ide/ProjectBindings">
-    <ProjectBinding id="Zero.Ide.Project.ZeroCompiler" class="Zero.Ide.Addins.ZeroLanguage.ZeroProjectBinding" />
-  </Extension>
-
-  <!-- Options Page -->
+  <!-- Register Tools-Options Page -->
   <Extension path="/Zero/Ide/OptionsPages">
     <OptionsPage id="Zero.Ide.Options.ZeroCompiler" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroCompilerOptions" />
   </Extension>

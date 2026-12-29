@@ -1,5 +1,9 @@
 # Project Properties and build configurations
 
+## Solution Explorer
+
+* **Double-click** a `.zproj` or `.nsisproj` name in Solution Explorer to edit the project XML with syntax highlighting. The current solution stays open. Use the arrow beside the project to expand or collapse its files.
+
 Right-click a project in Solution Explorer and choose **Project Properties**. Each project has one document tab. Dock it beside a source editor or float it while testing a build. Use the category tree on the left and drag the divider to resize it.
 
 ## Recommended layout

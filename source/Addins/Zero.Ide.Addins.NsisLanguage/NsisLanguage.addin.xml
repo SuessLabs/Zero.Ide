@@ -14,6 +14,9 @@
 
   <!-- Associated File Types -->
   <Extension path="/Zero/Ide/Core/MimeTypes">
+    <MimeType id="application/x-nsisproj+xml" description="NSIS project" isText="true">
+      <File pattern="*.nsisproj" />
+    </MimeType>
     <MimeType id="text/x-nsis" description="NSIS scripts and headers" isText="true">
       <File pattern="*.nsi" />
       <File pattern="*.nsh" />
@@ -21,6 +24,16 @@
     <MimeType id="text/x-nsl" description="NSIS installer language" isText="true">
       <File pattern="*.nsl" />
     </MimeType>
+  </Extension>
+
+  <!-- Register New Project Type -->
+  <Extension path="/Zero/Ide/ProjectBindings">
+    <ProjectBinding id="Zero.Ide.Project.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisProjectBinding" />
+  </Extension>
+
+  <!-- Register Code Formatter -->
+  <Extension path="/Zero/Ide/CodeFormatters">
+    <CodeFormatter id="Nsis.Whitespace" class="Zero.Ide.Addins.NsisLanguage.Gui.NsisCodeFormatter" />
   </Extension>
 
   <!-- New Project Template -->
@@ -35,28 +48,20 @@
     <FileTemplate id="Zero.Ide.Nsis.Language" file="Templates/NsisLanguage.xft.xml" />
   </Extension>
 
-  <!-- Register ProjectBinding for NSIS projects -->
+  <!-- Register New Project Properties Pages-->
   <Extension path="/Zero/Ide/ProjectProperties">
     <Page id="Nsis.Application" class="Zero.Ide.Addins.NsisLanguage.Gui.NsisApplicationPage" />
     <Page id="Nsis.Compiler" class="Zero.Ide.Addins.NsisLanguage.Gui.NsisCompilerPage" />
   </Extension>
 
-  <Extension path="/Zero/Ide/CodeFormatters">
-    <CodeFormatter id="Nsis.Whitespace" class="Zero.Ide.Addins.NsisLanguage.NsisCodeFormatter" />
-  </Extension>
-
-  <Extension path="/Zero/Ide/ProjectBindings">
-    <ProjectBinding id="Zero.Ide.Project.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisProjectBinding" />
+  <!-- Register Tools-Options Page -->
+  <Extension path="/Zero/Ide/OptionsPages">
+    <OptionsPage id="Zero.Ide.Options.Nsis" class="Zero.Ide.Addins.NsisLanguage.Gui.NsisOptions" />
   </Extension>
 
   <!-- Register ICompilerProvider for building projects -->
   <Extension path="/Zero/Ide/CompilerProviders">
     <CompilerProvider id="Zero.Ide.Compiler.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisCompiler" />
-  </Extension>
-
-  <!-- Options Page -->
-  <Extension path="/Zero/Ide/OptionsPages">
-    <OptionsPage id="Zero.Ide.Options.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisOptions" />
   </Extension>
 
   <!-- Register IntelliSense -->

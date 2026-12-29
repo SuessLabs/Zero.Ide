@@ -17,26 +17,34 @@ using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Docking;
 
+/// <summary>Represents a category or a lazily rendered page in the properties tree.</summary>
+/// <param name="title">The label displayed in the tree.</param>
+/// <param name="page">The page provider, or null for a category.</param>
 internal sealed class PropertyNode(string title, IProjectPropertiesPageProvider? page = null)
 {
   private UserControl? _view;
-  public string Title { get; } = title;
   public List<PropertyNode> Children { get; } = [];
+  public string Title { get; } = title;
   internal IProjectPropertiesPageProvider? Page { get; } = page;
   internal UserControl? View => _view ??= Page?.CreatePage();
 }
 
+/// <summary>Hosts shared and configuration-specific settings in a dockable project tab.</summary>
 internal sealed class ProjectPropertiesDocument : Document
 {
-  private readonly ProjectWorkspaceLoader _loader;
   private readonly List<PropertyNode> _common = [];
+  private readonly ProjectWorkspaceLoader _loader;
   private readonly Dictionary<string, List<PropertyNode>> _specific = new(StringComparer.Ordinal);
   private XElement _baseline;
   private string _configuration = "";
-  private string _newName = "";
   private string _error = "";
+  private string _newName = "";
   private PropertyNode? _selected;
 
+  /// <summary>Loads the project and initializes its settings pages and configuration commands.</summary>
+  /// <param name="loader">The workspace loader that resolves add-ins and saves the project.</param>
+  /// <param name="path">The path to the project manifest.</param>
+  /// <param name="configuration">The configuration to edit initially, falling back to Debug if unavailable.</param>
   internal ProjectPropertiesDocument(ProjectWorkspaceLoader loader, string path, string configuration)
   {
     _loader = loader;
@@ -47,10 +55,14 @@ internal sealed class ProjectPropertiesDocument : Document
     CanClose = true;
     CanPin = false;
     _baseline = ProjectWorkspaceLoader.ReadProjectRoot(path);
+
     var project = loader.ReadProject(path, _baseline);
+
     AddConfiguration = new DelegateCommand(Add);
     RemoveConfiguration = new DelegateCommand(Remove, () => !BuildConstants.IsSupportedConfiguration(Configuration));
+
     LoadPages(null);
+
     foreach (var name in project.Configurations.Keys)
     {
       LoadPages(name);
@@ -61,13 +73,9 @@ internal sealed class ProjectPropertiesDocument : Document
     IsModified = false;
   }
 
-  public string ProjectPath { get; }
-  public ObservableCollection<string> Configurations { get; } = [];
-  public List<PropertyNode> Categories { get; private set; } = [];
   public DelegateCommand AddConfiguration { get; }
-  public DelegateCommand RemoveConfiguration { get; }
-  public string NewName { get => _newName; set => SetProperty(ref _newName, value); }
-  public string Error { get => _error; private set => SetProperty(ref _error, value); }
+  public List<PropertyNode> Categories { get; private set; } = [];
+
   public string Configuration
   {
     get => _configuration;
@@ -80,6 +88,22 @@ internal sealed class ProjectPropertiesDocument : Document
       RemoveConfiguration.RaiseCanExecuteChanged();
     }
   }
+
+  public ObservableCollection<string> Configurations { get; } = [];
+
+  public UserControl? CurrentView => Current?.View;
+
+  public string Error { get => _error; private set => SetProperty(ref _error, value); }
+
+  public string Heading => Current?.Page is { Title: "General" } page ? $"{page.Category} › General" : Current?.Title ?? "";
+
+  public string NewName { get => _newName; set => SetProperty(ref _newName, value); }
+
+  public string ProjectPath { get; }
+
+  public DelegateCommand RemoveConfiguration { get; }
+
+  public string Scope => Current?.Page?.IsConfigurationSpecific == true ? Configuration : "All configurations";
 
   public PropertyNode? Selected
   {
@@ -96,10 +120,115 @@ internal sealed class ProjectPropertiesDocument : Document
   }
 
   private PropertyNode? Current => Selected?.Children.Count > 0 ? Selected.Children[0] : Selected;
-  public UserControl? CurrentView => Current?.View;
-  public string Heading => Current?.Title ?? "";
-  public string Scope => Current?.Page?.IsConfigurationSpecific == true ? Configuration : "All configurations";
 
+  /// <summary>Validates all pages before applying their changes to a project draft and saving it.</summary>
+  /// <returns>The updated project, or null if validation fails or settings changed on disk.</returns>
+  internal ZeroProject? Save()
+  {
+    Error = "";
+    // Explorer may have added or removed files while this tab was open.
+    var current = ProjectWorkspaceLoader.ReadProjectRoot(ProjectPath);
+    if (!XNode.DeepEquals(current, _baseline))
+    {
+      if (!XNode.DeepEquals(WithoutMembership(current), WithoutMembership(_baseline)))
+      {
+        Error = "Project settings changed on disk. Reopen Project Properties before saving.";
+        return null;
+      }
+
+      _baseline = current;
+    }
+
+    var draft = Draft();
+    foreach (var item in new List<XElement>(draft.Elements("Configuration")))
+      if (!_specific.ContainsKey((string)item.Attribute("Name")!))
+        item.Remove();
+
+    var nodes = new List<PropertyNode>(_common);
+    foreach (var group in _specific.Values)
+      nodes.AddRange(group);
+
+    foreach (var node in nodes)
+    {
+      var page = node.Page!;
+      page.Context.Project = draft;
+      page.Context.Error = null;
+
+      if (!page.ValidateChanges())
+      {
+        Configuration = page.Context.Configuration ?? Configuration;
+        Selected = node;
+        Error = page.Context.Error ?? $"Check the settings on {node.Title}.";
+        return null;
+      }
+    }
+
+    foreach (var node in nodes)
+      node.Page!.ApplyChanges();
+
+    var project = _loader.SaveProperties(ProjectPath, _baseline, draft);
+    _baseline = ProjectWorkspaceLoader.ReadProjectRoot(ProjectPath);
+    IsModified = false;
+    return project;
+  }
+
+  /// <summary>Adds a configuration declaration only when it is missing from the draft.</summary>
+  /// <param name="draft">The project XML root to update.</param>
+  /// <param name="name">The configuration name to ensure.</param>
+  private static void EnsureConfiguration(XElement draft, string name)
+  {
+    foreach (var item in draft.Elements("Configuration"))
+      if ((string?)item.Attribute("Name") == name)
+        return;
+
+    draft.Add(new XElement("Configuration", new XAttribute("Name", name)));
+  }
+
+  /// <summary>Copies project settings for comparison while ignoring file and folder membership.</summary>
+  /// <param name="root">The project XML root to copy.</param>
+  /// <returns>A copy without direct file, folder, or whitespace-only text nodes.</returns>
+  private static XElement WithoutMembership(XElement root)
+  {
+    var copy = new XElement(root);
+    foreach (var node in new List<XNode>(copy.Nodes()))
+      if (node is XElement item && (item.Name == "File" || item.Name == "Folder") ||
+          node is XText text && string.IsNullOrWhiteSpace(text.Value))
+        node.Remove();
+
+    return copy;
+  }
+
+  /// <summary>Validates the proposed name and selects the new configuration if accepted.</summary>
+  private void Add()
+  {
+    var name = NewName.Trim();
+    if (!BuildConstants.IsValidName(name) || new HashSet<string>(Configurations, StringComparer.OrdinalIgnoreCase).Contains(name))
+    {
+      Error = "Choose a unique name of up to 64 letters, digits, hyphens or underscores, starting with a letter or digit.";
+      return;
+    }
+
+    LoadPages(name);
+    Configurations.Add(name);
+    Configuration = name;
+    NewName = "";
+    Error = "";
+    IsModified = true;
+  }
+
+  /// <summary>Copies the last saved project and includes configurations added in the tab.</summary>
+  /// <returns>An independent XML root for page initialization or saving.</returns>
+  private XElement Draft()
+  {
+    var draft = new XElement(_baseline);
+    foreach (var name in _specific.Keys)
+      EnsureConfiguration(draft, name);
+
+    return draft;
+  }
+
+  /// <summary>Initializes the visible page providers for the requested scope.</summary>
+  /// <param name="name">The configuration name, or null for shared settings.</param>
   private void LoadPages(string? name)
   {
     var pages = new List<IProjectPropertiesPageProvider>();
@@ -131,6 +260,7 @@ internal sealed class ProjectPropertiesDocument : Document
     }
   }
 
+  /// <summary>Rebuilds the category tree for the current configuration and restores the selected page when possible.</summary>
   private void RefreshTree()
   {
     var previous = Current?.Page;
@@ -142,9 +272,12 @@ internal sealed class ProjectPropertiesDocument : Document
     PropertyNode? selection = null;
     foreach (var node in _common)
       Insert(node);
+
     foreach (var node in _specific[Configuration])
       Insert(node);
 
+    /// <summary>Groups a page by category and checks whether it matches the previous selection.</summary>
+    /// <param name="node">The page node to place in the tree.</param>
     void Insert(PropertyNode node)
     {
       var page = node.Page!;
@@ -166,27 +299,12 @@ internal sealed class ProjectPropertiesDocument : Document
 
     Categories = categories;
     OnPropertyChanged(nameof(Categories));
+
     Selected = selection ?? categories[0].Children[0];
     OnPropertyChanged(nameof(Scope));
   }
 
-  private void Add()
-  {
-    var name = NewName.Trim();
-    if (!BuildConstants.IsValidName(name) || new HashSet<string>(Configurations, StringComparer.OrdinalIgnoreCase).Contains(name))
-    {
-      Error = "Choose a unique name of up to 64 letters, digits, hyphens or underscores, starting with a letter or digit.";
-      return;
-    }
-
-    LoadPages(name);
-    Configurations.Add(name);
-    Configuration = name;
-    NewName = "";
-    Error = "";
-    IsModified = true;
-  }
-
+  /// <summary>Removes the selected custom configuration and returns the selection to Debug.</summary>
   private void Remove()
   {
     var name = Configuration;
@@ -198,82 +316,5 @@ internal sealed class ProjectPropertiesDocument : Document
     Configurations.Remove(name);
     IsModified = true;
     Error = "";
-  }
-
-  private static void EnsureConfiguration(XElement draft, string name)
-  {
-    foreach (var item in draft.Elements("Configuration"))
-      if ((string?)item.Attribute("Name") == name)
-        return;
-
-    draft.Add(new XElement("Configuration", new XAttribute("Name", name)));
-  }
-
-  private XElement Draft()
-  {
-    var draft = new XElement(_baseline);
-    foreach (var name in _specific.Keys)
-      EnsureConfiguration(draft, name);
-
-    return draft;
-  }
-
-  internal ZeroProject? Save()
-  {
-    Error = "";
-    // Explorer may have added or removed files while this tab was open.
-    var current = ProjectWorkspaceLoader.ReadProjectRoot(ProjectPath);
-    if (!XNode.DeepEquals(current, _baseline))
-    {
-      if (!XNode.DeepEquals(WithoutMembership(current), WithoutMembership(_baseline)))
-      {
-        Error = "Project settings changed on disk. Reopen Project Properties before saving.";
-        return null;
-      }
-
-      _baseline = current;
-    }
-
-    var draft = Draft();
-    foreach (var item in new List<XElement>(draft.Elements("Configuration")))
-      if (!_specific.ContainsKey((string)item.Attribute("Name")!))
-        item.Remove();
-
-    var nodes = new List<PropertyNode>(_common);
-    foreach (var group in _specific.Values)
-      nodes.AddRange(group);
-
-    foreach (var node in nodes)
-    {
-      var page = node.Page!;
-      page.Context.Project = draft;
-      page.Context.Error = null;
-      if (!page.ValidateChanges())
-      {
-        Configuration = page.Context.Configuration ?? Configuration;
-        Selected = node;
-        Error = page.Context.Error ?? $"Check the settings on {node.Title}.";
-        return null;
-      }
-    }
-
-    foreach (var node in nodes)
-      node.Page!.ApplyChanges();
-
-    var project = _loader.SaveProperties(ProjectPath, _baseline, draft);
-    _baseline = ProjectWorkspaceLoader.ReadProjectRoot(ProjectPath);
-    IsModified = false;
-    return project;
-  }
-
-  private static XElement WithoutMembership(XElement root)
-  {
-    var copy = new XElement(root);
-    foreach (var node in new List<XNode>(copy.Nodes()))
-      if (node is XElement item && (item.Name == "File" || item.Name == "Folder") ||
-          node is XText text && string.IsNullOrWhiteSpace(text.Value))
-        node.Remove();
-
-    return copy;
   }
 }

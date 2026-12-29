@@ -165,6 +165,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
       CmdNewFolder = CreateCommand(() => SolutionExplorer!.BeginNewFolderAsync()),
       CmdProjectProperties = CreateCommand(OpenPropertiesAsync),
+      OpenTextFile = path => OpenWorkspaceFileAsync(path, asText: Workspaces.IsProject(path)),
       CreateFolder = (parent, name) => ExecuteCommandAsync(() => CreateFolderAsync(parent, name)),
       MoveItem = MoveProjectItemAsync,
     };
@@ -213,6 +214,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
       if (value is null)
         return;
+
       if (!(_startupProject?.Configurations.ContainsKey(value) ?? BuildConstants.IsSupportedConfiguration(value)))
         throw new ArgumentException("Choose a configuration defined by the startup project.");
 
@@ -419,57 +421,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   public Task<bool> CloseDocumentsAsync(IReadOnlyList<EditorDocument> documents) => CloseTabsAsync(documents, []);
 
-  internal async Task<bool> CloseTabsAsync(IReadOnlyList<EditorDocument> documents, IReadOnlyList<ProjectPropertiesDocument> properties)
-  {
-    if (IsBusy || IsDebugging)
-      return false;
-
-    IsBusy = true;
-
-    try
-    {
-      return await ConfirmAndCloseDocumentsAsync(documents, properties);
-    }
-    catch (Exception ex)
-    {
-      await _dialogs.ShowMessageAsync("Unable to close document", ex.Message);
-      return false;
-    }
-    finally
-    {
-      IsBusy = false;
-    }
-  }
-
-  public async Task OpenWorkspaceFileAsync(string path)
-  {
-    if (IsBusy || IsDebugging)
-      return;
-
-    IsBusy = true;
-
-    try
-    {
-      if (Workspaces.IsManifest(path))
-      {
-        await OpenManifestAsync(path);
-        return;
-      }
-
-      var file = await _dialogs.GetLocalFileAsync(path)
-        ?? throw new FileNotFoundException("The workspace file is unavailable.", path);
-
-      await OpenDocumentAsync(file);
-    }
-    catch (Exception ex)
-    {
-      await _dialogs.ShowMessageAsync("Unable to open workspace file", ex.Message);
-    }
-    finally
-    {
-      IsBusy = false;
-    }
-  }
+  /// <summary>Loads a solution or project as a workspace, or opens another file in the editor.</summary>
+  /// <param name="path">The local path to the solution, project, or file.</param>
+  /// <returns>A task that completes when the open request has been handled.</returns>
+  public Task OpenWorkspaceFileAsync(string path) => OpenWorkspaceFileAsync(path, asText: false);
 
   /// <summary>Activates a read-only tab and clears the active source editor.</summary>
   internal void ActivateReadOnlyDocument(IDockable document)
@@ -493,6 +448,28 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     return _settings?.Ide.CheckForUpdatesOnStartup == true
       ? CheckForUpdatesAsync(checkOnStartup: true)
       : Task.CompletedTask;
+  }
+
+  internal async Task<bool> CloseTabsAsync(IReadOnlyList<EditorDocument> documents, IReadOnlyList<ProjectPropertiesDocument> properties)
+  {
+    if (IsBusy || IsDebugging)
+      return false;
+
+    IsBusy = true;
+
+    try
+    {
+      return await ConfirmAndCloseDocumentsAsync(documents, properties);
+    }
+    catch (Exception ex)
+    {
+      await _dialogs.ShowMessageAsync("Unable to close document", ex.Message);
+      return false;
+    }
+    finally
+    {
+      IsBusy = false;
+    }
   }
 
   /// <summary>Clears a closed read-only tab if another document has yet to take focus.</summary>
@@ -967,12 +944,47 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       await OpenWorkspaceFolderAsync(path);
   }
 
+  /// <summary>Opens a local file with optional text editing for workspace manifests.</summary>
+  /// <param name="path">The local path to open.</param>
+  /// <param name="asText">True to edit a manifest as text while keeping the current workspace open.</param>
+  /// <returns>A task that completes after handling the request or immediately if busy or debugging.</returns>
+  private async Task OpenWorkspaceFileAsync(string path, bool asText)
+  {
+    if (IsBusy || IsDebugging)
+      return;
+
+    IsBusy = true;
+
+    try
+    {
+      if (!asText && Workspaces.IsManifest(path))
+      {
+        await OpenManifestAsync(path);
+        return;
+      }
+
+      var file = await _dialogs.GetLocalFileAsync(path)
+        ?? throw new FileNotFoundException("The workspace file is unavailable.", path);
+
+      await OpenDocumentAsync(file);
+    }
+    catch (Exception ex)
+    {
+      await _dialogs.ShowMessageAsync("Unable to open workspace file", ex.Message);
+    }
+    finally
+    {
+      IsBusy = false;
+    }
+  }
+
   private void RemoveDocument(EditorDocument document)
   {
     document.PropertyChanged -= OnDocumentChanged;
     document.Editor.PropertyChanged -= OnEditorDebugPropertyChanged;
     DockFactory.RemoveDocument(document);
     Documents.Remove(document);
+
     if (ReferenceEquals(_activeDocument, document))
     {
       _activeDocument = Documents.Count > 0 ? Documents[Documents.Count - 1] : null;
@@ -1044,6 +1056,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     var text = editor.Text;
     var path = file.TryGetLocalPath()
       ?? throw new IOException("Choose a local file to save your changes.");
+
     var sameFile = string.Equals(currentPath, path, comparison);
     var contentsHash = await EditorFile.WriteAsync(path, text, document.FileEncoding,
       sameFile ? document.SavedContentsHash : null);

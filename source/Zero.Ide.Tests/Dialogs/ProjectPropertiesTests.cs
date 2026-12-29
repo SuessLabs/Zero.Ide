@@ -8,7 +8,10 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Moq;
@@ -28,48 +31,89 @@ namespace Zero.Ide.Tests.Dialogs;
 [TestClass]
 public class ProjectPropertiesTests
 {
+  public TestContext TestContext { get; set; }
+
   [TestMethod]
-  public async Task DockedPropertiesValidateAllPagesBeforeSavingAndReopenAsync() => await HeadlessTest.RunAsync(async () =>
+  public async Task DebugKeepsNamedConfigurationAndRequestsSymbolsForThisBuildOnlyAsync()
+  {
+    using var folder = new TemporaryDirectory();
+    var source = Path.Combine(folder.Path, "main.zasm");
+    File.WriteAllText(source, "ret");
+    var project = new ProjectBuildOptions([], null) { DebugSymbols = false };
+    var compiler = new Mock<ICompilerService>();
+
+    compiler.Setup(c => c.BuildAsync("compiler", source, "Profile", false,
+      It.Is<ProjectBuildOptions>(o => o.DebugSymbols == true)))
+      .ReturnsAsync(new CompilerResult(0, "built", "app.exe"));
+
+    var request = new EditorExecutionRequest("compiler", "Profile", false, BuildExecutionMode.Debug,
+      () => Task.FromResult<string?>(source), (_, _) => Task.CompletedTask, project);
+
+    var result = await new EditorExecutionCoordinator(compiler.Object).ExecuteAsync(request, _ => { });
+    Assert.AreEqual(BuildExecutionStage.Completed, result.Stage, result.Error?.ToString());
+    Assert.IsFalse(project.DebugSymbols);
+  }
+
+  [TestMethod]
+  public async Task DockedPropertiesValidateAllPagesBeforeSavingAndReopenAsync() =>
+    await HeadlessTest.RunAsync(async () =>
   {
     using var folder = new TemporaryDirectory();
     var path = Path.Combine(folder.Path, "Example.zproj");
-    const string xml = """<Project Version="1"><Entry Path="main.zasm"/><!--retain--><Custom Data="x"/></Project>""";
+
+    const string xml =
+      "<Project Version=\"1\">" +
+      "<Entry Path=\"main.zasm\"/>" +
+      "<!--retain--><Custom Data=\"x\"/>" +
+      "</Project>";
+
     File.WriteAllText(path, xml);
+
     using var shell = CreateShell(folder);
     await shell.OpenWorkspaceFileAsync(path);
     await ExecuteAsync(shell, shell.SolutionExplorer.CmdProjectProperties!);
     var tab = shell.ActiveProperties!;
+
     Assert.IsNotNull(tab, shell.Status);
     Assert.IsTrue(tab.CanFloat);
     Assert.IsTrue(shell.CmdSave.CanExecute());
     Assert.IsFalse(shell.CmdSaveAs.CanExecute());
+
     await ExecuteAsync(shell, shell.SolutionExplorer.CmdProjectProperties!);
     Assert.AreSame(tab, shell.ActiveProperties);
+
     var view = new DockViewLocator().Build(tab);
     Assert.IsInstanceOfType<ProjectPropertiesView>(view);
     var window = new Window { Content = view, Width = 840, Height = 580 };
+
     try
     {
       window.Show();
       Dispatcher.UIThread.RunJobs();
-      Assert.IsTrue(view.GetVisualDescendants().OfType<TreeView>().Any());
+      Assert.IsNotEmpty(view.GetVisualDescendants().OfType<TreeView>());
+
       var startup = view.GetVisualDescendants().OfType<TextBox>().Single(t => t.Text == "main.zasm");
       startup.Text = "new.zasm";
       Dispatcher.UIThread.RunJobs();
       Assert.IsTrue(tab.IsModified);
+
       var compiler = Page(tab, "Build", "Compiler");
       compiler.Fields["Point"].Value = "invalid name";
       await ExecuteAsync(shell, shell.CmdSave);
+
       Assert.AreEqual(xml, File.ReadAllText(path));
       Assert.IsTrue(tab.IsModified);
       Assert.AreEqual("Compiler", tab.Heading);
       Assert.Contains("label", tab.Error);
+
       compiler.Fields["Point"].Value = "begin";
       compiler.Fields["Includes"].Value = "inc\nshared";
       Page(tab, "Application", "Package").Fields["Title"].Value = "Demo";
       Page(tab, "Source Code", "Standard Header").Fields["Header"].Value = "; {FileName}";
       await ExecuteAsync(shell, shell.CmdSave);
+
       Assert.IsFalse(tab.IsModified, shell.Status);
+
       var root = XElement.Load(path);
       Assert.IsNull(root.Element("Formatting"));
       Assert.AreEqual("new.zasm", (string?)root.Element("Entry")?.Attribute("Path"));
@@ -77,23 +121,29 @@ public class ProjectPropertiesTests
       Assert.AreEqual("Demo", (string?)root.Element("Package")?.Attribute("Title"));
       Assert.AreEqual("x", (string?)root.Element("Custom")?.Attribute("Data"));
       Assert.Contains("<!--retain-->", File.ReadAllText(path));
-      Assert.AreEqual(2, root.Elements("IncludeDirectory").Count());
+      Assert.HasCount(2, root.Elements("IncludeDirectory"));
       Assert.Contains(Path.Combine(folder.Path, "main.zasm"), shell.Workspaces.Load(path).StartupProject!.Files);
+
       await ExecuteAsync(shell, shell.CmdCloseDocument);
       Assert.IsNull(shell.ActiveProperties);
+
       await ExecuteAsync(shell, shell.SolutionExplorer.CmdProjectProperties!);
       Assert.AreEqual("begin", Page(shell.ActiveProperties!, "Build", "Compiler").Fields["Point"].Value);
+
       var created = shell.Workspaces.AddProjectFile(path, "feature.zasm", "ret");
       Assert.AreEqual("; feature.zasm" + Environment.NewLine + "ret", File.ReadAllText(created));
+
       var reopened = shell.ActiveProperties!;
       Page(reopened, "Source Code", "Code Formatting").Fields["IndentWidth"].Value = "4";
       await ExecuteAsync(shell, shell.CmdSave);
       var updated = shell.Workspaces.Load(path).StartupProject!;
       Assert.Contains(created, updated.Files);
       Assert.AreEqual(4, updated.Formatting?.IndentWidth);
+
       File.WriteAllText(path, xml);
       Page(reopened, "Application", "Package").Fields["Title"].Value = "Conflict";
       await ExecuteAsync(shell, shell.CmdSave);
+
       Assert.Contains("changed on disk", reopened.Error);
       Assert.IsTrue(reopened.IsModified);
       Assert.AreEqual(xml, File.ReadAllText(path));
@@ -104,43 +154,136 @@ public class ProjectPropertiesTests
     }
   });
 
+  /// <summary>Verifies that double-clicking a project opens highlighted XML and preserves the solution and tree expansion.</summary>
+  /// <param name="name">The project file name, including its project type extension.</param>
+  /// <param name="startup">The XML element declaring the project's startup source.</param>
+  /// <returns>A task that completes when the headless editor checks finish.</returns>
   [TestMethod]
-  public async Task NamedConfigurationReachesBuildRebuildRunAndCleanAsync() => await HeadlessTest.RunAsync(async () =>
+  [DataRow("App.zproj", "<Entry Path=\"main.zasm\"/>")]
+  [DataRow("Setup.nsisproj", "<Startup>setup.nsi</Startup>")]
+  public async Task ExplorerOpensProjectAsXmlWithoutReplacingSolutionAsync(string name, string startup) =>
+    await HeadlessTest.RunAsync(async () =>
+  {
+    using var folder = new TemporaryDirectory();
+    var solution = Path.Combine(folder.Path, "Demo.zero");
+    var path = Path.Combine(folder.Path, name);
+
+    File.WriteAllText(solution, $"<Solution><Project Path=\"{name}\"/></Solution>");
+    File.WriteAllText(path, $"<Project>{startup}</Project>");
+
+    var dialogs = new Mock<IEditorDialogService>();
+    dialogs.Setup(d => d.GetLocalFileAsync(path)).ReturnsAsync(LocalTestFile.Create(path).Object);
+    using var shell = CreateShell(folder, dialogs: dialogs.Object);
+    await shell.OpenWorkspaceFileAsync(solution);
+
+    var explorer = shell.SolutionExplorer;
+    var project = explorer.Roots.Single().Children.Single();
+    project.IsExpanded = true;
+    Assert.IsTrue(explorer.CmdOpenItem.CanExecute(project));
+
+    var window = new Window { Content = new SolutionExplorerView { DataContext = explorer }, Width = 400, Height = 400 };
+    try
+    {
+      window.Show();
+      Dispatcher.UIThread.RunJobs();
+
+      var label = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "FileNameText" && t.DataContext == project);
+      window.UpdateLayout();
+      var row = label.FindAncestorOfType<TreeViewItem>()!;
+
+      Assert.IsTrue(row.IsExpanded);
+
+      var point = label.TranslatePoint(new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), window)!.Value;
+      for (var i = 0; i < 2; i++)
+      {
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+      }
+
+      for (var i = 0; i < 100 && shell.IsBusy; i++)
+        await Task.Delay(10, TestContext.CancellationToken);
+
+      Assert.IsTrue(row.IsExpanded);
+    }
+    finally
+    {
+      window.Close();
+    }
+
+    Assert.AreEqual(solution, explorer.SolutionPath);
+    Assert.AreEqual(File.ReadAllText(path), shell.Editor.Text);
+    Assert.IsInstanceOfType<Highlighting.XmlHighlighting>(AddinHost.Default.GetEditorSyntaxBundleForFile(shell.Editor.FileName));
+
+    var editor = shell.Editor;
+    await explorer.CmdOpenItem.Execute(project, null);
+    Assert.AreSame(editor, shell.Editor);
+  });
+
+  [TestMethod]
+  public void InvalidConfigurationNamesAreRejected()
+  {
+    using var folder = new TemporaryDirectory();
+    var path = Path.Combine(folder.Path, "app.zproj");
+
+    foreach (var name in new[] { "../bad", "CON", "debug", "one/two", "Test" })
+    {
+      File.WriteAllText(
+        path,
+        $"<Project><Entry Path=\"main.zasm\"/><Configuration Name=\"test\"/><Configuration Name=\"{name}\"/></Project>");
+
+      Assert.ThrowsExactly<InvalidDataException>(() => AddinHost.Default.Workspaces.Load(path));
+    }
+  }
+
+  [TestMethod]
+  public async Task NamedConfigurationReachesBuildRebuildRunAndCleanAsync() =>
+    await HeadlessTest.RunAsync(async () =>
   {
     using var folder = new TemporaryDirectory();
     var path = Path.Combine(folder.Path, "App.zproj");
-    File.WriteAllText(path, """<Project><Entry Path="main.zasm"/></Project>""");
+    File.WriteAllText(path, "<Project><Entry Path=\"main.zasm\"/></Project>");
+
     var compiler = new Mock<ICompilerService>();
     compiler.Setup(c => c.BuildAsync("compiler", It.IsAny<string>(), "Profile", It.IsAny<bool>(), It.IsAny<ProjectBuildOptions>()))
       .ReturnsAsync(new CompilerResult(0, "built", "app.exe"));
+
     var runner = new Mock<IProgramRunner>();
     using var shell = CreateShell(folder, compiler.Object, runner.Object);
+
     await shell.OpenWorkspaceFileAsync(path);
     await ExecuteAsync(shell, shell.SolutionExplorer.CmdProjectProperties!);
+
     var tab = shell.ActiveProperties!;
     tab.NewName = "Profile";
     tab.AddConfiguration.Execute();
+
     Page(tab, "Debug", "Symbols").Fields["DebugSymbols"].Checked = true;
     Page(tab, "Build", "General").Fields["Arguments"].Value = "--trace";
     Page(tab, "Build", "General").Fields["Environment"].Value = "MODE=profile";
     Page(tab, "Build", "Output").Fields["OutputName"].Value = "Profiler";
+
     tab.Configuration = "Release";
     Assert.IsFalse(Page(tab, "Debug", "Symbols").Fields["DebugSymbols"].Checked);
+
     await ExecuteAsync(shell, shell.CmdSaveAll);
     Assert.Contains("Profile", shell.BuildConfigurations);
+
     shell.BuildConfiguration = "Profile";
     foreach (var command in new[] { shell.CmdBuild, shell.CmdRebuild, shell.CmdStart, shell.CmdClean })
       await ExecuteAsync(shell, command);
 
     compiler.Verify(c => c.BuildAsync("compiler", It.IsAny<string>(), "Profile", false,
       It.Is<ProjectBuildOptions>(o => o.DebugSymbols == true && o.Properties["OutputName"] == "Profiler")), Times.Exactly(2));
+
     compiler.Verify(c => c.BuildAsync("compiler", It.IsAny<string>(), "Profile", true, It.IsAny<ProjectBuildOptions>()), Times.Once);
     compiler.Verify(c => c.Clean(It.IsAny<string>(), "Profile", It.Is<ProjectBuildOptions>(o => o.Properties["OutputName"] == "Profiler")), Times.Once);
     runner.Verify(r => r.RunConfigured("app.exe", folder.Path, false,
       It.Is<ProjectBuildOptions>(o => o.Arguments == "--trace" && o.EnvironmentVariables["MODE"] == "profile")), Times.Once);
+
     tab.Configuration = "Profile";
     tab.RemoveConfiguration.Execute();
     await ExecuteAsync(shell, shell.CmdSave);
+
     Assert.AreEqual("Debug", shell.BuildConfiguration);
     Assert.DoesNotContain("Profile", shell.BuildConfigurations);
   });
@@ -148,33 +291,44 @@ public class ProjectPropertiesTests
   [TestMethod]
   public async Task NsisDraftIsScopedToSelectedProjectAndCanCancelCloseAsync() => await HeadlessTest.RunAsync(async () =>
   {
+    const string original = "<Project><Entry Path=\"app.zasm\"/></Project>";
+
     using var folder = new TemporaryDirectory();
     var path = Path.Combine(folder.Path, "Setup.nsisproj");
     var solution = Path.Combine(folder.Path, "App.zero");
     var app = Path.Combine(folder.Path, "App.zproj");
-    const string original = """<Project><Entry Path="app.zasm"/></Project>""";
+
     File.WriteAllText(app, original);
     File.WriteAllText(path, "<Project><Startup>old.nsi</Startup></Project>");
-    File.WriteAllText(solution, """<Solution><Project Path="App.zproj"/><Project Path="Setup.nsisproj"/></Solution>""");
+    File.WriteAllText(solution, "<Solution><Project Path=\"App.zproj\"/><Project Path=\"Setup.nsisproj\"/></Solution>");
+
     var dialogs = new Mock<IEditorDialogService>();
     dialogs.SetupSequence(d => d.ConfirmSaveAsync(It.IsAny<string>())).ReturnsAsync(SaveChangesChoice.Cancel).ReturnsAsync(SaveChangesChoice.Save);
+
     using var shell = CreateShell(folder, dialogs: dialogs.Object);
     await shell.OpenWorkspaceFileAsync(solution);
+
     var explorer = shell.SolutionExplorer;
     explorer.SelectedNode = explorer.Roots.Single().Children.Last();
+
     await ExecuteAsync(shell, explorer.CmdProjectProperties!);
     var tab = shell.ActiveProperties!;
+
     Assert.DoesNotContain(n => n.Title == "Debug", tab.Categories);
+
     Page(tab, "Application", "General").Fields["Path"].Value = "new.nsi";
     Page(tab, "Build", "Compiler").Fields["Defines"].Value = "DEBUG\nPRODUCT=Demo";
     tab.Configuration = "Release";
     Page(tab, "Build", "Compiler").Fields["WarningsAsErrors"].Checked = true;
     await ExecuteAsync(shell, shell.CmdCloseDocument);
+
     Assert.AreSame(tab, shell.ActiveProperties);
     Assert.Contains("old.nsi", File.ReadAllText(path));
+
     await ExecuteAsync(shell, shell.CmdCloseSolution);
     Assert.IsNull(shell.ActiveProperties);
     Assert.IsEmpty(explorer.Roots);
+
     var project = shell.Workspaces.Load(path).StartupProject!;
     Assert.AreEqual("new.nsi", Path.GetFileName(project.EntryPath));
     Assert.AreEqual("DEBUG\nPRODUCT=Demo", project.Configurations["Debug"].Properties["Defines"]);
@@ -183,56 +337,32 @@ public class ProjectPropertiesTests
   });
 
   [TestMethod]
-  public async Task DebugKeepsNamedConfigurationAndRequestsSymbolsForThisBuildOnlyAsync()
-  {
-    using var folder = new TemporaryDirectory();
-    var source = Path.Combine(folder.Path, "main.zasm");
-    File.WriteAllText(source, "ret");
-    var project = new ProjectBuildOptions([], null) { DebugSymbols = false };
-    var compiler = new Mock<ICompilerService>();
-    compiler.Setup(c => c.BuildAsync("compiler", source, "Profile", false,
-      It.Is<ProjectBuildOptions>(o => o.DebugSymbols == true)))
-      .ReturnsAsync(new CompilerResult(0, "built", "app.exe"));
-    var request = new EditorExecutionRequest("compiler", "Profile", false, BuildExecutionMode.Debug,
-      () => Task.FromResult<string?>(source), (_, _) => Task.CompletedTask, project);
-    var result = await new EditorExecutionCoordinator(compiler.Object).ExecuteAsync(request, _ => { });
-    Assert.AreEqual(BuildExecutionStage.Completed, result.Stage, result.Error?.ToString());
-    Assert.IsFalse(project.DebugSymbols);
-  }
-
-  [TestMethod]
-  public void InvalidConfigurationNamesAreRejected()
-  {
-    using var folder = new TemporaryDirectory();
-    var path = Path.Combine(folder.Path, "app.zproj");
-    foreach (var name in new[] { "../bad", "CON", "debug", "one/two", "Test" })
-    {
-      File.WriteAllText(path, $"""<Project><Entry Path="main.zasm"/><Configuration Name="test"/><Configuration Name="{name}"/></Project>""");
-      Assert.ThrowsExactly<InvalidDataException>(() => AddinHost.Default.Workspaces.Load(path));
-    }
-  }
-
-  [TestMethod]
   [DataRow(".zasm")]
   [DataRow(".nsi")]
   public void RegisteredFormattersPreserveOperandsAndFinalNewline(string extension)
   {
     var formatter = AddinHost.Default.GetCodeFormatter(extension);
     Assert.IsNotNull(formatter);
+
     var style = new CodeFormattingOptions(100, 4, 2, "LF", true, true);
     Assert.AreEqual("    a\tb\nend", formatter.Format("\ta\tb  \r\nend ", style));
   }
-
-  private static ProjectFormPage Page(ProjectPropertiesDocument tab, string category, string title) =>
-    (ProjectFormPage)tab.Categories.Single(c => c.Title == category).Children.Single(c => c.Title == title).Page!;
 
   private static MainWindowViewModel CreateShell(TemporaryDirectory folder, ICompilerService? compiler = null,
     IProgramRunner? runner = null, IEditorDialogService? dialogs = null)
   {
     var settings = Mock.Of<ISettingsService>(s => s.Ide == IdeSettings.Default);
-    Mock.Get(settings).Setup(s => s.ReadAddinOptions("Compiler")).Returns(new Dictionary<string, string> { ["Path"] = "compiler" });
-    return new MainWindowViewModel(new EditorViewModel(), dialogs ?? Mock.Of<IEditorDialogService>(), settings,
-      compiler, runner, recentWorkspaces: new RecentWorkspaceService(Path.Combine(folder.Path, "recent.json")));
+    Mock.Get(settings)
+        .Setup(s => s.ReadAddinOptions("Compiler"))
+        .Returns(new Dictionary<string, string> { ["Path"] = "compiler" });
+
+    return new MainWindowViewModel(
+      new EditorViewModel(),
+      dialogs ?? Mock.Of<IEditorDialogService>(),
+      settings,
+      compiler,
+      runner,
+      recentWorkspaces: new RecentWorkspaceService(Path.Combine(folder.Path, "recent.json")));
   }
 
   private static async Task ExecuteAsync(MainWindowViewModel shell, DelegateCommand command)
@@ -244,7 +374,9 @@ public class ProjectPropertiesTests
       if (e.PropertyName == nameof(shell.IsBusy) && !shell.IsBusy)
         done.TrySetResult();
     };
+
     shell.PropertyChanged += handler;
+
     try
     {
       command.Execute();
@@ -255,4 +387,7 @@ public class ProjectPropertiesTests
       shell.PropertyChanged -= handler;
     }
   }
+
+  private static ProjectFormPage Page(ProjectPropertiesDocument tab, string category, string title) =>
+    (ProjectFormPage)tab.Categories.Single(c => c.Title == category).Children.Single(c => c.Title == title).Page!;
 }

@@ -17,12 +17,18 @@ internal sealed class ConfigurationsPage(ProjectPropertiesDocument document) : P
 {
   public override string Category => "Build";
   public override string Title => "Configurations";
+
+  public override void ApplyChanges()
+  { }
+
   public override UserControl CreatePage()
   {
     var name = new TextBox { Watermark = "New configuration name" };
     name.Bind(TextBox.TextProperty, new Binding(nameof(document.NewName)) { Mode = BindingMode.TwoWay });
+
     var list = new ListBox { ItemsSource = document.Configurations, MaxHeight = 220 };
     list.Bind(ListBox.SelectedItemProperty, new Binding(nameof(document.Configuration)) { Mode = BindingMode.TwoWay });
+
     return new UserControl
     {
       DataContext = document,
@@ -39,14 +45,62 @@ internal sealed class ConfigurationsPage(ProjectPropertiesDocument document) : P
       },
     };
   }
+}
 
-  public override void ApplyChanges() { }
+internal sealed class FormattingPage : ProjectFormPage
+{
+  public override string Category => "Source Code";
+  public override string Title => "Code Formatting";
+
+  public override void ApplyChanges()
+  {
+    var changed = false;
+    foreach (var field in Fields.Values)
+      changed |= field.IsChanged;
+
+    if (Context.Project.Element("Formatting") is null && !changed)
+      return;
+
+    var element = Context.Project.Element("Formatting") ?? new XElement("Formatting");
+    WriteFields(element);
+    if (element.Parent is null)
+      Context.Project.Add(element);
+  }
+
+  public override void Initialize()
+  {
+    var style = CodeFormattingOptions.Read(Context.Project.Element("Formatting"));
+    Field("ColumnWidth", "Column guide", style.ColumnWidth.ToString());
+    Field("TabWidth", "Tab width", style.TabWidth.ToString());
+    Field("IndentWidth", "Indent width", style.IndentWidth.ToString());
+    Choice("LineEndings", "Line endings", style.LineEndings, "Preserve", "LF", "CRLF");
+    Switch("Spaces", "Convert indentation tabs to spaces", style.Spaces);
+    Switch("Trim", "Remove trailing whitespace", style.Trim);
+    Note("Use Edit → Format Document to apply whitespace and line-ending changes.");
+  }
+
+  public override bool ValidateChanges()
+  {
+    foreach (var key in new[] { "ColumnWidth", "TabWidth", "IndentWidth" })
+      if (!int.TryParse(Value(key), out var width) || (key == "ColumnWidth" ? width is < 20 or > 1000 : width is < 1 or > 16))
+        return Invalid("Choose a column width of 20–1000 and tab and indent widths of 1–16.");
+
+    return Value("LineEndings") is "Preserve" or "LF" or "CRLF" || Invalid("Use Preserve, LF or CRLF.");
+  }
 }
 
 internal sealed class PackagePage : ProjectFormPage
 {
   public override string Category => "Application";
   public override string Title => "Package";
+
+  public override void ApplyChanges()
+  {
+    var package = Context.Project.Element("Package") ?? new XElement("Package");
+    WriteFields(package);
+    if (package.Parent == null && package.HasAttributes)
+      Context.Project.Add(package);
+  }
 
   public override void Initialize()
   {
@@ -59,34 +113,30 @@ internal sealed class PackagePage : ProjectFormPage
       Field(key, label, (string?)package?.Attribute(key), key == "Description");
     }
   }
-
-  public override void ApplyChanges()
-  {
-    var package = Context.Project.Element("Package") ?? new XElement("Package");
-    WriteFields(package);
-    if (package.Parent == null && package.HasAttributes)
-      Context.Project.Add(package);
-  }
 }
 
 internal sealed class PackagesPage : ProjectFormPage
 {
   public override string Category => "Packages";
   public override string Title => "Dependencies";
+
+  public override void ApplyChanges() => Context.Project.SetElementValue("Dependencies", Value("Dependencies").Length > 0 ? Value("Dependencies") : null);
+
   public override void Initialize()
   {
     Note("Record third-party libraries and versions used by this project. Entries are informational.");
     Field("Dependencies", "Libraries (one per line)", Context.Project.Element("Dependencies")?.Value, true);
   }
-  public override void ApplyChanges() => Context.Project.SetElementValue("Dependencies", Value("Dependencies").Length > 0 ? Value("Dependencies") : null);
 }
 
 internal sealed class RunPropertiesPage : ProjectFormPage
 {
   public override string Category => "Build";
-  public override string Title => "General";
   public override bool IsConfigurationSpecific => true;
+  public override string Title => "General";
   private bool Installer => Path.GetExtension(Context.ProjectPath).Equals(".nsisproj", StringComparison.OrdinalIgnoreCase);
+
+  public override void ApplyChanges() => WriteFields(Context.Settings);
 
   public override void Initialize()
   {
@@ -113,48 +163,6 @@ internal sealed class RunPropertiesPage : ProjectFormPage
       return Invalid(ex.Message);
     }
   }
-  public override void ApplyChanges() => WriteFields(Context.Settings);
-}
-
-internal sealed class FormattingPage : ProjectFormPage
-{
-  public override string Category => "Source Code";
-  public override string Title => "Code Formatting";
-  public override void Initialize()
-  {
-    var style = CodeFormattingOptions.Read(Context.Project.Element("Formatting"));
-    Field("ColumnWidth", "Column guide", style.ColumnWidth.ToString());
-    Field("TabWidth", "Tab width", style.TabWidth.ToString());
-    Field("IndentWidth", "Indent width", style.IndentWidth.ToString());
-    Field("LineEndings", "Line endings", style.LineEndings, hint: "Preserve, LF or CRLF");
-    Switch("Spaces", "Convert indentation tabs to spaces", style.Spaces);
-    Switch("Trim", "Remove trailing whitespace", style.Trim);
-    Note("Use Edit → Format Document to apply whitespace and line-ending changes.");
-  }
-
-  public override bool ValidateChanges()
-  {
-    foreach (var key in new[] { "ColumnWidth", "TabWidth", "IndentWidth" })
-      if (!int.TryParse(Value(key), out var width) || (key == "ColumnWidth" ? width is < 20 or > 1000 : width is < 1 or > 16))
-        return Invalid("Choose a column width of 20–1000 and tab and indent widths of 1–16.");
-
-    return Value("LineEndings") is "Preserve" or "LF" or "CRLF" || Invalid("Use Preserve, LF or CRLF.");
-  }
-
-  public override void ApplyChanges()
-  {
-    var changed = false;
-    foreach (var field in Fields.Values)
-      changed |= field.IsChanged;
-
-    if (Context.Project.Element("Formatting") is null && !changed)
-      return;
-
-    var element = Context.Project.Element("Formatting") ?? new XElement("Formatting");
-    WriteFields(element);
-    if (element.Parent is null)
-      Context.Project.Add(element);
-  }
 }
 
 internal sealed class HeaderPage : ProjectFormPage
@@ -162,11 +170,11 @@ internal sealed class HeaderPage : ProjectFormPage
   public override string Category => "Source Code";
   public override string Title => "Standard Header";
 
+  public override void ApplyChanges() => Context.Project.SetElementValue("StandardHeader", Value("Header").Length == 0 ? null : Value("Header"));
+
   public override void Initialize()
   {
     Field("Header", "Header for new project source files", Context.Project.Element("StandardHeader")?.Value, true);
     Note("Include comment markers. {FileName} expands to the new file name.");
   }
-
-  public override void ApplyChanges() => Context.Project.SetElementValue("StandardHeader", Value("Header").Length == 0 ? null : Value("Header"));
 }

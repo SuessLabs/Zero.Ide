@@ -58,5 +58,6 @@ internal sealed class AddinTreePanel : AddinTextPanel, IIdeTreePanel
     set => SetProperty(ref _items, value);
   }
 
+  /// <summary>Notifies the add-in that its tree panel has been hidden.</summary>
   internal void NotifyHidden() => Hidden?.Invoke();
 }

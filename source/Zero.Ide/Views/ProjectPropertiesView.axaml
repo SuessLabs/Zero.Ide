@@ -11,7 +11,12 @@
       <ComboBox Grid.Column="2" MinWidth="140" MaxWidth="230" ItemsSource="{Binding Configurations}"
                 SelectedItem="{Binding Configuration, Mode=TwoWay}" AutomationProperties.Name="Edit configuration" />
     </Grid>
-    <Grid Grid.Row="1" ColumnDefinitions="190,4,*">
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="190" MinWidth="120" />
+        <ColumnDefinition Width="4" />
+        <ColumnDefinition Width="*" MinWidth="180" />
+      </Grid.ColumnDefinitions>
       <TreeView ItemsSource="{Binding Categories}" SelectedItem="{Binding Selected, Mode=TwoWay}" Margin="4">
         <TreeView.Styles>
           <Style Selector="TreeViewItem">
@@ -25,13 +30,13 @@
         </TreeView.ItemTemplate>
       </TreeView>
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
-      <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled">
+      <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled" x:Name="PageScroll">
         <StackPanel Margin="22,16,22,28" Spacing="16" MaxWidth="680" HorizontalAlignment="Stretch">
           <StackPanel Spacing="3">
             <TextBlock FontSize="20" FontWeight="SemiBold" Text="{Binding Heading}" />
             <TextBlock Text="{Binding Scope}" Opacity="0.72" />
           </StackPanel>
-          <ContentControl Content="{Binding CurrentView}" HorizontalContentAlignment="Stretch" />
+          <ContentControl Content="{Binding CurrentView}" HorizontalContentAlignment="Stretch" PropertyChanged="OnPageChanged" />
         </StackPanel>
       </ScrollViewer>
     </Grid>

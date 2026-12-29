@@ -41,7 +41,7 @@ When renaming an add-in, update project references, manifest imports and class n
 | `/Zero/Ide/FileTemplates`     | `FileTemplate`      | [New File choices and reusable project sources](ide-addins--custom-project-and-templates.md) in `.xft.xml` files. |
 | `/Zero/Ide/ToolWindows`       |                     | Docked panels such as Git or diagnostics. |
 | `/Zero/Ide/Documents`         |                     | Editors and viewers for additional file types. |
-| `/Zero/Ide/ProjectBindings`   | `ProjectBinding`    | [Project formats, editor file types, compiler routing and launch capabilities](#project-bindings) through `IProjectBinding`. |
+| `/Zero/Ide/ProjectBindings`   | `ProjectBinding`    | [Project formats, editor file types, compiler routing and launch capabilities](ide-addins--project-bindings.md) through `IProjectBinding`. |
 | `/Zero/Ide/CompilerProviders` | `CompilerProvider`  | Custom compiler provider (_i.e. Zero, GCC, etc._). Compilation and artifact cleanup through `ICompilerProvider`. |
 | `/Zero/Ide/TextEditorExtensions` | `Class`          | Editor completion and hover help through `IEditorIntelliSenseProvider`. |
 | `/Zero/Ide/Editor/Bundles`    | `Bundle`            | Syntax highlighting through `IEditorSyntaxBundle`. |
@@ -58,6 +58,8 @@ When renaming an add-in, update project references, manifest imports and class n
 Register Tools menu actions at `/Zero/Ide/Commands`. See [Shared IDE commands](ide-addins--commands.md) for manifest examples, status bar controls, keyboard bindings, and the full list of command IDs.
 
 ## Project bindings
+
+See the [project binding guide](ide-addins--project-bindings.md) for the full `IProjectBinding` reference, registration rules, and a custom binding example.
 
 A compiled add-in implements `IProjectBinding` from `Zero.Ide.Extensibility` and registers it under `/Zero/Ide/ProjectBindings`. A binding describes one project format and selects a compiler by its registered ID. The IDE owns the `.zero` solution format, XML loading, relative path resolution and shared `File` membership.
 
