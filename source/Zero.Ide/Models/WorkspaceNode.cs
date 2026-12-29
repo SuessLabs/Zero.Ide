@@ -7,6 +7,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Tasks;
 using Zero.Ide.Extensibility.Formatting;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Models;
@@ -105,15 +106,22 @@ public sealed class WorkspaceNode : ViewModelBase
   /// <summary>Gets a value indicating whether the file is eligible to be used as the startup file.</summary>
   internal bool CanBeStartupFile { get; init; }
 
+  /// <summary>Creates a source node using the owning project's language binding.</summary>
+  internal Func<string, WorkspaceNode>? CreateProjectFile { get; set; }
+
   /// <summary>Gets the directory represented by a project or folder row.</summary>
   internal string DirectoryPath => IsProject ? System.IO.Path.GetDirectoryName(Path)! : Path;
 
+  internal CodeFormattingOptions? Formatting { get; set; }
+
   /// <summary>Gets whether this group represents a Zero project.</summary>
   internal bool IsProject { get; set; }
-  internal CodeFormattingOptions? Formatting { get; set; }
 
   /// <summary>Gets whether this group represents the open solution.</summary>
   internal bool IsSolution { get; set; }
+
+  /// <summary>Gets or sets the membership rules after a project edit.</summary>
+  internal ProjectItems? Items { get; set; }
 
   /// <summary>Identifies an unsaved folder row and the parent receiving it on confirmation.</summary>
   internal WorkspaceNode? PendingFolderParent { get; init; }
@@ -123,6 +131,9 @@ public sealed class WorkspaceNode : ViewModelBase
 
   /// <summary>The project that declares this source, independent of its location on disk.</summary>
   internal WorkspaceNode? ProjectOwner { get; init; }
+
+  /// <summary>Gets the root carrying the current rules for a lazy project directory.</summary>
+  internal WorkspaceNode? ProjectRoot { get; init; }
 
   /// <summary>Includes and loose folder workspaces also display undeclared files.</summary>
   internal bool ShowUnlistedFiles { get; set; } = true;
@@ -203,11 +214,24 @@ public sealed class WorkspaceNode : ViewModelBase
 
       foreach (var entry in entries)
       {
+        var root = ProjectRoot;
+        if (root?.Items?.Excludes(entry.FullName) == true)
+          continue;
+
         if (!entry.IsDirectory && ProjectFiles?.TryGetValue(entry.FullName, out var file) == true)
+        {
           Children.Add(file);
+        }
+        else if (!entry.IsDirectory && root?.Items?.Includes(entry.FullName) == true)
+        {
+          var discovered = root.CreateProjectFile!(entry.FullName);
+          root.ProjectFiles![entry.FullName] = discovered;
+          Children.Add(discovered);
+        }
         else if (entry.IsDirectory || ShowUnlistedFiles)
           Children.Add(new WorkspaceNode(entry.FullName, entry.IsDirectory, entry.CanExpand)
           {
+            ProjectRoot = entry.IsDirectory ? ProjectRoot : null,
             ProjectFiles = entry.IsDirectory ? ProjectFiles : null,
             ShowUnlistedFiles = ShowUnlistedFiles,
           });

@@ -124,8 +124,12 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets whether a solution or standalone project is open, regardless of the selected tree item.</summary>
   public bool CanCloseManifest => _manifestPath is not null && Roots.Count > 0;
 
-  /// <summary>Shows Delete for a declared file or an editable physical folder.</summary>
+  /// <summary>Shows Delete for a project file or an editable physical folder.</summary>
   public bool CanDeleteItem => IsProjectFileSelected || CanEditFolder(SelectedNode);
+
+  /// <summary>Gets whether the selection can be excluded while keeping its contents on disk.</summary>
+  public bool CanRemoveItem => IsProjectFileSelected ||
+    (SelectedNode is { IsDirectory: true, ProjectRoot: { } project } folder && IsLocal(project, folder.Path));
 
   /// <summary>Gets whether the selected row represents a writable folder location.</summary>
   public bool CanNewFolder => CmdNewFolder != null && SelectedNode is { } target &&
@@ -235,6 +239,7 @@ public sealed class SolutionExplorerViewModel : Tool
       OnPropertyChanged(nameof(CanAddExistingFiles));
       OnPropertyChanged(nameof(IsProjectFileSelected));
       OnPropertyChanged(nameof(CanDeleteItem));
+      OnPropertyChanged(nameof(CanRemoveItem));
       OnPropertyChanged(nameof(SaveManifestHeader));
       OnPropertyChanged(nameof(SaveSolutionAsHeader));
     }
@@ -406,7 +411,7 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <returns>The first applicable project style, or null to use IDE settings.</returns>
   internal CodeFormattingOptions? FormattingFor(string? path) =>
     path is null || !CanCloseManifest ? null : FindMatchingProject(Roots[0],
-      node => node.Formatting != null && node.ProjectFiles?.ContainsKey(path) == true)?.Formatting;
+      node => node.Formatting != null && (node.ProjectFiles?.ContainsKey(path) == true || node.Items?.Includes(path) == true))?.Formatting;
 
   /// <summary>Displays a loaded manifest and uses its containing folder as the workspace location.</summary>
   /// <param name="path">The absolute solution or project file path.</param>

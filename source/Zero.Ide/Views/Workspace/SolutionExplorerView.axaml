@@ -99,8 +99,8 @@
           <MenuItem Command="{Binding CmdRemoveFromProject}"
                     Header="Remove from Project"
                     IsEnabled="{Binding !SelectedNode.IsProjectEntry}"
-                    IsVisible="{Binding IsProjectFileSelected}"
-                    ToolTip.Tip="Remove the project reference and keep the file on disk. The startup file is required.">
+                    IsVisible="{Binding CanRemoveItem}"
+                    ToolTip.Tip="Exclude this item from the project without deleting it from disk.">
             <MenuItem.Icon>
               <PathIcon Data="{StaticResource IconRemoveFromProject}" />
             </MenuItem.Icon>
@@ -138,7 +138,8 @@
 
           <Separator />
 
-          <MenuItem Command="{Binding CmdProjectProperties}" Header="Project Properties…"
+          <MenuItem Command="{Binding CmdProjectProperties}"
+                    Header="Project Properties…"
                     IsVisible="{Binding CanAddFile}" />
 
           <MenuItem Header="Code Cleanup" IsEnabled="False">
@@ -168,9 +169,9 @@
 
       <TreeView.ItemTemplate>
         <TreeDataTemplate DataType="models:WorkspaceNode" ItemsSource="{Binding Children}">
-          <StackPanel Orientation="Horizontal"
+          <StackPanel Background="Transparent"
                       DoubleTapped="OnItemDoubleTapped"
-                      Background="Transparent"
+                      Orientation="Horizontal"
                       Spacing="6"
                       ToolTip.Tip="{Binding Path}">
             <Image Width="16"

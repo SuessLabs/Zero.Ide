@@ -29,7 +29,7 @@ Related types live alongside their owners.
 
 **Build and run.** The shell prepares an [EditorExecutionRequest](Execution/EditorExecutionRequest.cs). The coordinator registers transitions and runs one request at a time. [ExecutionRun](Execution/EditorExecutionCoordinator.ExecutionRun.cs) holds the request's mutable state and performs each stage. The [private states](Execution/EditorExecutionCoordinator.States.cs) route results through the transition graph. [CompilerService](Build/CompilerService.cs) resolves the SDK compiler provider. [ProgramRunner](Execution/ProgramRunner.cs) observes the launched process independently of build completion.
 
-**Project saves.** The [loader](Workspace/ProjectWorkspaceLoader.cs) parses manifests and resolves paths. Its [save operations](Workspace/ProjectWorkspaceLoader.Save.cs) validate project drafts and update membership and startup selections. Preserve the baseline checks when changing persistence. The text editor uses a byte hash while Project Properties compares the saved XML snapshot.
+**Project saves.** The [loader](Workspace/ProjectWorkspaceLoader.cs) parses manifests and resolves paths. [ProjectItems](Workspace/ProjectItems.cs) handles automatic discovery and project-relative removal patterns for both the root and lazily expanded folders. Its [save operations](Workspace/ProjectWorkspaceLoader.Save.cs) validate project drafts and update membership and startup selections. Preserve the baseline checks when changing persistence. The text editor uses a byte hash while Project Properties compares the saved XML snapshot.
 
 ## Adding a service
 

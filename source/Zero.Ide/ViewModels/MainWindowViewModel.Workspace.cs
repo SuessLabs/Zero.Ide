@@ -123,7 +123,8 @@ public partial class MainWindowViewModel
   private static bool ContainsWorkspaceFile(WorkspaceNode node, string path)
   {
     if (node.CanExpand)
-      return IsWithinDirectory(node.Path, path);
+      return IsWithinDirectory(node.Path, path) &&
+             node.ProjectRoot?.Items?.Excludes(path) != true;
 
     if (!node.IsDirectory)
       return SameSource(node.Path, path);
@@ -260,7 +261,14 @@ public partial class MainWindowViewModel
       return;
 
     var added = await Task.Run(() => Workspaces.AddExistingFiles(target.Path, paths));
-    ShowAddedFiles(target, added);
+
+    // Files created outside the IDE may already belong to the project but have no row yet.
+    var visible = new HashSet<string>(added, ProjectWorkspaceLoader.PathComparer);
+    foreach (var path in paths)
+      if (!target.ProjectFiles!.ContainsKey(path) && target.Items!.Includes(path))
+        visible.Add(path);
+
+    ShowAddedFiles(target, [.. visible]);
   }
 
   /// <summary>Moves, renames or stages deletion of a directory before committing its project and editor changes.</summary>
@@ -358,6 +366,9 @@ public partial class MainWindowViewModel
       document.File = file;
 
     UpdateFolderTree(root, oldPath, destination, target == null ? null : folder);
+    if (owner != null && updated != null)
+      owner.Items = updated.Items;
+
     if (owner?.IsStartupProject == true)
       SetStartupProject(updated, manifestOpen: true);
 
@@ -414,7 +425,7 @@ public partial class MainWindowViewModel
     if (owner is null && !SolutionExplorer.IsFolderOpen)
       return;
 
-    var path = ProjectWorkspaceLoader.CreateFolder(owner?.Path, target.DirectoryPath, name);
+    var path = Workspaces.CreateFolder(owner?.Path, target.DirectoryPath, name);
     if (target.IsProject)
       ProjectWorkspaceLoader.AddFolderNode(target, path);
     else
@@ -734,9 +745,25 @@ public partial class MainWindowViewModel
   /// <returns>A task that completes when the removal request finishes.</returns>
   private async Task RemoveFromProjectAsync(bool deleteFromDisk)
   {
-    if (deleteFromDisk && SolutionExplorer.SelectedNode is { IsDirectory: true } folder)
+    if (SolutionExplorer.SelectedNode is { IsDirectory: true } folder)
     {
-      await ChangeFolderAsync(folder, null);
+      if (deleteFromDisk)
+      {
+        await ChangeFolderAsync(folder, null);
+      }
+      else if (SolutionExplorer.CanRemoveItem && folder.ProjectRoot is { } root)
+      {
+        var updated = Workspaces.ExcludeFolder(root.Path, folder.Path);
+        root.Items = updated.Items;
+
+        UpdateFolderTree(root, folder.Path, null, null);
+        SolutionExplorer.SelectedNode = root;
+
+        if (root.IsStartupProject)
+          SetStartupProject(updated, manifestOpen: true);
+        Status = $"Excluded {folder.Name} from {root.Name}";
+      }
+
       return;
     }
 
@@ -757,6 +784,7 @@ public partial class MainWindowViewModel
 
     var project = await Task.Run(() => Workspaces.RemoveProjectFile(owner.Path, path, deleteFromDisk));
 
+    owner.Items = project.Items;
     owner.ProjectFiles!.Remove(path);
     FindParent(owner, file)?.Children.Remove(file);
     SolutionExplorer.SelectedNode = owner;
@@ -800,6 +828,7 @@ public partial class MainWindowViewModel
     var folder = SolutionExplorer.WorkspacePath!;
     var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
     var destination = await PickSolutionPathAsync((name.Length == 0 ? "Solution" : name) + ProjectWorkspaceLoader.SolutionExtension, folder);
+
     if (destination is null)
       return;
 
@@ -814,15 +843,14 @@ public partial class MainWindowViewModel
   /// <returns>A task whose result indicates whether compilation can proceed.</returns>
   private async Task<bool> SaveProjectSourcesAsync(ZeroProject project)
   {
-    var projectDirectory = Path.GetDirectoryName(project.Path)!;
     foreach (var document in new List<EditorDocument>(Documents))
     {
       if (!document.Editor.IsModified || document.File?.TryGetLocalPath() is not { } path)
         continue;
 
-      var inProject = SameSource(project.EntryPath, path) || IsWithinDirectory(projectDirectory, path);
-      foreach (var file in project.Files)
-        inProject |= SameSource(file, path);
+      var inProject = SameSource(project.EntryPath, path) || project.Items.Includes(path) || project.DeclaredFiles.Contains(path);
+      if (!inProject && project.Items.Excludes(path))
+        continue;
 
       foreach (var include in project.Options.IncludeDirectories)
       {
@@ -977,12 +1005,15 @@ public partial class MainWindowViewModel
       return;
     }
 
+    var project = Workspaces.ReadProject(target.Path);
+    target.Items = project.Items;
+
     foreach (var path in paths)
       Workspaces.AddFileNode(target, path);
 
     target.IsExpanded = true;
-    if (target.IsStartupProject && _startupProject is { } startup)
-      SetStartupProject(startup with { Files = [.. startup.Files, .. paths] }, manifestOpen: true);
+    if (target.IsStartupProject)
+      SetStartupProject(project, manifestOpen: true);
 
     Status = paths.Count == 1 ? $"Added {Path.GetFileName(paths[0])} to {target.Name}" : $"Added {paths.Count} files to {target.Name}";
   }

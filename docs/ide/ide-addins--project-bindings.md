@@ -66,13 +66,14 @@ Each item takes an `Extension`, an optional `Buildable` flag (default false), an
 
 ## Built-in examples
 
+The host handles [automatic file discovery and exclusions](ide-addins--project-config.md#automatic-file-discovery) for all registered project bindings. Bindings specify startup and build behavior. Their file type lists do not limit which local files appear in Solution Explorer.
+
 [ZeroProjectBinding](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/ZeroProjectBinding.cs) reads one `Entry`, an optional entry label, and ordered include directories. It uses the `Compiler` settings section and supports debugging.
 
 ```xml
 <Project>
   <Entry Path="main.zasm" Point="begin" />
   <IncludeDirectory Path="include" />
-  <File Path="include/common.zh" />
 </Project>
 ```
 
@@ -81,7 +82,9 @@ Each item takes an `Extension`, an optional `Buildable` flag (default false), an
 ```xml
 <Project>
   <Startup Path="setup.nsi" />
-  <File Path="common.nsh" />
+  <ItemGroup>
+    <None Remove="output/**" />
+  </ItemGroup>
 </Project>
 ```
 

@@ -23,25 +23,40 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
   /// <summary>The native solution format owned by the IDE.</summary>
   internal const string SolutionExtension = ".zero";
 
-  /// <summary>Attribute containing a project-relative file or folder path.</summary>
-  private const string XmlAttrPath = "Path";
-
-  /// <summary>Attribute naming the startup project in a solution.</summary>
-  private const string XmlAttrStartupProject = "StartupProject";
+  internal static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
   /// <summary>Element declaring a project file.</summary>
-  private const string XmlRootFile = "File";
+  private const string FileElement = "File";
 
   /// <summary>Element declaring an explicit project folder.</summary>
-  private const string XmlRootFolder = "Folder";
+  private const string FolderElement = "Folder";
+
+  /// <summary>Project-wide code formatting settings.</summary>
+  private const string FormattingElement = "Formatting";
+
+  /// <summary>Compiler include directory declaration.</summary>
+  private const string IncludeDirectoryElement = "IncludeDirectory";
+
+  /// <summary>Display name of a solution folder.</summary>
+  private const string NameAttribute = "Name";
+
+  /// <summary>Attribute containing a project-relative file or folder path.</summary>
+  private const string PathAttribute = "Path";
 
   /// <summary>Root element of a project manifest.</summary>
-  private const string XmlRootProject = "Project";
+  private const string ProjectElement = "Project";
 
   /// <summary>Root element of a solution manifest.</summary>
-  private const string XmlRootSolution = "Solution";
+  private const string SolutionElement = "Solution";
 
-  private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+  /// <summary>Header text applied to new source files.</summary>
+  private const string StandardHeaderElement = "StandardHeader";
+
+  /// <summary>Attribute naming the startup project in a solution.</summary>
+  private const string StartupProjectAttribute = "StartupProject";
+
+  /// <summary>Manifest format version.</summary>
+  private const string VersionAttribute = "Version";
 
   /// <summary>Gets the add-in host used for workspace contributions.</summary>
   internal AddinHost Addins => addins ?? AddinHost.Default;
@@ -68,15 +83,20 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
   /// <param name="include">Whether to show unlisted files from an include directory.</param>
   internal static void AddFolderNode(WorkspaceNode project, string path, bool include = false)
   {
+    if (project.Items?.Excludes(path) == true)
+      return;
+
     foreach (var child in project.Children)
-      if (child.CanExpand && PathComparer.Equals(child.Path, path))
+      if (child.IsDirectory && PathComparer.Equals(child.Path, path))
       {
         child.ShowUnlistedFiles |= include;
         return;
       }
 
-    project.Children.Add(new WorkspaceNode(path, true)
+    var expand = !Directory.Exists(path) || !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+    project.Children.Add(new WorkspaceNode(path, true, expand)
     {
+      ProjectRoot = project,
       ProjectFiles = project.ProjectFiles,
       ShowUnlistedFiles = include,
     });
@@ -95,6 +115,9 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
   /// <param name="isEntry">Whether the source is the startup file.</param>
   internal void AddFileNode(WorkspaceNode project, string path, bool isEntry = false)
   {
+    if (project.Items?.Excludes(path) == true || project.ProjectFiles!.ContainsKey(path))
+      return;
+
     var file = ProjectFileNode(project, path, isEntry);
     project.ProjectFiles![path] = file;
     var relative = RelativePath(project.Path, path);
@@ -168,7 +191,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
       return new ProjectWorkspace(node, project);
     }
 
-    return LoadSolution(path, ReadRoot(path, XmlRootSolution));
+    return LoadSolution(path, ReadRoot(path, SolutionElement));
   }
 
   /// <summary>Checks the XML editor snapshot with the same rules as a project opened from disk.</summary>
@@ -179,7 +202,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
   {
     using var input = new StringReader(text);
     using var reader = XmlReader.Create(input, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
-    var root = ReadRoot(reader, path, XmlRootProject);
+    var root = ReadRoot(reader, path, ProjectElement);
     return (root, ReadProject(path, root));
   }
 
@@ -204,7 +227,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
   /// <returns>The resolved project build settings.</returns>
   internal ZeroProject ReadProject(string path)
   {
-    return ReadProject(path, ReadRoot(path, XmlRootProject));
+    return ReadProject(path, ReadRoot(path, ProjectElement));
   }
 
   /// <summary>Delegates entry parsing to the project binding and resolves paths relative to the manifest.</summary>
@@ -225,26 +248,30 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
     foreach (var include in entry.IncludeDirectories ?? [])
       includes.Add(ResolvePath(directory, include));
 
+    var items = new ProjectItems(path, root, IsManifest);
     var sources = new HashSet<string>(PathComparer);
 
-    foreach (var file in root.Elements(XmlRootFile))
-      sources.Add(ResolvePath(directory, Required(file, XmlAttrPath)));
+    foreach (var file in root.Elements(FileElement))
+      sources.Add(ResolvePath(directory, Required(file, PathAttribute)));
 
     var folders = new HashSet<string>(PathComparer);
-    foreach (var folder in root.Elements(XmlRootFolder))
+    foreach (var folder in root.Elements(FolderElement))
     {
-      var relative = TemplatePath.Validate(Required(folder, XmlAttrPath));
+      var relative = TemplatePath.Validate(Required(folder, PathAttribute));
       folders.Add(ResolvePath(directory, relative.Split('/')[0]));
     }
 
     sources.Remove(source);
+    sources.RemoveWhere(items.Excludes);
+    folders.RemoveWhere(items.Excludes);
     var options = new ProjectBuildOptions(includes, entry.Point);
     return new ZeroProject(path, source, options)
     {
       Configurations = ProjectConfigurations.Read(root, directory, options),
-      Formatting = root.Element("Formatting") is { } style ? CodeFormattingOptions.Read(style) : null,
-      Files = [.. sources],
-      Folders = [.. folders],
+      Formatting = root.Element(FormattingElement) is { } style ? CodeFormattingOptions.Read(style) : null,
+      Items = items,
+      DeclaredFiles = sources,
+      DeclaredFolders = folders,
     };
   }
 
@@ -278,7 +305,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
     if (root is null || root.Name != name)
       throw new InvalidDataException($"{Path.GetFileName(path)} must have a {name} root element.");
 
-    if (root.Attribute("Version") is { Value: not "1" })
+    if (root.Attribute(VersionAttribute) is { Value: not "1" })
       throw new InvalidDataException($"{Path.GetFileName(path)} uses an unsupported format version.");
 
     return root;
@@ -316,8 +343,8 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
     ZeroProject? startup = null;
     WorkspaceNode? startupNode = null;
 
-    var explicitStartup = root.Attribute(XmlAttrStartupProject) is null
-      ? null : ResolvePath(directory, Required(root, XmlAttrStartupProject));
+    var explicitStartup = root.Attribute(StartupProjectAttribute) is null
+      ? null : ResolvePath(directory, Required(root, StartupProjectAttribute));
 
     var children = ReadItems(root);
 
@@ -336,21 +363,22 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
       List<WorkspaceNode> nodes = [];
       foreach (var item in element.Elements())
       {
-        if (item.Name == "Folder")
+        if (item.Name == FolderElement)
         {
-          var name = Required(item, "Name").Trim('/');
+          var name = Required(item, NameAttribute).Trim('/');
           if (name.Length == 0)
             throw new InvalidDataException("A solution folder must have a name.");
 
           nodes.Add(WorkspaceNode.CreateGroup(directory, name, ReadItems(item)));
         }
-        else if (item.Name == XmlRootFile || item.Name == XmlRootProject)
+        else if (item.Name == FileElement || item.Name == ProjectElement)
         {
-          var itemPath = ResolvePath(directory, Required(item, XmlAttrPath));
-          if (item.Name == XmlRootProject && IsProject(itemPath))
+          var itemPath = ResolvePath(directory, Required(item, PathAttribute));
+          if (item.Name == ProjectElement && IsProject(itemPath))
           {
             var project = ReadProject(itemPath);
             var node = ProjectNode(project);
+
             if (startup is null && (explicitStartup is null || PathComparer.Equals(explicitStartup, itemPath)))
             {
               startup = project;
@@ -378,17 +406,32 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
     var node = WorkspaceNode.CreateGroup(project.Path, Path.GetFileName(project.Path), []);
     node.IsProject = true;
     node.Formatting = project.Formatting;
+    node.Items = project.Items;
+    node.CreateProjectFile = path => ProjectFileNode(node, path);
     node.ProjectFiles = new(PathComparer);
+
     AddFileNode(node, project.EntryPath, isEntry: true);
 
-    foreach (var file in project.Files)
+    foreach (var file in project.DeclaredFiles)
       AddFileNode(node, file);
 
-    foreach (var path in project.Folders)
+    // Nested directories are read on expansion, so opening a project only scans its root.
+    var entries = new List<FileSystemInfo>(project.Items.Discover(false));
+    entries.Sort((left, right) => PathComparer.Compare(left.Name, right.Name));
+    foreach (var item in entries)
+    {
+      if (item is DirectoryInfo)
+        AddFolderNode(node, item.FullName);
+      else
+        AddFileNode(node, item.FullName);
+    }
+
+    foreach (var path in project.DeclaredFolders)
       AddFolderNode(node, path);
 
     foreach (var path in project.Options.IncludeDirectories)
-      AddFolderNode(node, path, include: true);
+      if (!IsWithinDirectory(node.DirectoryPath, path) || !Directory.Exists(path))
+        AddFolderNode(node, path, include: true);
 
     return node;
   }
