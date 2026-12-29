@@ -37,7 +37,7 @@ internal sealed class WelcomePageDocument(MainWindowViewModel shell, IdeWelcomeP
 
   public ICommand? NewsSettings { get; } = newsProvider is null
     ? null
-    : shell.Commands.Find(IdeCommandId.Options);
+    : shell.Commands.Find(IdeCommandId.ToolsOptions);
 
   public string? NewsSettingsKey => newsProvider?.OptionsKey;
 

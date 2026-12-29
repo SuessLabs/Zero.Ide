@@ -551,7 +551,7 @@ public class AddinIntegrationTests
     var commands = context.Commands;
     Assert.AreSame(shell.Commands, commands);
 
-    Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.Save));
+    Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.FileSave));
     Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.DebugStart));
     Assert.IsFalse(commands.Execute("Missing.Command"));
     Assert.IsFalse(commands.CanExecute(IdeCommandId.DebugStop));
@@ -563,9 +563,9 @@ public class AddinIntegrationTests
     item.Activate();
     dialogs.Verify(d => d.ShowOptionsAsync(), Times.Once);
 
-    var duplicate = new AddinCommand(IdeCommandId.Options, "Duplicate", _ => Assert.Fail());
+    var duplicate = new AddinCommand(IdeCommandId.ToolsOptions, "Duplicate", _ => Assert.Fail());
     Assert.IsNull(shell.Commands.Register(duplicate, context));
-    Assert.IsTrue(commands.Execute(IdeCommandId.Options));
+    Assert.IsTrue(commands.Execute(IdeCommandId.ToolsOptions));
     dialogs.Verify(d => d.ShowOptionsAsync(), Times.Exactly(2));
   });
 
@@ -659,7 +659,7 @@ public class AddinIntegrationTests
           var options = flyout.Items.OfType<MenuItem>().Single();
 
           Assert.AreEqual("Options...", options.Header);
-          Assert.AreSame(shell.Commands.Find(IdeCommandId.Options), options.Command);
+          Assert.AreSame(shell.Commands.Find(IdeCommandId.ToolsOptions), options.Command);
           Assert.AreEqual("welcome-page", options.CommandParameter);
 
           options.Command!.Execute(options.CommandParameter);
@@ -761,7 +761,7 @@ public class AddinIntegrationTests
   {
     public void Activate() => OnClick();
 
-    public void Initialize(IIdeExtensionContext context) => Command = context.Commands.Find(IdeCommandId.Options);
+    public void Initialize(IIdeExtensionContext context) => Command = context.Commands.Find(IdeCommandId.ToolsOptions);
   }
 
   private sealed class PanelButton : Button, IIdeContextAware

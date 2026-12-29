@@ -27,7 +27,7 @@ public sealed class AddinHost : IDisposable
 
   private const string AddinsPackagesFolder = "Packages";
 
-  private const string OptionsAnchorId = IdeCommandId.Options;
+  private const string OptionsAnchorId = IdeCommandId.ToolsOptions;
 
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
   private readonly Dictionary<string, ICompilerProvider> _compilers = [];
