@@ -350,7 +350,7 @@ public sealed class AddinManagement : IDisposable
   private void StoreRepository(string title, string url, bool enabled)
   {
     var progress = new OperationStatus();
-    var repository = _setup.Repositories.RegisterRepository(progress, url, false, "MonoAddins");
+    var repository = _setup.Repositories.RegisterRepository(progress, url, false);
     progress.ThrowIfFailed();
     repository.Name = title;
     SetRepositoryEnabled(url, enabled);

@@ -1,6 +1,6 @@
 #Requires -Version 7.2
 [CmdletBinding()]
-param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Release', [string]$IdeVersion)
+param([ValidateSet('Debug', 'DebugAddins', 'Release')][string]$Configuration = 'Release', [string]$IdeVersion)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $arguments = @()

@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="..\..\libs\Lite.Addins\Lite.Addins\Lite.Addins.csproj" />
+    <PackageReference Include="Lite.Addins" Condition="'$(Configuration)' != 'DebugAddins'" />
+    <ProjectReference Include="$(LiteAddinsProject)" Condition="'$(Configuration)' == 'DebugAddins'" />
     <ProjectReference Include="..\Zero.Ide.Extensibility\Zero.Ide.Extensibility.csproj" />
     <InternalsVisibleTo Include="Zero.Ide" />
     <InternalsVisibleTo Include="Zero.Ide.Tests" />
