@@ -175,6 +175,28 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
   {
     using var stream = File.OpenRead(path);
     using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+    return ReadRoot(reader, path, name);
+  }
+
+  /// <summary>Checks the XML editor snapshot with the same rules as a project opened from disk.</summary>
+  /// <param name="path">The target project path used to resolve relative inputs.</param>
+  /// <param name="text">The exact text about to be saved.</param>
+  /// <returns>The validated XML root and its resolved project settings.</returns>
+  internal (XElement Root, ZeroProject Project) ParseProject(string path, string text)
+  {
+    using var input = new StringReader(text);
+    using var reader = XmlReader.Create(input, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+    var root = ReadRoot(reader, path, XmlRootProject);
+    return (root, ReadProject(path, root));
+  }
+
+  /// <summary>Checks the manifest root and version while retaining the original XML layout.</summary>
+  /// <param name="reader">The XML reader for the manifest.</param>
+  /// <param name="path">The manifest path used in diagnostics.</param>
+  /// <param name="name">The expected root element name.</param>
+  /// <returns>The validated root element.</returns>
+  private static XElement ReadRoot(XmlReader reader, string path, string name)
+  {
     var root = XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root;
 
     if (root is null || root.Name != name)
@@ -298,7 +320,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
   /// <summary>Reads an entry source and resolves project-relative include directories.</summary>
   /// <param name="path">The project file path.</param>
   /// <returns>The resolved project build settings.</returns>
-  private ZeroProject ReadProject(string path)
+  internal ZeroProject ReadProject(string path)
   {
     return ReadProject(path, ReadRoot(path, XmlRootProject));
   }

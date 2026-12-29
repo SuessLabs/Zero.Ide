@@ -529,7 +529,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     try
     {
       var document = ActiveDocument;
-      if (_startupProject is { } startup && !SavePendingProperties(startup.Path))
+      if (_startupProject is { } startup && !await SavePendingProjectAsync(startup.Path))
         return;
 
       var project = _startupProject;
@@ -727,7 +727,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   {
     try
     {
-      if (_startupProject is { } startup && !SavePendingProperties(startup.Path))
+      if (_startupProject is { } startup && !await SavePendingProjectAsync(startup.Path))
         return;
 
       var sourcePath = _startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath()
@@ -1008,7 +1008,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private async Task SaveAllAsync()
   {
     foreach (var page in _properties)
-      if (page.IsModified && !SaveProperties(page))
+      if (page.IsModified && !await SavePropertiesAsync(page))
         return;
 
     var active = ActiveDocument;
@@ -1050,13 +1050,20 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         throw new InvalidOperationException("That file is already open in another tab. Save that tab or choose a different file name.");
     }
 
+    var path = file.TryGetLocalPath()
+      ?? throw new IOException("Choose a local file to save your changes.");
+
+    var properties = _properties.Find(page => SameSource(page.ProjectPath, path));
+    if (properties?.IsModified == true)
+      return ProjectSaveConflict(path, "Project Properties");
+
     if (editor.Settings.TrimTrailingWhitespaceOnSave)
       editor.TrimTrailingWhitespace();
 
     var text = editor.Text;
-    var path = file.TryGetLocalPath()
-      ?? throw new IOException("Choose a local file to save your changes.");
-
+    var loadedProject = properties != null || (Workspaces.IsProject(path) && SolutionExplorer.CanCloseManifest &&
+      SolutionExplorer.Roots.Count > 0 && FindProjectNode(SolutionExplorer.Roots[0], path) != null);
+    var snapshot = loadedProject ? Workspaces.ParseProject(path, text) : default;
     var sameFile = string.Equals(currentPath, path, comparison);
     var contentsHash = await EditorFile.WriteAsync(path, text, document.FileEncoding,
       sameFile ? document.SavedContentsHash : null);
@@ -1065,6 +1072,12 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     editor.ProjectFormatting = FormattingFor(path);
     document.SavedContentsHash = contentsHash;
     editor.MarkSaved(file.Name, text);
+    if (loadedProject)
+    {
+      properties?.Reload(snapshot.Root, snapshot.Project);
+      RefreshSavedProject(path);
+    }
+
     Status = $"Saved {file.Name}";
 
     return true;

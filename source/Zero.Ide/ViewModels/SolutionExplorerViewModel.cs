@@ -92,12 +92,15 @@ public sealed class SolutionExplorerViewModel : Tool
         await CreateFolder!(parent, name);
       else
         await renameFile!(node, name);
-    }, node => node?.PendingFolderParent != null ? CreateFolder != null : renameFile != null && (IsFile(node) || CanEditFolder(node)));
+    }, node => node?.PendingFolderParent != null
+      ? CreateFolder != null
+      : renameFile != null && (IsFile(node) || CanEditFolder(node)));
 
     CmdCancelRename = new DelegateCommand<WorkspaceNode>(CancelRename);
 
     CmdRevealItem = new AsyncDelegateCommand<WorkspaceNode>(
-      async node => await revealFile!(node.Path), node => revealFile is not null && IsFile(node));
+      async node => await revealFile!(node.Path),
+      node => revealFile is not null && (IsFile(node) || node?.IsProject == true));
 
     CmdSetStartupFile = new AsyncDelegateCommand<WorkspaceNode>(
       async node => await setStartupFile!(node),

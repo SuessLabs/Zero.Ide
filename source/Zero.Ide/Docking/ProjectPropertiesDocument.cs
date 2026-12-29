@@ -61,19 +61,11 @@ internal sealed class ProjectPropertiesDocument : Document
     AddConfiguration = new DelegateCommand(Add);
     RemoveConfiguration = new DelegateCommand(Remove, () => !BuildConstants.IsSupportedConfiguration(Configuration));
 
-    LoadPages(null);
-
-    foreach (var name in project.Configurations.Keys)
-    {
-      LoadPages(name);
-      Configurations.Add(name);
-    }
-
-    Configuration = _specific.ContainsKey(configuration) ? configuration : BuildConstants.DebugConfiguration;
-    IsModified = false;
+    InitializePages(project, configuration);
   }
 
   public DelegateCommand AddConfiguration { get; }
+
   public List<PropertyNode> Categories { get; private set; } = [];
 
   public string Configuration
@@ -120,6 +112,26 @@ internal sealed class ProjectPropertiesDocument : Document
   }
 
   private PropertyNode? Current => Selected?.Children.Count > 0 ? Selected.Children[0] : Selected;
+
+  /// <summary>Recreates clean page models from a saved XML editor snapshot.</summary>
+  /// <param name="root">The validated project XML, including whitespace and comments.</param>
+  /// <param name="project">The project parsed from the saved XML.</param>
+  internal void Reload(XElement root, ZeroProject project)
+  {
+    if (IsModified)
+      return;
+
+    var configuration = Configuration;
+    _baseline = root;
+    _common.Clear();
+    _specific.Clear();
+    Configurations.Clear();
+
+    _configuration = string.Empty;
+    Error = string.Empty;
+
+    InitializePages(project, configuration);
+  }
 
   /// <summary>Validates all pages before applying their changes to a project draft and saving it.</summary>
   /// <returns>The updated project, or null if validation fails or settings changed on disk.</returns>
@@ -227,6 +239,23 @@ internal sealed class ProjectPropertiesDocument : Document
     return draft;
   }
 
+  /// <summary>Loads shared and per-configuration pages and restores the selected scope.</summary>
+  /// <param name="project">The project containing the available configurations.</param>
+  /// <param name="configuration">The preferred configuration, falling back to Debug.</param>
+  private void InitializePages(ZeroProject project, string configuration)
+  {
+    LoadPages(null);
+
+    foreach (var name in project.Configurations.Keys)
+    {
+      LoadPages(name);
+      Configurations.Add(name);
+    }
+
+    Configuration = _specific.ContainsKey(configuration) ? configuration : BuildConstants.DebugConfiguration;
+    IsModified = false;
+  }
+
   /// <summary>Initializes the visible page providers for the requested scope.</summary>
   /// <param name="name">The configuration name, or null for shared settings.</param>
   private void LoadPages(string? name)
@@ -238,8 +267,9 @@ internal sealed class ProjectPropertiesDocument : Document
       pages.Add(new RunPropertiesPage());
 
     pages.AddRange(_loader.Addins.GetProjectPropertiesPages());
-    var nodes = name is null ? _common : new List<PropertyNode>();
+    var nodes = name is null ? _common : [];
     var draft = Draft();
+
     if (name != null && !_specific.ContainsKey(name))
     {
       EnsureConfiguration(draft, name);

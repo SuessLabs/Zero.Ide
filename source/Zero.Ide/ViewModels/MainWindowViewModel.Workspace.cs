@@ -825,10 +825,14 @@ public partial class MainWindowViewModel
     }
     else
     {
-      if (!SavePendingProperties(node.Path))
+      if (!await SavePendingProjectAsync(node.Path))
         return;
 
-      var project = await Task.Run(() => Workspaces.SaveProject(node.Path));
+      // Rewriting a saved XML tab would invalidate its on-disk hash.
+      var project = FindSourceDocument(node.Path) is null
+        ? await Task.Run(() => Workspaces.SaveProject(node.Path))
+        : Workspaces.ReadProject(node.Path);
+
       if (!await SaveProjectSourcesAsync(project))
         return;
 
