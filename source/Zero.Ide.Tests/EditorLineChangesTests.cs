@@ -13,8 +13,8 @@ using Avalonia.Threading;
 using AvaloniaEdit.Document;
 using Zero.Ide.Controls;
 using Zero.Ide.Core.Text;
-using Zero.Ide.ViewModels;
-using Zero.Ide.Views;
+using Zero.Ide.ViewModels.Editor;
+using Zero.Ide.Views.Editor;
 
 namespace Zero.Ide.Tests;
 

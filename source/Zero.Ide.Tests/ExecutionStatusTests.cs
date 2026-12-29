@@ -9,13 +9,17 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using Moq;
 using Zero.Compilation;
+using Zero.Ide.Addins.ZeroLanguage;
 using Zero.Ide.Events;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
+using Zero.Ide.Services.Build;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Events;
+using Zero.Ide.Services.Execution;
 using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
-
-using Zero.Ide.Addins.ZeroLanguage;
+using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Tests;
 

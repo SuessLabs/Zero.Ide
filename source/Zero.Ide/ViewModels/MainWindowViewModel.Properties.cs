@@ -7,34 +7,28 @@ using System.IO;
 using System.Threading.Tasks;
 using Prism.Commands;
 using Zero.Ide.Docking;
-using Zero.Ide.Extensibility.Formatting;
-using Zero.Ide.Models;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
+using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Coordinates project settings tabs, XML editors and document formatting.</summary>
 public partial class MainWindowViewModel
 {
   private readonly List<ProjectPropertiesDocument> _properties = [];
 
+  /// <summary>Gets whether the active tab supports saving.</summary>
   public bool CanSaveActive => HasActiveDocument || ActiveProperties != null;
 
+  /// <summary>Gets the command that formats the active text using its language provider.</summary>
   public DelegateCommand CmdFormatDocument { get; }
 
+  /// <summary>Gets the selected project properties tab, if any.</summary>
   internal ProjectPropertiesDocument? ActiveProperties => _activeReadOnlyDocument as ProjectPropertiesDocument;
 
-  private static WorkspaceNode? FindProjectNode(WorkspaceNode node, string path)
-  {
-    if (node.IsProject)
-      return SameSource(node.Path, path) ? node : null;
-
-    foreach (var child in node.Children)
-      if (FindProjectNode(child, path) is { } match)
-        return match;
-
-    return null;
-  }
-
+  /// <summary>Resolves pending edits in the specified properties tabs.</summary>
+  /// <param name="tabs">The properties tabs to check for unsaved edits.</param>
+  /// <returns>A task returning true if every properties tab can close.</returns>
   private async Task<bool> ConfirmPropertiesAsync(IReadOnlyList<ProjectPropertiesDocument> tabs)
   {
     foreach (var tab in tabs)
@@ -52,49 +46,19 @@ public partial class MainWindowViewModel
     return true;
   }
 
+  /// <summary>Formats the active buffer using the project formatting preferences.</summary>
+  /// <returns>A task that completes when the formatting request finishes.</returns>
   private Task FormatDocumentAsync()
   {
     var formatter = Workspaces.Addins.GetCodeFormatter(Path.GetExtension(Editor.FileName))
       ?? throw new InvalidOperationException("No formatter is registered for this file type.");
 
-    var settings = Editor.Settings;
-
-    var options = Editor.ProjectFormatting
-      ?? new CodeFormattingOptions(
-        ColumnWidth: 100,
-        TabWidth: settings.IndentationSize,
-        IndentWidth: settings.IndentationSize,
-        LineEndings: CodeFormattingOptions.DefaultLineEndingsPreserve,
-        Spaces: settings.ConvertTabsToSpaces,
-        Trim: settings.TrimTrailingWhitespaceOnSave);
-
-    var formatted = formatter.Format(Editor.Text, options);
-    if (formatted != Editor.Text)
-      Editor.Document.Replace(0, Editor.Document.TextLength, formatted);
-
+    Editor.Format(formatter);
     return Task.CompletedTask;
   }
 
-  private CodeFormattingOptions? FormattingFor(string? path)
-  {
-    if (path == null || SolutionExplorer.Roots.Count == 0 || !SolutionExplorer.CanCloseManifest)
-      return null;
-
-    return FindStyle(SolutionExplorer.Roots[0]);
-
-    CodeFormattingOptions? FindStyle(WorkspaceNode node)
-    {
-      if (node.IsProject)
-        return node.ProjectFiles?.ContainsKey(path) == true ? node.Formatting : null;
-
-      foreach (var child in node.Children)
-        if (FindStyle(child) is { } style)
-          return style;
-
-      return null;
-    }
-  }
-
+  /// <summary>Opens or activates the selected project's properties tab.</summary>
+  /// <returns>A task that completes when the properties request is handled.</returns>
   private Task OpenPropertiesAsync()
   {
     if (SolutionExplorer.SelectedNode is { IsProject: true } node)
@@ -130,9 +94,11 @@ public partial class MainWindowViewModel
     var workspace = Workspaces.Load(manifest);
     SolutionExplorer.LoadManifest(manifest, workspace.Root);
     SetStartupProject(workspace.StartupProject, manifestOpen: true);
-    SolutionExplorer.SelectedNode = FindProjectNode(workspace.Root, path) ?? workspace.Root;
+    SolutionExplorer.SelectedNode = SolutionExplorer.FindProjectByPath(path) ?? workspace.Root;
   }
 
+  /// <summary>Routes Save to the active project properties tab or text editor.</summary>
+  /// <returns>A task that completes when the active save request finishes.</returns>
   private async Task SaveActiveAsync()
   {
     if (ActiveProperties is { } tab)
@@ -170,18 +136,8 @@ public partial class MainWindowViewModel
     }
 
     RefreshSavedProject(project.Path);
-    if (xml?.File is { } file)
-    {
-      var snapshot = await EditorFile.ReadAsync(file);
-      // The user may have typed while the file was being read.
-      if (!xml.Editor.IsModified)
-      {
-        xml.FileEncoding = snapshot.Encoding;
-        xml.SavedContentsHash = snapshot.ContentsHash;
-        if (xml.Editor.Text != snapshot.Text)
-          xml.Editor.Load(snapshot.Text, file.Name);
-      }
-    }
+    if (xml is not null)
+      await xml.ReloadIfCleanAsync();
 
     Status = $"Saved {Path.GetFileName(project.Path)}";
     return true;

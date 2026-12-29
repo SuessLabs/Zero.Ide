@@ -9,5 +9,6 @@ namespace Zero.Ide.ViewModels.Options;
 /// <param name="sections">Child categories displayed in the Options tree.</param>
 public sealed class OptionsOverviewViewModel(IReadOnlyList<OptionsCategory> sections) : ViewModelBase
 {
+  /// <summary>Gets the sections available from the options overview.</summary>
   public IReadOnlyList<OptionsCategory> Sections { get; } = sections;
 }

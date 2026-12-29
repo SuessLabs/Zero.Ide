@@ -17,7 +17,10 @@ using Prism.Container.DryIoc;
 using Prism.Ioc;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Updates;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Tests;
 

@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zero.Ide.ViewModels.ProjectProperties"
+             x:Class="Zero.Ide.Views.ProjectProperties.BuildConfigurationsView"
+             x:DataType="vm:BuildConfigurationsViewModel">
+  <StackPanel Spacing="12">
+    <ListBox MaxHeight="220"
+             AutomationProperties.Name="Build configurations"
+             ItemsSource="{Binding Document.Configurations}"
+             SelectedItem="{Binding Document.Configuration, Mode=TwoWay}" />
+    <Button Content="Remove selected" Command="{Binding RemoveConfiguration}" />
+    <TextBox Text="{Binding NewName, Mode=TwoWay}"
+             AutomationProperties.Name="New configuration name"
+             Watermark="New configuration name" />
+    <Button Content="Add configuration" Command="{Binding AddConfiguration}" />
+  </StackPanel>
+</UserControl>

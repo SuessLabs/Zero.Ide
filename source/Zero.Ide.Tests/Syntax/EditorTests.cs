@@ -9,9 +9,10 @@ using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using Moq;
 using Prism.Commands;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
 using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Tests.Syntax;
 

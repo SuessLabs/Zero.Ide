@@ -5,7 +5,7 @@ Register a compiler under `/Zero/Ide/CompilerProviders` to handle Build, Rebuild
 ## How the IDE selects a provider
 
 1. A [project binding](ide-addins--project-bindings.md) declares a buildable source suffix in `FileTypes` and exposes a `CompilerId`. For a project, the startup source supplies the suffix. For a standalone file, the saved file supplies it.
-2. [CompilerService](../../source/Zero.Ide/Services/CompilerService.cs) looks up that suffix and passes the binding's `CompilerId` to [AddinHost.GetCompiler](../../source/Zero.Ide/Addins/AddinHost.cs).
+2. [CompilerService](../../source/Zero.Ide/Services/Build/CompilerService.cs) looks up that suffix and passes the binding's `CompilerId` to [AddinHost.GetCompiler](../../source/Zero.Ide/Addins/AddinHost.cs).
 3. The host finds the matching `CompilerProvider` node, creates the class, and caches the instance by ID. Keep each build's paths, options, process, and diagnostics local to that call.
 
 The `id` must match `CompilerId` exactly, including case. The `class` attribute gives the fully qualified name of a public implementation with a parameterless constructor in an assembly imported by the add-in. A binding's own registration ID identifies the project type separately.

@@ -17,10 +17,12 @@ using Dock.Model.Core;
 using Moq;
 using Zero.Dbg;
 using Zero.Ide.Docking;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
 using Zero.Ide.Themes;
 using Zero.Ide.ViewModels;
-using Zero.Ide.Views;
+using Zero.Ide.ViewModels.Editor;
+using Zero.Ide.Views.Debugging;
+using Zero.Ide.Views.Editor;
 
 namespace Zero.Ide.Tests;
 
@@ -66,8 +68,10 @@ public class DebuggerDockRenderingTests
           window.UpdateLayout();
           Dispatcher.UIThread.RunJobs();
           var editor = window.GetVisualDescendants().OfType<EditorView>().Single(view => view.IsEffectivelyVisible);
+
           Assert.AreSame(shell.Editor, editor.DataContext);
           Assert.AreSame(shell.Editor.Document, editor.Editor.Document);
+
           shell.DockFactory.SetActiveDockable(shell.Debugger);
           AssertDebuggerVisible(window, shell);
         }
@@ -77,7 +81,7 @@ public class DebuggerDockRenderingTests
         Dispatcher.UIThread.RunJobs();
 
         Assert.AreNotSame(shell.Debugger, ((IDock)shell.ActiveDocument!.Owner!).ActiveDockable);
-        Assert.IsFalse(window.GetVisualDescendants().OfType<DebuggerView>().Any(view => view.IsEffectivelyVisible));
+        Assert.DoesNotContain(view => view.IsEffectivelyVisible, window.GetVisualDescendants().OfType<DebuggerView>());
 
         debug.Raise(s => s.Changed += null, debug.Object,
           new DebugSnapshot(DebugState.Paused, "Breakpoint", Registers: [new("EAX", 42)]));

@@ -10,6 +10,7 @@ using Dock.Model.Mvvm.Controls;
 using Zero.Ide.Extensibility.Commands;
 using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Docking;

@@ -16,7 +16,7 @@ using Avalonia.Threading;
 using AvaloniaEdit.Editing;
 using Zero.Ide.Core.Text;
 using Zero.Ide.Extensibility.Editor;
-using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Controls;
 

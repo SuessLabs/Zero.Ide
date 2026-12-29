@@ -17,16 +17,22 @@ public sealed class AppearanceOptionsViewModel : ViewModelBase
   private bool _showLineNumbers;
   private bool _wordWrap;
 
+  /// <summary>Gets or sets the editor typeface.</summary>
   public string FontFamily { get => _fontFamily; set => SetProperty(ref _fontFamily, value); }
 
+  /// <summary>Gets or sets the editor font size.</summary>
   public double FontSize { get => _fontSize; set => SetProperty(ref _fontSize, value); }
 
+  /// <summary>Gets or sets the selected IDE color theme.</summary>
   public ThemeChoice SelectedTheme { get => _selectedTheme; set => SetProperty(ref _selectedTheme, value); }
 
+  /// <summary>Gets or sets whether the editor displays line numbers.</summary>
   public bool ShowLineNumbers { get => _showLineNumbers; set => SetProperty(ref _showLineNumbers, value); }
 
+  /// <summary>Gets the available IDE themes.</summary>
   public IReadOnlyList<ThemeChoice> Themes => IdeThemes.Choices;
 
+  /// <summary>Gets or sets whether long lines wrap in the editor.</summary>
   public bool WordWrap { get => _wordWrap; set => SetProperty(ref _wordWrap, value); }
 
   /// <summary>Selects the theme matching the saved preference.</summary>

@@ -25,8 +25,8 @@ The [Zero Language manifest](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/Ze
 
 ## How the IDE chooses a compiler
 
-1. [AddinHost](../../source/Zero.Ide/Addins/AddinHost.cs) discovers enabled bindings and builds a [suffix index](../../source/Zero.Ide/Services/ProjectBindings.cs) once per registry.
-2. Opening `Demo.zproj` selects the binding for `.zproj`. The [workspace loader](../../source/Zero.Ide/Services/ProjectWorkspaceLoader.cs) loads the `Project` root and calls `ReadEntry`. The host resolves relative paths against the manifest directory and reads shared file membership and named configurations.
+1. [AddinHost](../../source/Zero.Ide/Addins/AddinHost.cs) discovers enabled bindings and builds a [suffix index](../../source/Zero.Ide/Services/Projects/ProjectBindings.cs) once per registry.
+2. Opening `Demo.zproj` selects the binding for `.zproj`. The [workspace loader](../../source/Zero.Ide/Services/Workspace/ProjectWorkspaceLoader.cs) loads the `Project` root and calls `ReadEntry`. The host resolves relative paths against the manifest directory and reads shared file membership and named configurations.
 3. Building or cleaning selects a binding by the **saved startup source suffix**. For `main.zasm`, the compiler service looks up the owner of `.zasm` and resolves its `CompilerId`. This also supports building a standalone source file.
 4. The IDE passes the selected configuration and project options to the compiler. Launch behavior depends on the binding's debugging and installer flags.
 

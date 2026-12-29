@@ -3,8 +3,10 @@
 
 using System;
 using Moq;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Editor;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Tests;
 

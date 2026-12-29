@@ -55,6 +55,6 @@ to icon-only controls.
 
 * [ToolbarIcons.axaml](https://github.com/SuessLabs/Zero.Ide/blob/HEAD/source/Zero.Ide/Themes/ToolbarIcons.axaml) contains the shared editor and workspace geometry.
 * [MainWindow.axaml](https://github.com/SuessLabs/Zero.Ide/blob/HEAD/source/Zero.Ide/Views/MainWindow.axaml) contains the debugger's Step Over and Stop paths. [MainWindowViewModel.Debug.cs](https://github.com/SuessLabs/Zero.Ide/blob/HEAD/source/Zero.Ide/ViewModels/MainWindowViewModel.Debug.cs) provides the play and pause geometry.
-* [NewProjectDialogView.axaml](https://github.com/SuessLabs/Zero.Ide/blob/HEAD/source/Zero.Ide/Views/NewProjectDialogView.axaml) contains the terminal template glyph.
+* [NewProjectDialogView.axaml](https://github.com/SuessLabs/Zero.Ide/blob/HEAD/source/Zero.Ide/Views/Dialogs/NewProjectDialogView.axaml) contains the terminal template glyph.
 * [Tomato.svg](https://github.com/SuessLabs/Zero.Ide/blob/HEAD/source/Addins/Zero.Ide.Addins.Pomodoro/Tomato.svg) is the Pomodoro add-in's standalone SVG.
 * [IDE symbol sprite](../images/ide-symbols.svg) contains the reusable SVG paths and opens as a labeled preview grid.

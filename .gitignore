@@ -49,19 +49,22 @@
 [Rr]elease/
 x64/
 x86/
-# Keep architecture source files visible despite the build-output rule above.
-!/source/Zero/Targets/X86/
-!/source/Zero/Targets/X86/**
-!/source/Zero/Targets/X64/
-!/source/Zero/Targets/X64/**
 build/
-# Public compiler contracts are SDK source files.
-!/source/Zero.Ide.Extensibility/Build/
 bld/
 [Bb]in/
 [Oo]bj/
 [Ll]og/
 .vs/
+
+# Keep architecture source files visible despite the build-output rule above.
+!/source/Zero/Targets/X86/
+!/source/Zero/Targets/X86/**
+!/source/Zero/Targets/X64/
+!/source/Zero/Targets/X64/**
+
+# Compiler contracts and host services are source files.
+!/source/Zero.Ide.Extensibility/Build/
+!/source/Zero.Ide/Services/Build/
 
 # NuGet Packages
 *.nupkg

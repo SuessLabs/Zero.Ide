@@ -7,7 +7,7 @@ using Avalonia;
 using Avalonia.Input;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Editor;
 
 namespace Zero.Ide.Adapters;
 

@@ -11,12 +11,14 @@ using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Models;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.Templates;
-using static Zero.Ide.Services.ProjectWorkspaceLoader;
+using Zero.Ide.ViewModels.Editor;
+using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Manages workspace navigation and project file operations.</summary>
 public partial class MainWindowViewModel
 {
   private (string Path, DateTime LastWrite, string Text)? _intelliSenseEntry;
@@ -42,10 +44,13 @@ public partial class MainWindowViewModel
   /// <summary>Gets the command that saves the selected solution under a different path.</summary>
   public DelegateCommand CmdSaveSolutionAs { get; }
 
+  /// <summary>Gets the command that opens a project or solution.</summary>
   internal DelegateCommand CmdOpenProject { get; }
 
+  /// <summary>Gets the command that reopens a recent workspace.</summary>
   internal AsyncDelegateCommand<RecentWorkspace> CmdOpenRecentWorkspace { get; }
 
+  /// <summary>Gets the workspaces available from the recent items menu.</summary>
   internal RecentWorkspaceService RecentWorkspaces { get; }
 
   /// <summary>Renames a workspace file and retargets its open document while preserving unsaved edits and undo history.</summary>
@@ -98,6 +103,7 @@ public partial class MainWindowViewModel
   /// <summary>Protects manifests in nested projects without scanning physical directories.</summary>
   /// <param name="node">Solution, group or project in the current workspace.</param>
   /// <param name="directory">Directory about to change.</param>
+  /// <returns>True if the subtree contains a manifest in the specified directory.</returns>
   private static bool ContainsManifest(WorkspaceNode node, string directory)
   {
     if ((node.IsProject || node.IsSolution) && IsWithinDirectory(directory, node.Path))
@@ -142,6 +148,7 @@ public partial class MainWindowViewModel
   /// <summary>Locates a displayed file without expanding unloaded directories.</summary>
   /// <param name="parent">Directory or project to search.</param>
   /// <param name="file">File row to locate.</param>
+  /// <returns>The containing node, or null if the file was not found.</returns>
   private static WorkspaceNode? FindParent(WorkspaceNode parent, WorkspaceNode file)
   {
     foreach (var child in parent.Children)
@@ -260,6 +267,7 @@ public partial class MainWindowViewModel
   /// <param name="folder">Live physical folder in Solution Explorer.</param>
   /// <param name="name">Confirmed inline name, or null to request permanent deletion.</param>
   /// <param name="target">Destination parent for a drag, or null for a rename or deletion.</param>
+  /// <returns>A task that completes when the folder change finishes.</returns>
   private async Task ChangeFolderAsync(WorkspaceNode folder, string? name, WorkspaceNode? target = null)
   {
     if (!SolutionExplorer.CanEditFolder(folder))
@@ -384,6 +392,7 @@ public partial class MainWindowViewModel
   }
 
   /// <summary>Closes workspace tabs and returns to Welcome only after all save decisions succeed.</summary>
+  /// <returns>A task that completes when the workspace close request finishes.</returns>
   private async Task CloseWorkspaceAsync()
   {
     var root = SolutionExplorer.Roots[0];
@@ -398,6 +407,7 @@ public partial class MainWindowViewModel
   /// <summary>Creates a named directory under the selected project or physical folder.</summary>
   /// <param name="target">The parent of the temporary tree row.</param>
   /// <param name="name">Directory name confirmed inline.</param>
+  /// <returns>A task that completes when the folder creation request finishes.</returns>
   private async Task CreateFolderAsync(WorkspaceNode target, string name)
   {
     var owner = SolutionExplorer.FindProject(target);
@@ -422,6 +432,7 @@ public partial class MainWindowViewModel
   /// <param name="project">Project whose manifest receives the new references.</param>
   /// <param name="target">Project root or physical directory under the pointer.</param>
   /// <param name="paths">Local files to copy into the destination.</param>
+  /// <returns>A task that completes when the dropped files have been processed.</returns>
   private async Task DropProjectFilesAsync(WorkspaceNode project, WorkspaceNode target, IReadOnlyList<string> paths)
   {
     if (IsBusy || IsDebugging)
@@ -452,6 +463,7 @@ public partial class MainWindowViewModel
   /// <summary>Moves the dragged item into the hovered row and reveals its new location.</summary>
   /// <param name="item">Live project file or folder row.</param>
   /// <param name="target">Destination folder or project root.</param>
+  /// <returns>A task that completes when the move request finishes.</returns>
   private Task MoveProjectItemAsync(WorkspaceNode item, WorkspaceNode target) => ExecuteCommandAsync(async () =>
   {
     if (item.IsDirectory)
@@ -477,6 +489,7 @@ public partial class MainWindowViewModel
   });
 
   /// <summary>Opens a template draft or reflects a newly persisted file in the selected project and editor.</summary>
+  /// <returns>A task that completes when the new file dialog has been handled.</returns>
   private async Task NewFileAsync()
   {
     var target = SolutionExplorer.SelectedNode is { IsProject: true } node ? node : null;
@@ -507,6 +520,7 @@ public partial class MainWindowViewModel
   }
 
   /// <summary>Opens the generated solution and sets its startup project as the build target.</summary>
+  /// <returns>A task that completes when the new project wizard has been handled.</returns>
   private async Task NewProjectAsync()
   {
     if (await _dialogs.ShowNewProjectAsync() is not { } path)
@@ -534,6 +548,8 @@ public partial class MainWindowViewModel
     return true;
   }
 
+  /// <summary>Prompts for a project or solution to open.</summary>
+  /// <returns>A task that completes when the workspace selection is handled.</returns>
   private async Task OpenProjectAsync()
   {
     var file = await _dialogs.OpenProjectOrSolutionAsync();
@@ -547,6 +563,9 @@ public partial class MainWindowViewModel
     await OpenManifestAsync(path);
   }
 
+  /// <summary>Loads a workspace selected from the recent items list.</summary>
+  /// <param name="item">The recent workspace entry to reopen.</param>
+  /// <returns>A task that completes when the recent workspace request finishes.</returns>
   private async Task OpenRecentWorkspaceAsync(RecentWorkspace? item)
   {
     if (item is null || IsBusy || IsDebugging)
@@ -578,6 +597,7 @@ public partial class MainWindowViewModel
 
   /// <summary>Opens a folder after confirming changes in the current workspace.</summary>
   /// <param name="path">Folder selected by the picker or the recent workspace list.</param>
+  /// <returns>A task that completes when the workspace folder request finishes.</returns>
   private async Task OpenWorkspaceFolderAsync(string path)
   {
     path = Path.GetFullPath(path);
@@ -627,6 +647,8 @@ public partial class MainWindowViewModel
     RaisePropertyChanged(nameof(DebugPlayLabel));
   }
 
+  /// <summary>Reads the startup source for project-aware completion.</summary>
+  /// <returns>The entry source text, or null if unavailable.</returns>
   private string? ReadIntelliSenseProjectEntry()
   {
     if (_startupProject?.EntryPath is not { } path)
@@ -656,6 +678,7 @@ public partial class MainWindowViewModel
   /// <summary>Moves a source and retargets its manifest and open editor, rolling back on failure.</summary>
   /// <param name="node">File being renamed or moved.</param>
   /// <param name="newPath">Absolute destination that must not already exist.</param>
+  /// <returns>A task that completes when the file relocation finishes.</returns>
   private async Task RelocateFileAsync(WorkspaceNode node, string newPath)
   {
     var oldPath = node.Path;
@@ -707,6 +730,8 @@ public partial class MainWindowViewModel
   }
 
   /// <summary>Unlinks the selection, optionally deleting it and closing its editor after confirmation.</summary>
+  /// <param name="deleteFromDisk">Whether to delete the underlying file as well as its project entry.</param>
+  /// <returns>A task that completes when the removal request finishes.</returns>
   private async Task RemoveFromProjectAsync(bool deleteFromDisk)
   {
     if (deleteFromDisk && SolutionExplorer.SelectedNode is { IsDirectory: true } folder)
@@ -871,7 +896,7 @@ public partial class MainWindowViewModel
     RaisePropertyChanged(nameof(BuildConfigurations));
     RaisePropertyChanged(nameof(BuildConfiguration));
     foreach (var document in Documents)
-      document.Editor.ProjectFormatting = FormattingFor(document.File?.TryGetLocalPath());
+      document.Editor.ProjectFormatting = SolutionExplorer.FormattingFor(document.File?.TryGetLocalPath());
 
     _manifestOpen = manifestOpen;
     _intelliSenseEntry = null;
@@ -881,6 +906,8 @@ public partial class MainWindowViewModel
   }
 
   /// <summary>Changes the selected script without switching the solution's startup project.</summary>
+  /// <param name="node">The selected startup file.</param>
+  /// <returns>A task that completes when the startup file request finishes.</returns>
   private async Task SetWorkspaceStartupFileAsync(WorkspaceNode node)
   {
     if (IsBusy || IsDebugging || node.ProjectOwner is not { } owner || !node.CanBeStartupFile)
@@ -998,6 +1025,7 @@ public partial class MainWindowViewModel
 
   /// <summary>Returns the outgoing workspace root, skipping initial opens and refreshes of the same path.</summary>
   /// <param name="destination">Validated folder or manifest path to open.</param>
+  /// <returns>The workspace root to replace, or null if none applies.</returns>
   private WorkspaceNode? WorkspaceToReplace(string destination)
   {
     if (SolutionExplorer.Roots is not [var root])

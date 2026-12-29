@@ -13,9 +13,22 @@ using Zero.Ide.Addins;
 using Zero.Ide.Core.Services;
 using Zero.Ide.Docking;
 using Zero.Ide.Services;
+using Zero.Ide.Services.Build;
+using Zero.Ide.Services.Debugging;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Events;
+using Zero.Ide.Services.Execution;
+using Zero.Ide.Services.Updates;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.Themes;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Dialogs;
+using Zero.Ide.ViewModels.Editor;
+using Zero.Ide.ViewModels.Options;
 using Zero.Ide.Views;
+using Zero.Ide.Views.Dialogs;
+using Zero.Ide.Views.Editor;
+using Zero.Ide.Views.Options;
 
 namespace Zero.Ide;
 
@@ -76,11 +89,6 @@ public partial class App : PrismApplication
     containerRegistry.RegisterInstance<ISettingsService>(settings);
     containerRegistry.RegisterInstance(new RecentWorkspaceService(
       Path.Combine(Path.GetDirectoryName(settings.FilePath)!, "recent-workspaces.json")));
-
-    containerRegistry.RegisterInstance(new RecentWorkspaceService(
-      Path.Combine(
-        Path.GetDirectoryName(settings.FilePath)!,
-        "recent-workspaces.json")));
 
     RequestedThemeVariant = IdeThemes.GetVariant(settings.Ide.Theme);
     settings.SettingsChanged += (_, _) => RequestedThemeVariant = IdeThemes.GetVariant(settings.Ide.Theme);

@@ -8,8 +8,10 @@ using Dock.Model.Controls;
 using Dock.Model.Core;
 using Moq;
 using Zero.Dbg;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Debugging;
+using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Tests;
 

@@ -14,9 +14,12 @@ using Lite.Addins.Setup;
 using Moq;
 using Prism.Mvvm;
 using Zero.Ide.Addins;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Events;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Editor;
 using Zero.Ide.Views;
+using Zero.Ide.Views.Addins;
 
 namespace Zero.Ide.Tests;
 
@@ -24,132 +27,6 @@ namespace Zero.Ide.Tests;
 [DoNotParallelize]
 public class AddinManagementTests
 {
-  [TestMethod]
-  public async Task ToolsMenuOpensSearchableAddinManagerAsync()
-  {
-    var fixture = Directory.CreateTempSubdirectory("zero-addin-manager-ui-");
-    try
-    {
-      using var host = new AddinHost();
-      host.Discover(Path.Combine(fixture.FullName, "registry"), AppContext.BaseDirectory,
-        Path.Combine(fixture.FullName, "packages"));
-
-      using var events = new IdeEventService();
-      await HeadlessTest.RunAsync(async () =>
-      {
-        ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel)
-          ? new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>(), events: events)
-          : Activator.CreateInstance(type)!);
-
-        var window = new MainWindow { Addins = host };
-        window.Show();
-
-        try
-        {
-          var tools = window.FindControl<MenuItem>("ToolsMenu")!;
-          var managerItem = (MenuItem)tools.Items[0]!;
-          Assert.AreEqual("_Add-in Manager", managerItem.Header);
-          Assert.IsInstanceOfType<Separator>(tools.Items[1]);
-
-          var optionsItem = tools.Items.OfType<MenuItem>().Single(item => item.Header is "_Options...");
-          Assert.AreSame(((MainWindowViewModel)window.DataContext!).CmdOptions, optionsItem.Command);
-
-          var gitItem = tools.Items.OfType<MenuItem>().Single(item => item.Header is "Git");
-          var buildItem = tools.Items.OfType<MenuItem>().Single(item => item.Header is "Build Monitor");
-          Assert.IsTrue(tools.Items.IndexOf(gitItem) < tools.Items.IndexOf(optionsItem));
-          Assert.IsTrue(tools.Items.IndexOf(buildItem) < tools.Items.IndexOf(optionsItem));
-
-          managerItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-          var manager = (AddinManagerWindow)window.OwnedWindows.Single();
-          var sections = manager.FindControl<TabControl>("Sections")!;
-          var list = manager.FindControl<ListBox>("AddinsList")!;
-          var search = manager.FindControl<TextBox>("Search")!;
-
-          for (var attempt = 0; attempt < 100 && list.ItemCount == 0; attempt++)
-            await Task.Delay(10);
-
-          Assert.HasCount(3, sections.Items);
-          Assert.IsTrue(list.Items.OfType<AddinManagerEntry>().Any(entry => entry.Name == "Git"));
-          var installed = list.Items.OfType<AddinManagerEntry>();
-          var zero = installed.Single(entry => Addin.GetIdName(entry.Id) == "Zero.Ide.Addins.ZeroLanguage");
-          var nsis = installed.Single(entry => Addin.GetIdName(entry.Id) == "Zero.Ide.Addins.NsisLanguage");
-          Assert.AreEqual("Zero Language", zero.Name);
-          Assert.AreEqual("NSIS Language", nsis.Name);
-          Assert.IsFalse(zero.CanToggle);
-          Assert.IsFalse(zero.CanUninstall);
-          search.Text = "Git";
-
-          for (var attempt = 0; attempt < 100 && list.ItemCount != 1; attempt++)
-            await Task.Delay(10);
-
-          Assert.AreEqual("Git", list.Items.OfType<AddinManagerEntry>().Single().Name);
-
-          sections.SelectedIndex = 2;
-
-          var repositories = manager.FindControl<ComboBox>("Repositories")!;
-          Assert.IsTrue(repositories.IsVisible);
-          Assert.HasCount(5, repositories.Items);
-
-          var choices = repositories.Items.OfType<ComboBoxItem>().ToArray();
-          Assert.AreEqual("All Repositories", choices[0].Content);
-          Assert.AreEqual("Zero IDE Extensions Repository", choices[1].Content);
-          Assert.AreEqual("Zero IDE Extensions Repository (Beta)", choices[2].Content);
-          Assert.IsInstanceOfType<Separator>(choices[3].Content);
-          Assert.IsFalse(choices[3].IsEnabled);
-          Assert.AreEqual("Manage Repositories ...", choices[4].Content);
-
-          var repositoryItemsSource = repositories.ItemsSource;
-          foreach (var choice in choices[1..3])
-          {
-            repositories.IsDropDownOpen = true;
-            repositories.SelectedItem = choice;
-            repositories.IsDropDownOpen = false;
-            for (var attempt = 0; attempt < 100 && !repositories.IsEnabled; attempt++)
-              await Task.Delay(10);
-
-            Assert.AreSame(choice, repositories.SelectedItem);
-            Assert.AreSame(repositoryItemsSource, repositories.ItemsSource);
-            Assert.AreSame(choices[4], repositories.Items[^1]);
-          }
-
-          repositories.SelectedItem = choices[4];
-          var repositoryManager = (ExtensionRepositoryManagerWindow)manager.OwnedWindows.Single();
-          Assert.AreEqual("Extension Repository Manager", repositoryManager.Title);
-          var rows = repositoryManager.FindControl<ListBox>("RepositoryList")!.Items.OfType<AddinRepository>().ToArray();
-          Assert.HasCount(3, rows);
-          Assert.IsTrue(rows[0].Enabled);
-          Assert.AreEqual(choices[1].Tag, rows[0].Url);
-          Assert.IsTrue(rows[1].Enabled);
-          Assert.AreEqual("Zero IDE Extensions Repository (Alpha)", rows[2].Title);
-          Assert.IsFalse(rows[2].Enabled);
-
-          repositoryManager.UpdateLayout();
-          var alpha = repositoryManager.GetVisualDescendants().OfType<CheckBox>()
-            .Single(checkBox => Equals(checkBox.DataContext, rows[2]));
-          alpha.IsChecked = true;
-          alpha.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-          repositoryManager.Close();
-
-          for (var attempt = 0; attempt < 100 && !repositories.IsEnabled; attempt++)
-            await Task.Delay(10);
-
-          Assert.AreEqual("Zero IDE Extensions Repository (Beta)", ((ComboBoxItem)repositories.SelectedItem!).Content);
-          Assert.AreEqual("Zero IDE Extensions Repository (Alpha)", ((ComboBoxItem)repositories.Items[3]!).Content);
-          manager.Close();
-        }
-        finally
-        {
-          window.Close();
-          ViewModelLocationProvider.SetDefaultViewModelFactory(type => Activator.CreateInstance(type)!);
-        }
-      });
-    }
-    finally
-    {
-      fixture.Delete(recursive: true);
-    }
-  }
-
   [TestMethod]
   public async Task FailedRefreshShowsRedStatusAndAllowsRetryAsync()
   {
@@ -242,6 +119,133 @@ public class AddinManagementTests
     }
   }
 
+  [TestMethod]
+  public async Task ToolsMenuOpensSearchableAddinManagerAsync()
+  {
+    var fixture = Directory.CreateTempSubdirectory("zero-addin-manager-ui-");
+    try
+    {
+      using var host = new AddinHost();
+      host.Discover(Path.Combine(fixture.FullName, "registry"), AppContext.BaseDirectory,
+        Path.Combine(fixture.FullName, "packages"));
+
+      using var events = new IdeEventService();
+      await HeadlessTest.RunAsync(async () =>
+      {
+        ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel)
+          ? new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>(), events: events)
+          : Activator.CreateInstance(type)!);
+
+        var window = new MainWindow { Addins = host };
+        window.Show();
+
+        try
+        {
+          var tools = window.FindControl<MenuItem>("ToolsMenu")!;
+          var managerItem = (MenuItem)tools.Items[0]!;
+          Assert.AreEqual("_Add-in Manager", managerItem.Header);
+          Assert.IsInstanceOfType<Separator>(tools.Items[1]);
+
+          var optionsItem = tools.Items.OfType<MenuItem>().Single(item => item.Header is "_Options...");
+          Assert.AreSame(((MainWindowViewModel)window.DataContext!).CmdOptions, optionsItem.Command);
+
+          var gitItem = tools.Items.OfType<MenuItem>().Single(item => item.Header is "Git");
+          var buildItem = tools.Items.OfType<MenuItem>().Single(item => item.Header is "Build Monitor");
+          Assert.IsTrue(tools.Items.IndexOf(gitItem) < tools.Items.IndexOf(optionsItem));
+          Assert.IsTrue(tools.Items.IndexOf(buildItem) < tools.Items.IndexOf(optionsItem));
+
+          managerItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+          var manager = (AddinManagerWindow)window.OwnedWindows.Single();
+          var sections = manager.FindControl<TabControl>("Sections")!;
+          var list = manager.FindControl<ListBox>("AddinsList")!;
+          var search = manager.FindControl<TextBox>("Search")!;
+
+          for (var attempt = 0; attempt < 100 && list.ItemCount == 0; attempt++)
+            await Task.Delay(10);
+
+          Assert.HasCount(3, sections.Items);
+          Assert.Contains(entry => entry.Name == "Git", list.Items.OfType<AddinManagerEntry>());
+
+          var installed = list.Items.OfType<AddinManagerEntry>();
+          var zero = installed.Single(entry => Addin.GetIdName(entry.Id) == "Zero.Ide.Addins.ZeroLanguage");
+          var nsis = installed.Single(entry => Addin.GetIdName(entry.Id) == "Zero.Ide.Addins.NsisLanguage");
+          Assert.AreEqual("Zero Language", zero.Name);
+          Assert.AreEqual("NSIS Language", nsis.Name);
+          Assert.IsFalse(zero.CanToggle);
+          Assert.IsFalse(zero.CanUninstall);
+          search.Text = "Git";
+
+          for (var attempt = 0; attempt < 100 && list.ItemCount != 1; attempt++)
+            await Task.Delay(10);
+
+          Assert.AreEqual("Git", list.Items.OfType<AddinManagerEntry>().Single().Name);
+
+          sections.SelectedIndex = 2;
+
+          var repositories = manager.FindControl<ComboBox>("Repositories")!;
+          Assert.IsTrue(repositories.IsVisible);
+          Assert.HasCount(5, repositories.Items);
+
+          var choices = repositories.Items.OfType<ComboBoxItem>().ToArray();
+          Assert.AreEqual("All Repositories", choices[0].Content);
+          Assert.AreEqual("Zero IDE Extensions Repository", choices[1].Content);
+          Assert.AreEqual("Zero IDE Extensions Repository (Beta)", choices[2].Content);
+          Assert.IsInstanceOfType<Separator>(choices[3].Content);
+          Assert.IsFalse(choices[3].IsEnabled);
+          Assert.AreEqual("Manage Repositories ...", choices[4].Content);
+
+          var repositoryItemsSource = repositories.ItemsSource;
+          foreach (var choice in choices[1..3])
+          {
+            repositories.IsDropDownOpen = true;
+            repositories.SelectedItem = choice;
+            repositories.IsDropDownOpen = false;
+            for (var attempt = 0; attempt < 100 && !repositories.IsEnabled; attempt++)
+              await Task.Delay(10);
+
+            Assert.AreSame(choice, repositories.SelectedItem);
+            Assert.AreSame(repositoryItemsSource, repositories.ItemsSource);
+            Assert.AreSame(choices[4], repositories.Items[^1]);
+          }
+
+          repositories.SelectedItem = choices[4];
+          var repositoryManager = (ExtensionRepositoryManagerWindow)manager.OwnedWindows.Single();
+          Assert.AreEqual("Extension Repository Manager", repositoryManager.Title);
+          var rows = repositoryManager.FindControl<ListBox>("RepositoryList")!.Items.OfType<AddinRepository>().ToArray();
+          Assert.HasCount(3, rows);
+          Assert.IsTrue(rows[0].Enabled);
+          Assert.AreEqual(choices[1].Tag, rows[0].Url);
+          Assert.IsTrue(rows[1].Enabled);
+          Assert.AreEqual("Zero IDE Extensions Repository (Alpha)", rows[2].Title);
+          Assert.IsFalse(rows[2].Enabled);
+
+          repositoryManager.UpdateLayout();
+          var alpha = repositoryManager.GetVisualDescendants().OfType<CheckBox>()
+            .Single(checkBox => Equals(checkBox.DataContext, rows[2]));
+          alpha.IsChecked = true;
+          alpha.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+          repositoryManager.Close();
+
+          for (var attempt = 0; attempt < 100 && !repositories.IsEnabled; attempt++)
+            await Task.Delay(10);
+
+          Assert.AreEqual("Zero IDE Extensions Repository (Beta)", ((ComboBoxItem)repositories.SelectedItem!).Content);
+          Assert.AreEqual("Zero IDE Extensions Repository (Alpha)", ((ComboBoxItem)repositories.Items[3]!).Content);
+          manager.Close();
+        }
+        finally
+        {
+          window.Close();
+          ViewModelLocationProvider.SetDefaultViewModelFactory(type => Activator.CreateInstance(type)!);
+        }
+      });
+    }
+    finally
+    {
+      fixture.Delete(recursive: true);
+    }
+  }
+
   private static async Task VerifyPackageLifecycleAsync(string fixture)
   {
     var registry = Path.Combine(fixture, "registry");
@@ -277,12 +281,14 @@ public class AddinManagementTests
     Assert.HasCount(1, manager.Read(repositoryUrl).Gallery);
 
     await manager.InstallAsync(manager.Read().Gallery.Single());
-    Assert.HasCount(0, manager.Read().Gallery);
+    Assert.IsEmpty(manager.Read().Gallery);
 
     AddinManagerEntry Installed() => manager.Read().Installed.Single(entry => entry.Name == "Manager Test Package");
     Assert.AreEqual("1.0", Installed().Version);
+
     manager.SetEnabled(Installed(), false);
     Assert.IsFalse(Installed().Enabled);
+
     manager.SetEnabled(Installed(), true);
     Assert.IsTrue(Installed().Enabled);
 
@@ -291,26 +297,27 @@ public class AddinManagementTests
     await manager.InstallAsync(manager.Read().Updates.Single());
 
     Assert.AreEqual("2.0", Installed().Version);
-    Assert.HasCount(0, manager.Read().Updates);
+    Assert.IsEmpty(manager.Read().Updates);
 
     manager.Uninstall(Installed());
-    Assert.IsFalse(manager.Read().Installed.Any(entry => entry.Name == "Manager Test Package"));
+    Assert.DoesNotContain(entry => entry.Name == "Manager Test Package", manager.Read().Installed);
     Assert.AreEqual("2.0", manager.Read().Gallery.Single().Version);
 
     var defaults = manager.ReadRepositories();
     manager.RemoveRepository(defaults[0].Url);
     manager.SetRepositoryEnabled(defaults[2].Url, true);
     manager.SetRepositoryEnabled(repositoryUrl, false);
-    Assert.HasCount(0, manager.Read().Gallery);
+    Assert.IsEmpty(manager.Read().Gallery);
 
     var replacementUrl = new Uri(Path.Combine(repository, "renamed.mrep")).AbsoluteUri;
     manager.SaveRepository(repositoryUrl, "Renamed Repository", replacementUrl);
     using var reopened = host.OpenManagement();
     var saved = reopened.ReadRepositories();
     Assert.HasCount(3, saved);
-    Assert.IsFalse(saved.Any(entry => entry.Url == defaults[0].Url));
+    Assert.DoesNotContain(entry => entry.Url == defaults[0].Url, saved);
     Assert.IsTrue(saved.Single(entry => entry.Url == defaults[2].Url).Enabled);
-    Assert.IsFalse(saved.Any(entry => entry.Url == repositoryUrl));
+    Assert.DoesNotContain(entry => entry.Url == repositoryUrl, saved);
+
     var renamed = saved.Single(entry => entry.Url == replacementUrl);
     Assert.AreEqual("Renamed Repository", renamed.Title);
     Assert.IsFalse(renamed.Enabled);

@@ -10,6 +10,7 @@ using Zero.Ide.Models;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Tracks build and execution status in the shell.</summary>
 public partial class MainWindowViewModel
 {
   private readonly IDisposable? _buildStatusSubscription;

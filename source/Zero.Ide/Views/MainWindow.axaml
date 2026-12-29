@@ -5,7 +5,6 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:prism="http://prismlibrary.com/"
         xmlns:shortcuts="using:Zero.Ide.Input"
-        xmlns:views="using:Zero.Ide.Views"
         xmlns:vm="using:Zero.Ide.ViewModels"
         x:Class="Zero.Ide.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
