@@ -22,6 +22,7 @@ public sealed class SolutionExplorerViewModel : Tool
   private readonly Func<string, Task> _openFile;
 
   private string? _manifestPath;
+  private WorkspaceMonitor? _monitor;
   private WorkspaceNode? _renamingNode;
   private WorkspaceNode? _selectedNode;
   private string? _workspacePath;
@@ -127,13 +128,13 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Shows Delete for a project file or an editable physical folder.</summary>
   public bool CanDeleteItem => IsProjectFileSelected || CanEditFolder(SelectedNode);
 
-  /// <summary>Gets whether the selection can be excluded while keeping its contents on disk.</summary>
-  public bool CanRemoveItem => IsProjectFileSelected ||
-    (SelectedNode is { IsDirectory: true, ProjectRoot: { } project } folder && IsLocal(project, folder.Path));
-
   /// <summary>Gets whether the selected row represents a writable folder location.</summary>
   public bool CanNewFolder => CmdNewFolder != null && SelectedNode is { } target &&
     (target.IsProject || target.CanExpand && (IsFolderOpen || IsLocalFolder(target)));
+
+  /// <summary>Gets whether the selection can be excluded while keeping its contents on disk.</summary>
+  public bool CanRemoveItem => IsProjectFileSelected ||
+    (SelectedNode is { IsDirectory: true, ProjectRoot: { } project } folder && IsLocal(project, folder.Path));
 
   /// <summary>Gets whether a folder can be saved as a new solution.</summary>
   public bool CanSaveFolderAsSolution => IsFolderOpen;
@@ -260,6 +261,9 @@ public sealed class SolutionExplorerViewModel : Tool
 
   /// <summary>Persists the confirmed folder name under its original parent.</summary>
   internal Func<WorkspaceNode, string, Task>? CreateFolder { get; init; }
+
+  /// <summary>Gets the shell operation guard used to defer live workspace updates.</summary>
+  internal Func<bool> IsWorkspaceBusy { get; init; } = () => false;
 
   /// <summary>Moves a project file or folder to the requested project directory.</summary>
   internal Func<WorkspaceNode, WorkspaceNode, Task>? MoveItem { get; init; }
@@ -449,6 +453,13 @@ public sealed class SolutionExplorerViewModel : Tool
   internal Task MoveItemAsync(WorkspaceNode item, WorkspaceNode target) =>
     CanMoveItem(item, target) ? MoveItem!(item, target) : Task.CompletedTask;
 
+  /// <summary>Stops filesystem notifications for the previous workspace.</summary>
+  internal void StopMonitoring()
+  {
+    _monitor?.Dispose();
+    _monitor = null;
+  }
+
   /// <summary>Searches manifest nodes without descending into project file trees.</summary>
   /// <param name="node">The root of the subtree to inspect.</param>
   /// <param name="matches">The condition a project must satisfy.</param>
@@ -521,6 +532,20 @@ public sealed class SolutionExplorerViewModel : Tool
   private bool IsLocalFolder(WorkspaceNode target) =>
     FindProject(target) is { } project && IsLocal(project, target.Path);
 
+  /// <summary>Selects the nearest surviving parent when a file or subtree disappears.</summary>
+  /// <param name="parent">The displayed directory that contained the removed row.</param>
+  /// <param name="child">The removed file or directory.</param>
+  private void OnChildRemoved(WorkspaceNode parent, WorkspaceNode child)
+  {
+    if (SelectedNode == child ||
+      (child.IsDirectory && SelectedNode is { } selected &&
+        ProjectWorkspaceLoader.IsWithinDirectory(child.Path, selected.Path) &&
+        (selected.ProjectOwner ?? selected.ProjectRoot) == child.ProjectRoot))
+    {
+      SelectedNode = parent;
+    }
+  }
+
   /// <summary>Replaces the workspace tree and resets selection.</summary>
   /// <param name="directory">The directory used by workspace integrations.</param>
   /// <param name="root">The tree node to display.</param>
@@ -529,12 +554,16 @@ public sealed class SolutionExplorerViewModel : Tool
     if (_renamingNode is { } node)
       CancelRename(node);
 
+    StopMonitoring();
     _workspacePath = directory;
     SelectedNode = null;
 
     Roots.Clear();
     if (root is not null)
+    {
       Roots.Add(root);
+      _monitor = new WorkspaceMonitor(root, () => _renamingNode != null || IsWorkspaceBusy(), OnChildRemoved);
+    }
 
     OnPropertyChanged(nameof(ActiveProjectDirectory));
     OnPropertyChanged(nameof(CanCloseManifest));

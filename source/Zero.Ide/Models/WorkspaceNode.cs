@@ -114,6 +114,9 @@ public sealed class WorkspaceNode : ViewModelBase
 
   internal CodeFormattingOptions? Formatting { get; set; }
 
+  /// <summary>Gets whether the folder has started loading its physical children.</summary>
+  internal bool HasStartedLoading => _loaded || _loading != null;
+
   /// <summary>Gets whether this group represents a Zero project.</summary>
   internal bool IsProject { get; set; }
 
@@ -184,66 +187,152 @@ public sealed class WorkspaceNode : ViewModelBase
     IsExpanded = true;
   }
 
+  /// <summary>Rescans a displayed directory while preserving unchanged rows and expanded descendants.</summary>
+  /// <param name="changed">Paths reported by the watcher, or null after a buffer overflow.</param>
+  /// <param name="canApply">Checks that the workspace is still active and ready for updates.</param>
+  /// <param name="removed">Reports a detached row so the explorer can update its selection.</param>
+  /// <returns>A task that completes after reconciling the current directory.</returns>
+  internal async Task SynchronizeAsync(HashSet<string>? changed, Func<bool> canApply, Action<WorkspaceNode> removed)
+  {
+    if (_loading != null)
+      await _loading;
+
+    var directory = DirectoryPath;
+    var entries = await ScanAsync(directory);
+    if (entries == null || !canApply() || directory != DirectoryPath)
+      return;
+
+    var pending = new Dictionary<string, FileSystemInfo>(StringComparer.Ordinal);
+    foreach (var entry in entries)
+      pending[entry.FullName] = entry;
+
+    for (var i = Children.Count - 1; i >= 0; i--)
+    {
+      var child = Children[i];
+      if (child.IsPlaceholder || child.PendingFolderParent != null ||
+          !ProjectWorkspaceLoader.PathComparer.Equals(System.IO.Path.GetDirectoryName(child.Path), directory))
+        continue;
+
+      if (pending.TryGetValue(child.Path, out var entry) && child.IsDirectory == (entry is DirectoryInfo) &&
+          (!child.IsDirectory || child.CanExpand == !entry.Attributes.HasFlag(FileAttributes.ReparsePoint)))
+      {
+        pending.Remove(child.Path);
+        continue;
+      }
+
+      // Unrelated changes must not remove missing references declared in a manifest.
+      if (changed != null && !changed.Contains(child.Path))
+        continue;
+
+      removed(child);
+      Children.RemoveAt(i);
+      if (ProjectFiles != null)
+      {
+        if (child.IsDirectory)
+        {
+          foreach (var file in new List<WorkspaceNode>(ProjectFiles.Values))
+            if (!file.IsProjectEntry && ProjectWorkspaceLoader.IsWithinDirectory(child.Path, file.Path))
+              ProjectFiles.Remove(file.Path);
+        }
+        else if (!child.IsProjectEntry)
+          ProjectFiles.Remove(child.Path);
+      }
+    }
+
+    foreach (var item in pending.Values)
+    {
+      if (CreateChild(item) is not { } child)
+        continue;
+
+      var index = Children.Count;
+      while (index > 0 && Children[index - 1] is { PendingFolderParent: null, IsProjectEntry: false } previous &&
+          (previous.IsDirectory == child.IsDirectory
+            ? StringComparer.OrdinalIgnoreCase.Compare(previous.Name, child.Name) > 0
+            : child.IsDirectory))
+        index--;
+
+      Children.Insert(index, child);
+    }
+
+    ErrorMessage = string.Empty;
+  }
+
+  /// <summary>Creates a physical row using the current project exclusions and language binding.</summary>
+  /// <param name="entry">File or directory found on disk.</param>
+  /// <returns>The row to display, or null when the item is hidden.</returns>
+  private WorkspaceNode? CreateChild(FileSystemInfo entry)
+  {
+    var root = IsProject ? this : ProjectRoot;
+    var path = entry.FullName;
+    if (root?.Items?.Excludes(path) == true)
+      return null;
+
+    if (entry is DirectoryInfo)
+      return new WorkspaceNode(path, true, !entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+      {
+        ProjectRoot = root,
+        ProjectFiles = ProjectFiles,
+        ShowUnlistedFiles = !IsProject && ShowUnlistedFiles,
+      };
+
+    if (ProjectFiles?.TryGetValue(path, out var file) == true)
+    {
+      if (file.Path != path)
+        file.UpdateFilePath(path);
+
+      return file;
+    }
+
+    if (root?.Items?.Includes(path) == true)
+    {
+      var discovered = root.CreateProjectFile!(path);
+      root.ProjectFiles![path] = discovered;
+      return discovered;
+    }
+
+    return !IsProject && ShowUnlistedFiles ? new WorkspaceNode(path, false) : null;
+  }
+
   /// <summary>Enumerates physical children and replaces the loading placeholder on the UI thread.</summary>
+  /// <returns>A task that completes after populating the directory.</returns>
   private async Task ReadChildrenAsync()
+  {
+    var entries = await ScanAsync(Path);
+    Children.Clear();
+    if (entries == null)
+      return;
+
+    foreach (var entry in entries)
+      if (CreateChild(entry) is { } child)
+        Children.Add(child);
+
+    _loaded = true;
+    ErrorMessage = string.Empty;
+  }
+
+  /// <summary>Reads and sorts one directory off the UI thread without traversing directory links.</summary>
+  /// <param name="directory">Absolute directory to enumerate.</param>
+  /// <returns>Directories followed by files, or null if the directory is unavailable.</returns>
+  private async Task<FileSystemInfo[]?> ScanAsync(string directory)
   {
     try
     {
-      // Enumerate only the expanded directory, off the UI thread. Never recurse into links.
-      var entries = await Task.Run(() =>
+      return await Task.Run(() =>
       {
-        var items = new List<(string FullName, bool IsDirectory, bool CanExpand, int OriginalIndex)>();
-        foreach (var entry in new DirectoryInfo(Path).EnumerateFileSystemInfos())
-          items.Add((entry.FullName,
-            (entry.Attributes & FileAttributes.Directory) != 0,
-            (entry.Attributes & FileAttributes.ReparsePoint) == 0,
-            items.Count));
-
-        items.Sort(static (left, right) =>
+        var entries = new DirectoryInfo(directory).GetFileSystemInfos();
+        Array.Sort(entries, static (left, right) =>
         {
-          int comparison = right.IsDirectory.CompareTo(left.IsDirectory);
-          if (comparison == 0)
-            comparison = StringComparer.OrdinalIgnoreCase.Compare(left.FullName, right.FullName);
-
-          return comparison != 0 ? comparison : left.OriginalIndex.CompareTo(right.OriginalIndex);
+          var comparison = (right is DirectoryInfo).CompareTo(left is DirectoryInfo);
+          return comparison != 0 ? comparison : StringComparer.OrdinalIgnoreCase.Compare(left.FullName, right.FullName);
         });
-        return items;
+
+        return entries;
       });
-
-      Children.Clear();
-
-      foreach (var entry in entries)
-      {
-        var root = ProjectRoot;
-        if (root?.Items?.Excludes(entry.FullName) == true)
-          continue;
-
-        if (!entry.IsDirectory && ProjectFiles?.TryGetValue(entry.FullName, out var file) == true)
-        {
-          Children.Add(file);
-        }
-        else if (!entry.IsDirectory && root?.Items?.Includes(entry.FullName) == true)
-        {
-          var discovered = root.CreateProjectFile!(entry.FullName);
-          root.ProjectFiles![entry.FullName] = discovered;
-          Children.Add(discovered);
-        }
-        else if (entry.IsDirectory || ShowUnlistedFiles)
-          Children.Add(new WorkspaceNode(entry.FullName, entry.IsDirectory, entry.CanExpand)
-          {
-            ProjectRoot = entry.IsDirectory ? ProjectRoot : null,
-            ProjectFiles = entry.IsDirectory ? ProjectFiles : null,
-            ShowUnlistedFiles = ShowUnlistedFiles,
-          });
-      }
-
-      _loaded = true;
-      ErrorMessage = string.Empty;
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
     {
-      Children.Clear();
       ErrorMessage = ex.Message;
+      return null;
     }
   }
 }

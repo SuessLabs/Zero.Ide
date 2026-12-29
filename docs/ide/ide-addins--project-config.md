@@ -9,7 +9,11 @@ Right-click a project in Solution Explorer and choose **Project Properties**. Ea
 
 ### Automatic file discovery
 
-On open or **Refresh**, Solution Explorer discovers files and folders under each project file's directory. Expand a folder to load its contents. Projects sharing a directory discover the same files unless their exclusions differ. Empty folders, dotfiles, assets, `bin` and `obj` are visible by default. Registered project and solution manifests are workspace metadata. Directory links are displayed without following them recursively.
+Solution Explorer discovers files and folders under each project file's directory. When another program creates, renames, moves or deletes an item, the tree updates automatically. Expand a folder to load its contents. On a filesystem that does not support change notifications, use **Refresh**.
+
+Live updates affect the tree only. Open editor drafts and project XML stay unchanged. If you move a startup file or an explicitly linked source outside the IDE, update its path in the project. Use **Refresh** after editing the project XML in another program.
+
+Projects sharing a directory discover the same files unless their exclusions differ. Empty folders, dotfiles, assets, `bin` and `obj` are visible by default. Registered project and solution manifests are workspace metadata. Directory links are displayed without following them recursively.
 
 Double-click the project and add an `ItemGroup` directly inside `Project` to hide items. Save the XML to refresh the tree.
 
