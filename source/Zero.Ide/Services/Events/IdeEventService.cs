@@ -10,17 +10,44 @@ using System.Threading.Tasks;
 using Lite.EventIpc;
 using Zero.Ide.Events;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Services.Events;
 
 /// <summary>Isolates Lite.EventIPC subscribers with bounded, ordered queues so extensions cannot stall UI or workflow transitions.</summary>
 public sealed class IdeEventService : IIdeEventService
 {
   /// <summary>The maximum number of pending notifications per subscription before the oldest pending notification is dropped.</summary>
   public const int SubscriptionBufferCapacity = 256;
-  private readonly object _gate = new();
+
   private readonly EventAggregator _aggregator = new();
+  private readonly object _gate = new();
   private readonly HashSet<ISubscription> _subscriptions = [];
   private bool _disposed;
+
+  /// <summary>Provides non-generic lifecycle operations for subscriptions retained by the event service.</summary>
+  private interface ISubscription : IDisposable
+  {
+    /// <summary>Removes the subscription's enqueue handler from the underlying Lite.EventIPC aggregator.</summary>
+    /// <param name="aggregator">The aggregator that owns the handler registration.</param>
+    void Detach(IEventAggregator aggregator);
+  }
+
+  /// <summary>Stops accepting notifications and detaches all subscriptions without waiting for active handlers.</summary>
+  public void Dispose()
+  {
+    ISubscription[] subscriptions;
+    lock (_gate)
+    {
+      if (_disposed)
+        return;
+
+      _disposed = true;
+      subscriptions = new ISubscription[_subscriptions.Count];
+      _subscriptions.CopyTo(subscriptions);
+    }
+
+    foreach (var subscription in subscriptions)
+      subscription.Dispose();
+  }
 
   /// <summary>Queues a notification through Lite.EventIPC without invoking subscriber code on the publisher's thread.</summary>
   /// <typeparam name="TEvent">The concrete notification type to publish.</typeparam>
@@ -69,24 +96,6 @@ public sealed class IdeEventService : IIdeEventService
     }
   }
 
-  /// <summary>Stops accepting notifications and detaches all subscriptions without waiting for active handlers.</summary>
-  public void Dispose()
-  {
-    ISubscription[] subscriptions;
-    lock (_gate)
-    {
-      if (_disposed)
-        return;
-
-      _disposed = true;
-      subscriptions = new ISubscription[_subscriptions.Count];
-      _subscriptions.CopyTo(subscriptions);
-    }
-
-    foreach (var subscription in subscriptions)
-      subscription.Dispose();
-  }
-
   /// <summary>Unsubscribes a handler from Lite.EventIPC and releases the service's strong reference under the publication lock.</summary>
   /// <param name="subscription">The subscription being disposed.</param>
   private void Remove(ISubscription subscription)
@@ -98,26 +107,18 @@ public sealed class IdeEventService : IIdeEventService
     }
   }
 
-  /// <summary>Provides non-generic lifecycle operations for subscriptions retained by the event service.</summary>
-  private interface ISubscription : IDisposable
-  {
-    /// <summary>Removes the subscription's enqueue handler from the underlying Lite.EventIPC aggregator.</summary>
-    /// <param name="aggregator">The aggregator that owns the handler registration.</param>
-    void Detach(IEventAggregator aggregator);
-  }
-
   /// <summary>Delivers one event type through a bounded queue while isolating subscriber latency and exceptions.</summary>
   /// <typeparam name="TEvent">The concrete notification type handled by this subscription.</typeparam>
   private sealed class Subscription<TEvent> : ISubscription where TEvent : IdeEvent
   {
+    private readonly Func<TEvent, Task> _handler;
+
     private readonly Channel<TEvent> _queue = Channel.CreateBounded<TEvent>(new BoundedChannelOptions(SubscriptionBufferCapacity)
     {
       SingleReader = true,
       AllowSynchronousContinuations = false,
       FullMode = BoundedChannelFullMode.DropOldest,
     });
-
-    private readonly Func<TEvent, Task> _handler;
 
     private readonly Action<ISubscription> _remove;
 
@@ -137,11 +138,6 @@ public sealed class IdeEventService : IIdeEventService
     /// <summary>Gets the strongly retained relay delegate registered with Lite.EventIPC, which otherwise holds only a weak reference to it.</summary>
     public Action<TEvent> EnqueueHandler { get; }
 
-    /// <summary>Queues a notification without blocking, dropping the oldest pending item when the buffer is full.</summary>
-    /// <param name="notification">The notification to enqueue if the queue is still open.</param>
-    public void Enqueue(TEvent notification) =>
-      _queue.Writer.TryWrite(notification);
-
     /// <summary>Unregisters the enqueue handler from Lite.EventIPC.</summary>
     /// <param name="aggregator">The aggregator that owns this subscription's registration.</param>
     public void Detach(IEventAggregator aggregator) =>
@@ -156,6 +152,11 @@ public sealed class IdeEventService : IIdeEventService
       _remove(this);
       _queue.Writer.TryComplete();
     }
+
+    /// <summary>Queues a notification without blocking, dropping the oldest pending item when the buffer is full.</summary>
+    /// <param name="notification">The notification to enqueue if the queue is still open.</param>
+    public void Enqueue(TEvent notification) =>
+      _queue.Writer.TryWrite(notification);
 
     /// <summary>Processes queued notifications in order, tracing handler failures and stopping delivery after disposal.</summary>
     /// <returns>A task that completes when queued processing ends.</returns>

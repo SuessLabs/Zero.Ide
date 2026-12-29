@@ -16,6 +16,8 @@ using Zero.Ide.Extensibility.Options;
 using Zero.Ide.Extensibility.Projects;
 using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;
+using Zero.Ide.Services.Projects;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.Templates;
 
 namespace Zero.Ide.Addins;

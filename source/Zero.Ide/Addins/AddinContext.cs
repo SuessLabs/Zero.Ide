@@ -11,9 +11,10 @@ using Zero.Ide.Extensibility;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Commands;
 using Zero.Ide.Extensibility.Workbench;
+using Zero.Ide.Services.Events;
 using Zero.Ide.ViewModels;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Addins;
 
 /// <summary>Adapts IDE docking and Lite.EventIPC to the public add-in contracts.</summary>
 /// <param name="shell">The window that owns the workspace and commands.</param>

@@ -5,15 +5,17 @@ using System;
 using System.Threading.Tasks;
 using Zero.Ide.Extensibility.Build;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Services.Build;
 
-public sealed record CompilerResult(int ExitCode, string Output, string OutputPath)
-{
-  public bool Succeeded => ExitCode == 0;
-}
-
+/// <summary>Builds and cleans standalone sources and project entry files.</summary>
 public interface ICompilerService
 {
+  /// <summary>Compiles a standalone source file.</summary>
+  /// <param name="compilerPath">Configured compiler executable path.</param>
+  /// <param name="sourcePath">Local source file selected for the operation.</param>
+  /// <param name="configuration">Name of the build configuration.</param>
+  /// <param name="cleanFirst">Whether to remove previous output before compiling.</param>
+  /// <returns>The exit code, compiler output and artifact path.</returns>
   Task<CompilerResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst);
 
   /// <summary>Builds a project entry source using the supplied include directories and entry label.</summary>
@@ -26,7 +28,14 @@ public interface ICompilerService
   Task<CompilerResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions options) =>
     throw new NotSupportedException("This compiler service does not support project build options.");
 
+  /// <summary>Removes build output for a standalone file and configuration.</summary>
+  /// <param name="sourcePath">Local source file selected for the operation.</param>
+  /// <param name="configuration">Name of the build configuration.</param>
   void Clean(string sourcePath, string configuration);
 
+  /// <summary>Cleans project output, falling back to the standard location when options are unsupported.</summary>
+  /// <param name="sourcePath">Local source file selected for the operation.</param>
+  /// <param name="configuration">Name of the build configuration.</param>
+  /// <param name="options">Project build and launch settings.</param>
   void Clean(string sourcePath, string configuration, ProjectBuildOptions options) => Clean(sourcePath, configuration);
 }

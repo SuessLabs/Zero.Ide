@@ -7,10 +7,34 @@ using System.IO;
 using System.Xml.Linq;
 using Zero.Ide.Extensibility.Build;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Services.Projects;
 
+/// <summary>Reads named build configurations and validates their launch settings.</summary>
 internal static class ProjectConfigurations
 {
+  /// <summary>Parses one environment assignment per line using platform-specific name comparison.</summary>
+  /// <param name="text">Environment entries in NAME=value form.</param>
+  /// <returns>The unique variable names and their values.</returns>
+  /// <exception cref="InvalidDataException">An entry lacks a name or separator, or repeats a name.</exception>
+  internal static Dictionary<string, string> ParseEnvironment(string text)
+  {
+    var result = new Dictionary<string, string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    foreach (var line in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+    {
+      var equals = line.IndexOf('=');
+      if (equals < 1 || string.IsNullOrWhiteSpace(line[..equals]) || !result.TryAdd(line[..equals].Trim(), line[(equals + 1)..]))
+        throw new InvalidDataException("Enter one unique NAME=value per line.");
+    }
+
+    return result;
+  }
+
+  /// <summary>Combines the built-in Debug and Release defaults with named project configurations.</summary>
+  /// <param name="root">Project XML containing the configuration declarations.</param>
+  /// <param name="directory">Project directory used to resolve relative working directories.</param>
+  /// <param name="defaults">Base compiler inputs for configurations without overrides.</param>
+  /// <returns>Build options keyed by case-sensitive configuration name.</returns>
+  /// <exception cref="InvalidDataException">A configuration name, output name or environment entry is invalid.</exception>
   internal static Dictionary<string, ProjectBuildOptions> Read(XElement root, string directory, ProjectBuildOptions defaults)
   {
     var result = new Dictionary<string, ProjectBuildOptions>(StringComparer.Ordinal)
@@ -45,19 +69,6 @@ internal static class ProjectConfigurations
         WorkingDirectory = string.IsNullOrWhiteSpace(working) ? null : Path.GetFullPath(working, directory),
         EnvironmentVariables = ParseEnvironment((string?)element.Attribute("Environment") ?? ""),
       };
-    }
-
-    return result;
-  }
-
-  internal static Dictionary<string, string> ParseEnvironment(string text)
-  {
-    var result = new Dictionary<string, string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-    foreach (var line in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
-    {
-      var equals = line.IndexOf('=');
-      if (equals < 1 || string.IsNullOrWhiteSpace(line[..equals]) || !result.TryAdd(line[..equals].Trim(), line[(equals + 1)..]))
-        throw new InvalidDataException("Enter one unique NAME=value per line.");
     }
 
     return result;

@@ -7,7 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using Dock.Model.Mvvm.Controls;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Editor;
 using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Docking;

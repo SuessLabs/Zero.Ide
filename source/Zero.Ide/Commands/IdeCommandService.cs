@@ -12,7 +12,7 @@ using Zero.Ide.Extensibility;
 using Zero.Ide.Extensibility.Commands;
 using Zero.Ide.ViewModels;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Commands;
 
 /// <summary>Shares the shell's existing command instances with add-ins in this window.</summary>
 /// <param name="shell">The window view model that supplies the built-in commands.</param>

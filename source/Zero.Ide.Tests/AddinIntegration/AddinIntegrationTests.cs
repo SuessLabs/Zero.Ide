@@ -24,7 +24,11 @@ using Zero.Ide.Events;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Extensibility.Commands;
 using Zero.Ide.Extensibility.Welcome;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Build;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Events;
+using Zero.Ide.Services.Execution;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.Templates;
 using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
@@ -43,31 +47,6 @@ namespace Zero.Ide.Tests.AddinIntegration;
 public class AddinIntegrationTests
 {
   public TestContext TestContext { get; set; }
-
-  /// <summary>Checks that the host discovers the sample provider through the SDK interface's full type name.</summary>
-  [TestMethod]
-  public void WelcomePageProviderUsesSdkTypePath()
-  {
-    using var fixture = new TemporaryDirectory();
-    var packages = Directory.CreateDirectory(Path.Combine(fixture.Path, "packages"));
-    var path = $"/Zero/Ide/TypeExtensions/{typeof(IWelcomePageProvider).FullName}";
-    Assert.AreEqual(AddinPath.IdeWelcomePageProviders, path);
-    File.WriteAllText(Path.Combine(packages.FullName, "Welcome.addin.xml"), $"""
-      <Addin id="Zero.Ide.Tests.Welcome" version="1.0">
-        <Dependencies>
-          <Addin id="Zero.Ide" version="1.0" />
-          <Addin id="Zero.Ide.Addins.Sample" version="1.0" />
-        </Dependencies>
-        <Extension path="{path}">
-          <Type id="Example.Welcome" class="Zero.Ide.Addins.Sample.WelcomePageProvider" />
-        </Extension>
-      </Addin>
-      """);
-
-    using var host = new AddinHost();
-    host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, packages.FullName);
-    Assert.AreEqual("Welcome Page overridden with the Sample Add-in", host.CreateWelcomePage()?.Heading);
-  }
 
   /// <summary>Loads the sample through the real registry and checks the rendered dock panel after a Lite.EventIPC notification.</summary>
   [TestMethod]
@@ -548,51 +527,51 @@ public class AddinIntegrationTests
 
   [TestMethod]
   public async Task StatusBarSharesWindowCommandsAsync() => await HeadlessTest.RunAsync(() =>
-  {
-    using var events = new IdeEventService();
-    var dialogs = new Mock<IEditorDialogService>();
-    using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
-    var context = new AddinContext(shell, events);
-    var commands = context.Commands;
-    Assert.AreSame(shell.Commands, commands);
+    {
+      using var events = new IdeEventService();
+      var dialogs = new Mock<IEditorDialogService>();
+      using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
+      var context = new AddinContext(shell, events);
+      var commands = context.Commands;
+      Assert.AreSame(shell.Commands, commands);
 
-    Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.FileSave));
-    Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.DebugStart));
-    Assert.IsFalse(commands.Execute("Missing.Command"));
-    Assert.IsFalse(commands.CanExecute(IdeCommandId.DebugStop));
-    Assert.IsFalse(commands.Execute(IdeCommandId.DebugStop));
+      Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.FileSave));
+      Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.DebugStart));
+      Assert.IsFalse(commands.Execute("Missing.Command"));
+      Assert.IsFalse(commands.CanExecute(IdeCommandId.DebugStop));
+      Assert.IsFalse(commands.Execute(IdeCommandId.DebugStop));
 
-    var item = new OptionsButton();
-    AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarRight, context);
-    Assert.AreSame(shell.CmdOptions, item.Command);
-    item.Activate();
-    dialogs.Verify(d => d.ShowOptionsAsync(), Times.Once);
+      var item = new OptionsButton();
+      AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarRight, context);
+      Assert.AreSame(shell.CmdOptions, item.Command);
+      item.Activate();
+      dialogs.Verify(d => d.ShowOptionsAsync(), Times.Once);
 
-    var duplicate = new AddinCommand(IdeCommandId.ToolsOptions, "Duplicate", _ => Assert.Fail());
-    Assert.IsNull(shell.Commands.Register(duplicate, context));
-    Assert.IsTrue(commands.Execute(IdeCommandId.ToolsOptions));
-    dialogs.Verify(d => d.ShowOptionsAsync(), Times.Exactly(2));
-  });
+      var duplicate = new AddinCommand(IdeCommandId.ToolsOptions, "Duplicate", _ => Assert.Fail());
+      Assert.IsNull(shell.Commands.Register(duplicate, context));
+      Assert.IsTrue(commands.Execute(IdeCommandId.ToolsOptions));
+      dialogs.Verify(d => d.ShowOptionsAsync(), Times.Exactly(2));
+    });
 
   [TestMethod]
   public async Task StatusBarSuppliesContextAndLeavesActivationToTheItemAsync() => await HeadlessTest.RunAsync(() =>
-  {
-    var context = new Mock<IIdeExtensionContext>();
-    var item = new PanelButton();
-    AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarLeft, context.Object);
+    {
+      var context = new Mock<IIdeExtensionContext>();
+      var item = new PanelButton();
+      AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarLeft, context.Object);
 
-    Assert.AreSame(item, item.ContextMenu!.PlacementTarget);
-    Assert.AreEqual(PlacementMode.TopEdgeAlignedLeft, item.ContextMenu.Placement);
+      Assert.AreSame(item, item.ContextMenu!.PlacementTarget);
+      Assert.AreEqual(PlacementMode.TopEdgeAlignedLeft, item.ContextMenu.Placement);
 
-    context.VerifyNoOtherCalls();
-    item.Activate();
-    context.Verify(c => c.ShowTextPanel("Test.Output", "Output"), Times.Once);
-    Assert.IsFalse(item.ContextMenu.IsOpen);
+      context.VerifyNoOtherCalls();
+      item.Activate();
+      context.Verify(c => c.ShowTextPanel("Test.Output", "Output"), Times.Once);
+      Assert.IsFalse(item.ContextMenu.IsOpen);
 
-    var plain = new Button();
-    AddinHost.ConfigureStatusBarItem(plain, AddinPath.IdeStatusBarRight, null);
-    Assert.IsNull(plain.ContextMenu);
-  });
+      var plain = new Button();
+      AddinHost.ConfigureStatusBarItem(plain, AddinPath.IdeStatusBarRight, null);
+      Assert.IsNull(plain.ContextMenu);
+    });
 
   [TestMethod]
   [DataRow(true, "Welcome to Zero IDE")]
@@ -760,6 +739,31 @@ public class AddinIntegrationTests
 
     static IStorageFile StorageFile(string path) =>
       Mock.Of<IStorageFile>(file => file.Path == new Uri(path) && file.Name == Path.GetFileName(path));
+  }
+
+  /// <summary>Checks that the host discovers the sample provider through the SDK interface's full type name.</summary>
+  [TestMethod]
+  public void WelcomePageProviderUsesSdkTypePath()
+  {
+    using var fixture = new TemporaryDirectory();
+    var packages = Directory.CreateDirectory(Path.Combine(fixture.Path, "packages"));
+    var path = $"/Zero/Ide/TypeExtensions/{typeof(IWelcomePageProvider).FullName}";
+    Assert.AreEqual(AddinPath.IdeWelcomePageProviders, path);
+    File.WriteAllText(Path.Combine(packages.FullName, "Welcome.addin.xml"), $"""
+      <Addin id="Zero.Ide.Tests.Welcome" version="1.0">
+        <Dependencies>
+          <Addin id="Zero.Ide" version="1.0" />
+          <Addin id="Zero.Ide.Addins.Sample" version="1.0" />
+        </Dependencies>
+        <Extension path="{path}">
+          <Type id="Example.Welcome" class="Zero.Ide.Addins.Sample.WelcomePageProvider" />
+        </Extension>
+      </Addin>
+      """);
+
+    using var host = new AddinHost();
+    host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, packages.FullName);
+    Assert.AreEqual("Welcome Page overridden with the Sample Add-in", host.CreateWelcomePage()?.Heading);
   }
 
   private sealed class OptionsButton : Button, IIdeContextAware

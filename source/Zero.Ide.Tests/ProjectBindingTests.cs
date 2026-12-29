@@ -15,7 +15,9 @@ using Zero.Ide.Extensibility.Editor;
 using Zero.Ide.Extensibility.Projects;
 using Zero.Ide.Highlighting;
 using Zero.Ide.IntelliSense;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Projects;
+using Zero.Ide.Services.Workspace;
 
 namespace Zero.Ide.Tests;
 

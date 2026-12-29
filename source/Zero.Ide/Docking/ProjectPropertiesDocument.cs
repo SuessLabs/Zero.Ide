@@ -11,7 +11,7 @@ using Dock.Model.Mvvm.Controls;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Dialogs;
 using Zero.Ide.ProjectProperties.Pages;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.ViewModels.ProjectProperties;
 
 namespace Zero.Ide.Docking;
@@ -333,8 +333,7 @@ internal sealed class ProjectPropertiesDocument : Document
     foreach (var node in _specific[Configuration])
       Insert(node);
 
-    /// <summary>Groups a page by category and checks whether it matches the previous selection.</summary>
-    /// <param name="node">The page node to place in the tree.</param>
+    // Group each page by category and restore the previous selection when possible.
     void Insert(PropertyNode node)
     {
       var page = node.Page!;

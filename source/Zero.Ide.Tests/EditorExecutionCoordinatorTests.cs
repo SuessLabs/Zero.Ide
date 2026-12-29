@@ -7,10 +7,10 @@ using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using Moq;
-using Zero.Ide.Extensibility.Build;
-using Zero.Ide.Services;
-
 using Zero.Ide.Addins.ZeroLanguage;
+using Zero.Ide.Extensibility.Build;
+using Zero.Ide.Services.Build;
+using Zero.Ide.Services.Execution;
 
 namespace Zero.Ide.Tests;
 
@@ -18,6 +18,17 @@ namespace Zero.Ide.Tests;
 [DoNotParallelize]
 public class EditorExecutionCoordinatorTests
 {
+  /// <summary>Checks that diagram generation rejects an undefined execution mode.</summary>
+  [TestMethod]
+  public void DiagramExportRejectsUnknownMode()
+  {
+    var error = Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
+      EditorExecutionCoordinator.ExportStateDiagram((BuildExecutionMode)(-1)));
+    Assert.AreEqual("mode", error.ParamName);
+  }
+
+  /// <summary>Checks that the exported graph includes only the transitions used by the selected workflow.</summary>
+  /// <param name="mode">The execution workflow to export.</param>
   [TestMethod]
   [DataRow(BuildExecutionMode.Build)]
   [DataRow(BuildExecutionMode.Run)]
@@ -41,7 +52,10 @@ public class EditorExecutionCoordinatorTests
       Assert.Contains(mode == BuildExecutionMode.Run ? "\"Launch\" -> \"RunFailed\"" : "\"Launch\" -> \"Failed\"", dot);
     }
 
-    if (mode != BuildExecutionMode.Run) Assert.DoesNotContain("RunFailedState", dot);
+    if (mode == BuildExecutionMode.Run)
+      Assert.Contains("5a. RunFailedState", dot);
+    else
+      Assert.DoesNotContain("RunFailedState", dot);
   }
 
   private static string SourcePath => Path.Combine(Path.GetTempPath(), "program" + ZeroProjectBinding.Assembly);

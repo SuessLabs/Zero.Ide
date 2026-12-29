@@ -7,22 +7,14 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Zero.Ide.Addins;
 
-namespace Zero.Ide.Services;
-
-/// <summary>A solution, project, or folder that was previously opened.</summary>
-public sealed record RecentWorkspace(string Path, bool IsFolder)
-{
-  [JsonIgnore]
-  public string Name => System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(Path)) is { Length: > 0 } name
-    ? name : Path;
-}
+namespace Zero.Ide.Services.Workspace;
 
 /// <summary>Tracks the last ten workspaces and optionally stores them between sessions.</summary>
 public sealed class RecentWorkspaceService
 {
+  /// <summary>Maximum number of recent workspaces retained.</summary>
   private const int Limit = 10;
 
   private static readonly StringComparer PathComparer =
@@ -31,6 +23,8 @@ public sealed class RecentWorkspaceService
   private readonly string? _filePath;
   private readonly ObservableCollection<RecentWorkspace> _items = [];
 
+  /// <summary>Loads previously opened workspaces when a history file is configured.</summary>
+  /// <param name="filePath">History file to load and update, or null for in-memory history.</param>
   public RecentWorkspaceService(string? filePath = null)
   {
     Items = new ReadOnlyObservableCollection<RecentWorkspace>(_items);
@@ -59,8 +53,12 @@ public sealed class RecentWorkspaceService
     }
   }
 
+  /// <summary>Gets recent workspaces in most recently opened order.</summary>
   public ReadOnlyObservableCollection<RecentWorkspace> Items { get; }
 
+  /// <summary>Moves the opened workspace to the front of the history and saves the list.</summary>
+  /// <param name="path">Workspace manifest or directory to remember.</param>
+  /// <param name="isFolder">Whether the path identifies a folder.</param>
   internal void Record(string path, bool isFolder)
   {
     path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
@@ -79,12 +77,15 @@ public sealed class RecentWorkspaceService
     Save();
   }
 
+  /// <summary>Removes an entry from the history and saves the remaining items.</summary>
+  /// <param name="item">History entry to remove.</param>
   internal void Remove(RecentWorkspace item)
   {
     if (_items.Remove(item))
       Save();
   }
 
+  /// <summary>Writes the history through a temporary file when persistence is enabled.</summary>
   private void Save()
   {
     if (_filePath is null)

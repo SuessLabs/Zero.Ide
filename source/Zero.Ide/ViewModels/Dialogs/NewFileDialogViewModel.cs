@@ -8,7 +8,8 @@ using System.Threading.Tasks;
 using Prism.Commands;
 using Prism.Dialogs;
 using Zero.Ide.Addins;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.Templates;
 
 namespace Zero.Ide.ViewModels.Dialogs;

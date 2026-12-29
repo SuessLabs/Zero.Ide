@@ -12,44 +12,58 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using Prism.Dialogs;
 using Zero.Ide.Addins;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.ViewModels.Dialogs;
 using Zero.Ide.ViewModels.Options;
 using Zero.Ide.Views.Dialogs;
 using Zero.Ide.Views.Editor;
 using Zero.Ide.Views.Options;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Services.Dialogs;
 
+/// <summary>Presents Prism dialogs and storage pickers owned by the main IDE window.</summary>
 public class EditorDialogService : IEditorDialogService
 {
+  /// <summary>Identifies a deletion confirmation in the editor dialog.</summary>
   public const string ConfirmDeleteKey = "confirmDelete";
+
+  /// <summary>Identifies a save prompt in the editor dialog.</summary>
   public const string ConfirmSaveKey = "confirmSave";
+
+  /// <summary>Identifies an update confirmation in the editor dialog.</summary>
   public const string ConfirmUpdateKey = "confirmUpdate";
 
   /// <summary>The Prism parameter key carrying the initial filename and the confirmed replacement filename.</summary>
   public const string FileNameKey = "fileName";
 
+  /// <summary>Identifies the message displayed by the dialog.</summary>
   public const string MessageKey = "message";
 
   /// <summary>The Prism parameter key that enables the filename entry mode in the shared editor dialog.</summary>
   public const string RenameKey = "rename";
 
+  /// <summary>Identifies the dialog caption.</summary>
   public const string TitleKey = "title";
 
   private readonly AddinHost _addins;
 
   private readonly IDialogService _dialogService;
 
+  /// <summary>Connects the dialog presenter to the IDE's registered file types.</summary>
+  /// <param name="dialogService">Prism service used to show registered dialogs.</param>
+  /// <param name="addins">Optional registry, defaulting to the IDE add-in host.</param>
   public EditorDialogService(IDialogService dialogService, AddinHost? addins = null)
   {
     _dialogService = dialogService;
     _addins = addins ?? AddinHost.Default;
   }
 
+  /// <summary>Gets the main window that owns modal dialogs and file pickers.</summary>
   private static Window Owner =>
     (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow
     ?? throw new InvalidOperationException("The editor window is not available.");
 
+  /// <inheritdoc />
   public void CloseWindow() => Owner.Close();
 
   /// <summary>Shows a confirmation dialog before permanently deleting a file from disk and removing it from the specified project.</summary>
@@ -60,7 +74,7 @@ public class EditorDialogService : IEditorDialogService
   /// <param name="path">Full path of the file to delete.</param>
   /// <param name="projectName">Name of the project from which the file is removed.</param>
   /// <param name="hasUnsavedChanges">Indicates whether the editor has unsaved changes that would be discarded if deletion is confirmed.</param>
-  /// <returns>A task that resolves to `true` when deletion is confirmed; otherwise, `false`.</returns>
+  /// <returns>True only when the user confirms deletion.</returns>
   public async Task<bool> ConfirmDeleteAsync(string path, string projectName, bool hasUnsavedChanges)
   {
     var message = $"Permanently delete this file from disk and remove it from {projectName}?\n\n{path}" +
@@ -69,12 +83,13 @@ public class EditorDialogService : IEditorDialogService
     return await ConfirmDeletionAsync("Delete file", message, hasUnsavedChanges);
   }
 
-  /// <inheritdoc/>
+  /// <inheritdoc />
   public Task<bool> ConfirmDeleteFolderAsync(string path, bool hasUnsavedChanges) =>
     ConfirmDeletionAsync("Delete folder",
       $"Permanently delete this folder and ALL its contents, including files not listed in the project?\n\n{path}" +
       "\n\nOpen tabs inside the folder will close. Other projects may lose access to these files.", hasUnsavedChanges);
 
+  /// <inheritdoc />
   public async Task<SaveChangesChoice> ConfirmSaveAsync(string fileName)
   {
     var result = await ShowDialogAsync("Unsaved changes", $"Save changes to {fileName}?", true);
@@ -86,6 +101,7 @@ public class EditorDialogService : IEditorDialogService
     };
   }
 
+  /// <inheritdoc />
   public async Task<bool> ConfirmUpdateAsync(string currentVersion, string latestVersion)
   {
     var result = await _dialogService.ShowDialogAsync(nameof(EditorDialogView), new DialogParameters
@@ -99,17 +115,20 @@ public class EditorDialogService : IEditorDialogService
     return result.Result == ButtonResult.Yes;
   }
 
+  /// <inheritdoc />
   public async Task<IStorageFile?> GetLocalFileAsync(string path)
   {
     return await Owner.StorageProvider.TryGetFileFromPathAsync(path);
   }
 
+  /// <inheritdoc />
   public async Task<IStorageFile?> OpenFileAsync()
   {
     var files = await OpenFilesAsync();
     return files.Count > 0 ? files[0] : null;
   }
 
+  /// <inheritdoc />
   public async Task<IReadOnlyList<IStorageFile>> OpenFilesAsync()
   {
     return await Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -120,6 +139,7 @@ public class EditorDialogService : IEditorDialogService
     });
   }
 
+  /// <inheritdoc />
   public async Task<string?> OpenFolderAsync()
   {
     var folders = await Owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
@@ -135,6 +155,7 @@ public class EditorDialogService : IEditorDialogService
       ?? throw new InvalidOperationException("Select a local workspace folder.");
   }
 
+  /// <inheritdoc />
   public async Task<IStorageFile?> OpenProjectOrSolutionAsync()
   {
     var files = await Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -166,6 +187,7 @@ public class EditorDialogService : IEditorDialogService
     return result.Result == ButtonResult.OK ? result.Parameters.GetValue<string>(FileNameKey) : null;
   }
 
+  /// <inheritdoc />
   public Task<IStorageFile?> SaveFileAsync(string suggestedName)
   {
     return Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
@@ -218,6 +240,7 @@ public class EditorDialogService : IEditorDialogService
     return paths;
   }
 
+  /// <inheritdoc />
   public async Task ShowAboutAsync()
   {
     await _dialogService.ShowDialogAsync(
@@ -256,6 +279,7 @@ public class EditorDialogService : IEditorDialogService
     return Task.CompletedTask;
   }
 
+  /// <inheritdoc />
   public async Task ShowMessageAsync(string title, string message) =>
     await ShowDialogAsync(title, message, false);
 
@@ -286,8 +310,10 @@ public class EditorDialogService : IEditorDialogService
     return result.Result == ButtonResult.OK ? result.Parameters.GetValue<string>(NewProjectDialogViewModel.SolutionPathKey) : null;
   }
 
+  /// <inheritdoc />
   public Task ShowOptionsAsync() => ShowOptionsAsync(string.Empty);
 
+  /// <inheritdoc />
   public async Task ShowOptionsAsync(string categoryKey) =>
     await _dialogService.ShowDialogAsync(nameof(OptionsDialogView), new DialogParameters
     {
@@ -298,6 +324,7 @@ public class EditorDialogService : IEditorDialogService
 
   /// <summary>Builds native picker filters from registered file types and templates.</summary>
   /// <param name="includeProjects">Whether to include the workspace formats accepted by Open.</param>
+  /// <returns>The ordered file type filters for the native picker.</returns>
   internal IReadOnlyList<FilePickerFileType> FileFilters(bool includeProjects)
   {
     var patterns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -318,8 +345,7 @@ public class EditorDialogService : IEditorDialogService
     foreach (var template in _addins.GetFileTemplates())
       AddExtension(template.Extension);
 
-    /// <summary>Adds a file extension to the picker filter list if it is not already present.</summary>
-    /// <param name="extension">The file extension to add.</param>
+    // Templates and bindings can contribute the same extension.
     void AddExtension(string extension)
     {
       if (extension.Length > 0 && patterns.Add("*" + extension))
@@ -343,6 +369,7 @@ public class EditorDialogService : IEditorDialogService
   /// <param name="title">Dialog caption.</param>
   /// <param name="message">Description and location of the item.</param>
   /// <param name="hasUnsavedChanges">Whether to warn about unsaved edits.</param>
+  /// <returns>True only when the user confirms deletion.</returns>
   private async Task<bool> ConfirmDeletionAsync(string title, string message, bool hasUnsavedChanges)
   {
     if (hasUnsavedChanges)

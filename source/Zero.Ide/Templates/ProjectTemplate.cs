@@ -4,7 +4,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Xml.Linq;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Workspace;
 
 namespace Zero.Ide.Templates;
 

@@ -3,7 +3,7 @@
 
 using System.IO;
 using Zero.Ide.Extensibility.Dialogs;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Projects;
 
 namespace Zero.Ide.ProjectProperties.Pages;
 

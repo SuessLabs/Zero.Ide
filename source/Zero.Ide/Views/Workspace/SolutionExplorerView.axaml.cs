@@ -16,7 +16,8 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Zero.Ide.Addins;
 using Zero.Ide.Models;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Projects;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.ViewModels.Workspace;
 
 namespace Zero.Ide.Views.Workspace;

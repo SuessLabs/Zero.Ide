@@ -3,7 +3,7 @@
 
 using Prism.Commands;
 using Prism.Dialogs;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
 
 namespace Zero.Ide.ViewModels.Editor;
 
