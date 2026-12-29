@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
@@ -34,13 +35,13 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
     }
 
     sourcePath = Path.GetFullPath(sourcePath);
-    var outputBasePath = GetOutputBasePath(sourcePath, configuration);
+    var outputBasePath = GetOutputBasePath(sourcePath, configuration, options);
 
     if (!File.Exists(sourcePath))
       throw new FileNotFoundException("Save the source file before building.", sourcePath);
 
     if (cleanFirst)
-      Clean(sourcePath, configuration);
+      RemoveArtifacts(outputBasePath);
 
     Directory.CreateDirectory(Path.GetDirectoryName(outputBasePath)!);
     var stagingPath = outputBasePath + "." + Guid.NewGuid().ToString("N") + StagingExtension;
@@ -69,7 +70,7 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
       }
     }
 
-    if (configuration == BuildConstants.DebugConfiguration)
+    if (options?.DebugSymbols ?? configuration == BuildConstants.DebugConfiguration)
       startInfo.ArgumentList.Add("--debug");
 
     try
@@ -139,10 +140,19 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
     RemoveArtifacts(GetOutputBasePath(sourcePath, configuration));
   }
 
-  private static string GetOutputBasePath(string sourcePath, string configuration)
+  public void Clean(string sourcePath, string configuration, ProjectBuildOptions options) =>
+    RemoveArtifacts(GetOutputBasePath(sourcePath, configuration, options));
+
+  private static string GetOutputBasePath(string sourcePath, string configuration, ProjectBuildOptions? options = null)
   {
-    if (!BuildConstants.IsSupportedConfiguration(configuration))
-      throw new ArgumentException("Choose Debug or Release.");
+    if (!BuildConstants.IsValidName(configuration))
+      throw new ArgumentException("Choose a valid build configuration.");
+
+    var name = options?.Properties.GetValueOrDefault("OutputName");
+    var folder = options?.Properties.GetValueOrDefault("OutputFolder");
+
+    if ((name != null && !BuildConstants.IsValidName(name)) || (folder != null && !BuildConstants.IsValidName(folder)))
+      throw new ArgumentException("Use a simple output name and folder.");
 
     sourcePath = Path.GetFullPath(sourcePath);
 
@@ -154,7 +164,8 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
       OutputDirectoryName,
       configuration,
       Path.GetFileName(sourcePath),
-      Path.GetFileNameWithoutExtension(sourcePath));
+      folder ?? "",
+      name ?? Path.GetFileNameWithoutExtension(sourcePath));
   }
 
   private static void RemoveArtifacts(string outputBasePath)

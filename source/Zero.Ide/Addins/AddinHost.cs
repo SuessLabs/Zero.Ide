@@ -7,6 +7,7 @@ using System.IO;
 using Avalonia.Controls;
 using Lite.Addins;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Dialogs;
 using Zero.Ide.Services;
 using Zero.Ide.Templates;
 
@@ -41,7 +42,7 @@ public sealed class AddinHost : IDisposable
     _workspaces = new Lazy<ProjectWorkspaceLoader>(() =>
     {
       EnsureDefaultRegistry();
-      return new ProjectWorkspaceLoader(new ProjectBindings(GetExtensionNodesFromPath<IProjectBinding>(AddinPath.IdeProjectBindings)));
+      return new ProjectWorkspaceLoader(new ProjectBindings(GetExtensionNodesFromPath<IProjectBinding>(AddinPath.IdeProjectBindings)), this);
     });
   }
 
@@ -50,6 +51,22 @@ public sealed class AddinHost : IDisposable
 
   /// <summary>Gets the cached project and compiler mappings for this registry.</summary>
   internal ProjectWorkspaceLoader Workspaces => _workspaces.Value;
+
+  public IReadOnlyList<IProjectPropertiesPageProvider> GetProjectPropertiesPages()
+  {
+    EnsureDefaultRegistry();
+    return GetExtensionNodesFromPath<IProjectPropertiesPageProvider>(AddinPath.IdeProjectProperties);
+  }
+
+  public ICodeFormatter? GetCodeFormatter(string extension)
+  {
+    EnsureDefaultRegistry();
+    foreach (var formatter in GetExtensionNodesFromPath<ICodeFormatter>(AddinPath.IdeCodeFormatters))
+      if (formatter.Supports(extension))
+        return formatter;
+
+    return null;
+  }
 
   internal MimeTypeRegistry GetMimeTypes()
   {

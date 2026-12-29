@@ -54,6 +54,18 @@ public sealed class EditorDockFactory : Factory
 
   public void ApproveApplicationClose() => _applicationClosing = true;
 
+  internal void ShowProperties(ProjectPropertiesDocument document)
+  {
+    if (document.Owner is null)
+      AddDockable(_documents, document);
+
+    SetActiveDockable(document);
+    if (document.Owner is IDock dock)
+      SetFocusedDockable(dock, document);
+
+    _owner.ActivateReadOnlyDocument(document);
+  }
+
   public override void CloseAllDockables(IDockable dockable)
   {
     if (dockable.Owner is IDock dock && dock.VisibleDockables is { } visible)
@@ -62,6 +74,12 @@ public sealed class EditorDockFactory : Factory
 
   public override void CloseDockable(IDockable dockable)
   {
+    if (dockable is ProjectPropertiesDocument properties)
+    {
+      _ = _owner.CloseTabsAsync([], [properties]);
+      return;
+    }
+
     if (dockable is EditorDocument document)
     {
       _ = _owner.CloseDocumentAsync(document);
@@ -163,7 +181,7 @@ public sealed class EditorDockFactory : Factory
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
     }
-    else if (dockable is AddinDiffDocument or WelcomePageDocument)
+    else if (dockable is AddinDiffDocument or WelcomePageDocument or ProjectPropertiesDocument)
       _owner.ActivateReadOnlyDocument(dockable);
   }
 
@@ -175,7 +193,7 @@ public sealed class EditorDockFactory : Factory
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
     }
-    else if (dockable is AddinDiffDocument or WelcomePageDocument)
+    else if (dockable is AddinDiffDocument or WelcomePageDocument or ProjectPropertiesDocument)
       _owner.ActivateReadOnlyDocument(dockable);
   }
 
@@ -185,15 +203,18 @@ public sealed class EditorDockFactory : Factory
       return base.OnWindowClosing(window);
 
     var documents = new List<EditorDocument>();
+    var properties = new List<ProjectPropertiesDocument>();
     foreach (var item in Descendants(window.Layout))
       if (item is EditorDocument document)
         documents.Add(document);
+      else if (item is ProjectPropertiesDocument page)
+        properties.Add(page);
 
-    if (documents.Count == 0)
+    if (documents.Count == 0 && properties.Count == 0)
       return base.OnWindowClosing(window);
 
     if (!_owner.IsBusy && _closingWindows.Add(window))
-      _ = CloseWindowAsync(window, documents.ToArray());
+      _ = CloseWindowAsync(window, documents, properties);
 
     return false;
   }
@@ -400,6 +421,7 @@ public sealed class EditorDockFactory : Factory
   {
     var documents = new List<EditorDocument>();
     var readOnlyDocuments = new List<IDockable>();
+    var properties = new List<ProjectPropertiesDocument>();
     for (int i = start; i < end; i++)
     {
       if (ReferenceEquals(items[i], exclude))
@@ -407,20 +429,22 @@ public sealed class EditorDockFactory : Factory
 
       if (items[i] is EditorDocument document)
         documents.Add(document);
+      else if (items[i] is ProjectPropertiesDocument page)
+        properties.Add(page);
       else if (items[i] is AddinDiffDocument or WelcomePageDocument)
         readOnlyDocuments.Add(items[i]);
     }
 
-    if (await _owner.CloseDocumentsAsync(documents))
+    if (await _owner.CloseTabsAsync(documents, properties))
       foreach (var document in readOnlyDocuments)
         RemoveReadOnlyDocument(document);
   }
 
-  private async Task CloseWindowAsync(IDockWindow window, EditorDocument[] documents)
+  private async Task CloseWindowAsync(IDockWindow window, List<EditorDocument> documents, List<ProjectPropertiesDocument> properties)
   {
     try
     {
-      if (!await _owner.CloseDocumentsAsync(documents))
+      if (!await _owner.CloseTabsAsync(documents, properties))
         return;
 
       _approvedWindows.Add(window);

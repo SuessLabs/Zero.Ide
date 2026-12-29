@@ -10,7 +10,7 @@ using Zero.Ide.Addins;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Highlighting;
 
-namespace Zero.Ide.Tests;
+namespace Zero.Ide.Tests.Syntax;
 
 [TestClass]
 public class NsisHighlightingTests

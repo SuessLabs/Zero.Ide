@@ -3,7 +3,7 @@
 
 using Zero.Ide.Extensibility;
 
-namespace Zero.Ide.Addins.ZeroLanguage;
+namespace Zero.Ide.Addins.ZeroLanguage.Gui;
 
 /// <summary>Supplies the Zero Assembly introduction to the IDE's Welcome Page.</summary>
 /// <remarks>Example of overriding the 'Welcom Page' with our own.</remarks>

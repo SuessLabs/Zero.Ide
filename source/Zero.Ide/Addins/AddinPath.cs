@@ -13,6 +13,8 @@ public class AddinPath
   public const string IdeFileTemplates = "/Zero/Ide/FileTemplates";
   public const string IdeOptionsPages = "/Zero/Ide/OptionsPages";
   public const string IdeProjectBindings = "/Zero/Ide/ProjectBindings";
+  public const string IdeProjectProperties = "/Zero/Ide/ProjectProperties";
+  public const string IdeCodeFormatters = "/Zero/Ide/CodeFormatters";
   public const string IdeProjectTemplates = "/Zero/Ide/ProjectTemplates";
   public const string IdeStatusBarLeft = "/Zero/Ide/StatusBar/Left";
   public const string IdeStatusBarRight = "/Zero/Ide/StatusBar/Right";

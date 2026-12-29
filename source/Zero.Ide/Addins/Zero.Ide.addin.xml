@@ -72,6 +72,14 @@
     <ExtensionNode name="ProjectBinding" />
   </ExtensionPoint>
 
+  <ExtensionPoint path="/Zero/Ide/ProjectProperties">
+    <ExtensionNode name="Page" />
+  </ExtensionPoint>
+
+  <ExtensionPoint path="/Zero/Ide/CodeFormatters">
+    <ExtensionNode name="CodeFormatter" />
+  </ExtensionPoint>
+
   <!-- Templates for the New Project dialog. -->
   <ExtensionPoint path="/Zero/Ide/ProjectTemplates">
     <ExtensionNode name="ProjectTemplate" type="Zero.Ide.Templates.TemplateNode" />

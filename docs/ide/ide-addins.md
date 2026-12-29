@@ -47,6 +47,8 @@ When renaming an add-in, update project references, manifest imports and class n
 | `/Zero/Ide/Editor/Bundles`    | `Bundle`            | Syntax highlighting through `IEditorSyntaxBundle`. |
 | `/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider` | `Type` | Welcome Page content through `IWelcomePageProvider`. |
 | `/Zero/Ide/OptionsPages`      | `OptionsPage`       | Pages beneath Tools > Options through `IOptionsPageProvider`. |
+| `/Zero/Ide/ProjectProperties` | `Page` | [Docked project pages](ide-addins--project-config.md) through `IProjectPropertiesPageProvider`. |
+| `/Zero/Ide/CodeFormatters` | `CodeFormatter` | [Format Document providers](ide-addins--project-config.md#code-formatters) through `ICodeFormatter`. |
 | `/Zero/Ide/WelcomePage/NewsProviders` | `Provider`  | News headlines supplied through `IWelcomeNewsProvider`. |
 | `/Zero/Ide/StatusBar/Left`    | `Item`              | Avalonia controls alongside IDE activity messages. |
 | `/Zero/Ide/StatusBar/Right`   | `Item`              | Right-aligned Avalonia controls such as Pomodoro. |

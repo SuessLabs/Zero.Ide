@@ -152,6 +152,8 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Starts inline creation of a child folder under the selection.</summary>
   public DelegateCommand? CmdNewFolder { get; init; }
 
+  public DelegateCommand? CmdProjectProperties { get; init; }
+
   public DelegateCommand CmdOpenFolder { get; }
 
   /// <summary>Gets the command that opens the selected workspace file in an editor tab.</summary>

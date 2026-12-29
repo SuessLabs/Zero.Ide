@@ -154,6 +154,9 @@ internal sealed partial class ProjectWorkspaceLoader
       {
         created = true;
         using var writer = new StreamWriter(stream);
+        var header = root.Element("StandardHeader")?.Value;
+        if (!string.IsNullOrEmpty(header) && Bindings.FileType(Path.GetExtension(path)) is not null)
+          writer.WriteLine(header.Replace("{FileName}", name, StringComparison.Ordinal));
         writer.Write(content);
       }
 
@@ -367,6 +370,21 @@ internal sealed partial class ProjectWorkspaceLoader
     var project = ReadProject(path, root);
     WriteManifest(path, root);
     return project;
+  }
+
+  internal static XElement ReadProjectRoot(string path) => ReadRoot(path, XmlRootProject);
+
+  internal ZeroProject SaveProperties(string path, XElement baseline, XElement draft)
+  {
+    var current = ReadProjectRoot(path);
+    if (!XNode.DeepEquals(current, baseline))
+      throw new IOException("The project changed on disk. Reopen Project Properties before saving.");
+
+    var updated = ReadProject(path, draft);
+    current.ReplaceAttributes(draft.Attributes());
+    current.ReplaceNodes(draft.Nodes());
+    WriteManifest(path, current);
+    return updated;
   }
 
   /// <summary>Saves a solution and rebases its references if the destination directory changes.</summary>

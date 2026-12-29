@@ -10,7 +10,7 @@ using Zero.Assembly;
 using Zero.Ide.Addins.ZeroLanguage;
 using Zero.Ide.Highlighting;
 
-namespace Zero.Ide.Tests;
+namespace Zero.Ide.Tests.Syntax;
 
 [TestClass]
 public class ZasmHighlightingTests

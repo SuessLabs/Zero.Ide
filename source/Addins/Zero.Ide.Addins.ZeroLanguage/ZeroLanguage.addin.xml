@@ -34,13 +34,24 @@
   </Extension>
 
   <!-- New Project Binding -->
+  <Extension path="/Zero/Ide/ProjectProperties">
+    <Page id="Zero.Application" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroApplicationPage" />
+    <Page id="Zero.Compiler" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroCompilerPage" />
+    <Page id="Zero.Output" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroOutputPage" />
+    <Page id="Zero.Debug" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroDebugPage" />
+  </Extension>
+
+  <Extension path="/Zero/Ide/CodeFormatters">
+    <CodeFormatter id="Zero.Whitespace" class="Zero.Ide.Addins.ZeroLanguage.ZeroCodeFormatter" />
+  </Extension>
+
   <Extension path="/Zero/Ide/ProjectBindings">
     <ProjectBinding id="Zero.Ide.Project.ZeroCompiler" class="Zero.Ide.Addins.ZeroLanguage.ZeroProjectBinding" />
   </Extension>
 
   <!-- Options Page -->
   <Extension path="/Zero/Ide/OptionsPages">
-    <OptionsPage id="Zero.Ide.Options.ZeroCompiler" class="Zero.Ide.Addins.ZeroLanguage.ZeroCompilerOptions" />
+    <OptionsPage id="Zero.Ide.Options.ZeroCompiler" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroCompilerOptions" />
   </Extension>
 
   <!-- Register ICompilerProvider for building projects -->

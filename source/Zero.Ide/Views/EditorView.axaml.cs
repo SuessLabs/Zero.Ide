@@ -105,6 +105,8 @@ public partial class EditorView : UserControl
     Editor.WordWrap = settings.WordWrap;
     Editor.Options.IndentationSize = settings.IndentationSize;
     Editor.Options.ConvertTabsToSpaces = settings.ConvertTabsToSpaces;
+    Editor.Options.ShowColumnRulers = _viewModel?.ProjectFormatting != null;
+    Editor.Options.ColumnRulerPositions = [_viewModel?.ProjectFormatting?.ColumnWidth ?? 100];
   }
 
   private void ConnectViewModel()

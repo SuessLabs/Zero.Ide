@@ -31,6 +31,9 @@ public sealed class CompilerService(AddinHost addins) : ICompilerService
   public void Clean(string sourcePath, string configuration) =>
     Provider(sourcePath).Clean(sourcePath, configuration);
 
+  public void Clean(string sourcePath, string configuration, ProjectBuildOptions options) =>
+    Provider(sourcePath).Clean(sourcePath, configuration, options);
+
   private ICompilerProvider Provider(string sourcePath) =>
     addins.GetCompiler(Workspaces.Bindings.RequireCompiler(sourcePath).CompilerId);
 }

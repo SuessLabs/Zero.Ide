@@ -20,6 +20,7 @@ public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTe
     Control? view = data switch
     {
       EditorDocument => existing as EditorView ?? new EditorView(addins),
+      ProjectPropertiesDocument => existing as ProjectPropertiesView ?? new ProjectPropertiesView(),
       DebuggerViewModel => existing as DebuggerView ?? new DebuggerView(),
       SolutionExplorerViewModel => existing as SolutionExplorerView ?? new SolutionExplorerView(),
       AddinTreePanel => existing as AddinTreePanelView ?? new AddinTreePanelView(),
@@ -35,5 +36,5 @@ public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTe
   }
 
   public bool Match(object? data) =>
-    data is EditorDocument or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument or WelcomePageDocument;
+    data is EditorDocument or ProjectPropertiesDocument or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument or WelcomePageDocument;
 }

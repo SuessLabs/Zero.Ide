@@ -6,7 +6,7 @@ using System.Linq;
 using Zero.Ide.Extensibility;
 using Zero.Ide.IntelliSense;
 
-namespace Zero.Ide.Tests;
+namespace Zero.Ide.Tests.Syntax;
 
 [TestClass]
 public class XmlIntelliSenseTests

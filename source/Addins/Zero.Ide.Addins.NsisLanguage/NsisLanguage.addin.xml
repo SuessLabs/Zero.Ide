@@ -36,6 +36,15 @@
   </Extension>
 
   <!-- Register ProjectBinding for NSIS projects -->
+  <Extension path="/Zero/Ide/ProjectProperties">
+    <Page id="Nsis.Application" class="Zero.Ide.Addins.NsisLanguage.Gui.NsisApplicationPage" />
+    <Page id="Nsis.Compiler" class="Zero.Ide.Addins.NsisLanguage.Gui.NsisCompilerPage" />
+  </Extension>
+
+  <Extension path="/Zero/Ide/CodeFormatters">
+    <CodeFormatter id="Nsis.Whitespace" class="Zero.Ide.Addins.NsisLanguage.NsisCodeFormatter" />
+  </Extension>
+
   <Extension path="/Zero/Ide/ProjectBindings">
     <ProjectBinding id="Zero.Ide.Project.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisProjectBinding" />
   </Extension>

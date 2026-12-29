@@ -27,7 +27,7 @@ using Zero.Ide.IntelliSense;
 using Zero.Ide.ViewModels;
 using Zero.Ide.Views;
 
-namespace Zero.Ide.Tests;
+namespace Zero.Ide.Tests.Syntax;
 
 [TestClass]
 public class ZasmIntelliSenseTests

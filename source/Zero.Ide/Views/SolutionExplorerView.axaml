@@ -138,6 +138,9 @@
 
           <Separator />
 
+          <MenuItem Command="{Binding CmdProjectProperties}" Header="Project Properties…"
+                    IsVisible="{Binding CanAddFile}" />
+
           <MenuItem Header="Code Cleanup" IsEnabled="False">
             <MenuItem.Icon>
               <PathIcon Data="{StaticResource IconCodeCleanup}" />

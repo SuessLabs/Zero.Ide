@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Xml;
 using System.Xml.Linq;
+using Zero.Ide.Addins;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Models;
 using Zero.Ide.Templates;
@@ -14,8 +15,9 @@ namespace Zero.Ide.Services;
 
 /// <summary>Loads a Zero solution or registered standalone project for Solution Explorer.</summary>
 /// <param name="bindings">Project formats discovered in the current add-in registry.</param>
-internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
+internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, AddinHost? addins = null)
 {
+  internal AddinHost Addins => addins ?? AddinHost.Default;
   /// <summary>The native solution format owned by the IDE.</summary>
   internal const string SolutionExtension = ".zero";
 
@@ -277,6 +279,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
   {
     var node = WorkspaceNode.CreateGroup(project.Path, Path.GetFileName(project.Path), []);
     node.IsProject = true;
+    node.Formatting = project.Formatting;
     node.ProjectFiles = new(PathComparer);
     AddFileNode(node, project.EntryPath, isEntry: true);
 
@@ -304,7 +307,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
   /// <param name="path">The project file path.</param>
   /// <param name="root">The validated project element.</param>
   /// <returns>The resolved project build settings.</returns>
-  private ZeroProject ReadProject(string path, XElement root)
+  internal ZeroProject ReadProject(string path, XElement root)
   {
     var binding = Bindings.Project(Path.GetExtension(path))
       ?? throw new InvalidDataException($"No project binding is registered for '{Path.GetExtension(path)}'.");
@@ -328,8 +331,11 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings)
     }
 
     sources.Remove(source);
-    return new ZeroProject(path, source, new ProjectBuildOptions(includes, entry.Point))
+    var options = new ProjectBuildOptions(includes, entry.Point);
+    return new ZeroProject(path, source, options)
     {
+      Configurations = ProjectConfigurations.Read(root, directory, options),
+      Formatting = root.Element("Formatting") is { } style ? CodeFormattingOptions.Read(style) : null,
       Files = [.. sources],
       Folders = [.. folders],
     };
@@ -347,6 +353,8 @@ internal sealed record ProjectWorkspace(WorkspaceNode Root, ZeroProject? Startup
 /// <param name="Options">The include directories and entry label.</param>
 internal sealed record ZeroProject(string Path, string EntryPath, ProjectBuildOptions Options)
 {
+  public IReadOnlyDictionary<string, ProjectBuildOptions> Configurations { get; init; } = new Dictionary<string, ProjectBuildOptions>();
+  public CodeFormattingOptions? Formatting { get; init; }
   public IReadOnlyList<string> Folders { get; init; } = [];
 
   public IReadOnlyList<string> Files { get; init; } = [];

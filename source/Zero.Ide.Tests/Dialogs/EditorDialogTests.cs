@@ -9,7 +9,7 @@ using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 using Zero.Ide.Views;
 
-namespace Zero.Ide.Tests;
+namespace Zero.Ide.Tests.Dialogs;
 
 [TestClass]
 public class EditorDialogTests
@@ -24,12 +24,14 @@ public class EditorDialogTests
     var prism = new Mock<IDialogService>();
     DialogCallback? callback = null;
     IDialogParameters? parameters = null;
-    prism.Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
+    prism
+      .Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
       .Callback<string, IDialogParameters, DialogCallback>((_, p, c) =>
       {
         parameters = p;
         callback = c;
       });
+
     var service = new EditorDialogService(prism.Object);
     var pending = service.ConfirmSaveAsync("sample.zasm");
     Assert.IsFalse(pending.IsCompleted);
@@ -50,7 +52,8 @@ public class EditorDialogTests
   {
     var prism = new Mock<IDialogService>();
     DialogCallback? callback = null;
-    prism.Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
+    prism
+      .Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
       .Callback<string, IDialogParameters, DialogCallback>((_, parameters, value) =>
       {
         var model = new EditorDialogViewModel();
@@ -86,6 +89,7 @@ public class EditorDialogTests
       "cancel" => viewModel.CmdCancel,
       _ => viewModel.CmdOk,
     };
+
     command.Execute();
     Assert.IsNotNull(result);
     Assert.AreEqual(expected, result.Result);
@@ -101,16 +105,19 @@ public class EditorDialogTests
       { "message", "Save changes?" },
       { "confirmSave", true },
     });
+
     Assert.AreEqual("Unsaved changes", viewModel.Title);
     Assert.AreEqual("Save changes?", viewModel.Message);
     Assert.IsTrue(viewModel.IsSaveConfirmation);
     Assert.IsTrue(viewModel.CanCloseDialog());
+
     viewModel.OnDialogOpened(new DialogParameters
     {
       { "title", "About" },
       { "message", "Zero IDE" },
       { "confirmSave", false },
     });
+
     Assert.IsFalse(viewModel.IsSaveConfirmation);
     Assert.AreEqual("About", viewModel.Title);
   }
@@ -120,7 +127,8 @@ public class EditorDialogTests
   {
     var prism = new Mock<IDialogService>();
     DialogCallback? callback = null;
-    prism.Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
+    prism
+      .Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
       .Callback<string, IDialogParameters, DialogCallback>((_, p, c) =>
       {
         Assert.AreEqual("About", p.GetValue<string>("title"));
@@ -128,6 +136,7 @@ public class EditorDialogTests
         Assert.IsFalse(p.GetValue<bool>("confirmSave"));
         callback = c;
       });
+
     var service = new EditorDialogService(prism.Object);
     var pending = service.ShowMessageAsync("About", "Zero IDE");
     Assert.IsFalse(pending.IsCompleted);
@@ -141,8 +150,10 @@ public class EditorDialogTests
   {
     var prism = new Mock<IDialogService>();
     DialogCallback? callback = null;
-    prism.Setup(d => d.ShowDialog(It.IsAny<string>(), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
+    prism
+      .Setup(d => d.ShowDialog(It.IsAny<string>(), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
       .Callback<string, IDialogParameters, DialogCallback>((_, _, c) => callback = c);
+
     var service = new EditorDialogService(prism.Object);
     var pending = service.ConfirmSaveAsync("sample.zasm");
     Assert.IsNotNull(callback);
@@ -158,7 +169,8 @@ public class EditorDialogTests
   {
     var prism = new Mock<IDialogService>();
     DialogCallback? callback = null;
-    prism.Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
+    prism
+      .Setup(d => d.ShowDialog(nameof(EditorDialogView), It.IsAny<IDialogParameters>(), It.IsAny<DialogCallback>()))
       .Callback<string, IDialogParameters, DialogCallback>((_, parameters, value) =>
       {
         var viewModel = new EditorDialogViewModel();
@@ -169,6 +181,7 @@ public class EditorDialogTests
         Assert.Contains("0.1.0.12", viewModel.Message);
         callback = value;
       });
+
     var pending = new EditorDialogService(prism.Object).ConfirmUpdateAsync("0.1.0.9", "0.1.0.12");
     Assert.IsNotNull(callback);
     await callback.Value.Invoke(new DialogResult(result));

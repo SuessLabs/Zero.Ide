@@ -79,7 +79,30 @@ public class EditorViewModel : ViewModelBase, IDisposable
     }
   }
 
-  public IdeSettings Settings => _settingsService?.Ide ?? IdeSettings.Default;
+  private Extensibility.CodeFormattingOptions? _projectFormatting;
+  internal Extensibility.CodeFormattingOptions? ProjectFormatting
+  {
+    get => _projectFormatting;
+    set
+    {
+      if (SetProperty(ref _projectFormatting, value))
+        RaisePropertyChanged(nameof(Settings));
+    }
+  }
+
+  public IdeSettings Settings
+  {
+    get
+    {
+      var settings = _settingsService?.Ide ?? IdeSettings.Default;
+      return ProjectFormatting is { } style ? settings with
+      {
+        IndentationSize = style.IndentWidth,
+        ConvertTabsToSpaces = style.Spaces,
+        TrimTrailingWhitespaceOnSave = style.Trim,
+      } : settings;
+    }
+  }
 
   public string Text
   {
