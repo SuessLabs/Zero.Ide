@@ -18,23 +18,32 @@ public sealed class ProgramRunner(IIdeEventService? events = null) : IProgramRun
   /// <param name="executablePath">The compiled executable whose target must be compatible with the current host.</param>
   /// <param name="workingDirectory">The working directory assigned to the launched application.</param>
   public void Run(string executablePath, string workingDirectory)
+    => RunConfigured(executablePath, workingDirectory, false, null);
+
+  public void RunConfigured(string executablePath, string workingDirectory, bool installer, Extensibility.ProjectBuildOptions? options)
   {
+    if (installer)
+    {
+      if (!OperatingSystem.IsWindows())
+        throw new PlatformNotSupportedException("Run the compiled installer on Windows.");
+
+      Start(executablePath, workingDirectory, true, options);
+      return;
+    }
+
     executablePath = Path.GetFullPath(executablePath);
     var target = ExecutableInspector.ReadTarget(executablePath);
 
     if (!target.CanRunOnCurrentHost)
       throw new InvalidOperationException($"The build succeeded, but {target} cannot run on this host. Run it on a compatible operating system and architecture.");
 
-    Start(executablePath, workingDirectory, false);
+    Start(executablePath, workingDirectory, false, options);
   }
 
   // Windows Shell handles the installer manifest's elevation request.
   public void RunInstaller(string executablePath, string workingDirectory)
   {
-    if (!OperatingSystem.IsWindows())
-      throw new PlatformNotSupportedException("Run the compiled installer on Windows.");
-
-    Start(executablePath, workingDirectory, true);
+    RunConfigured(executablePath, workingDirectory, true, null);
   }
 
   /// <summary>Publishes completion after the child exits and releases its process handle without stopping the child during IDE shutdown.</summary>
@@ -59,14 +68,20 @@ public sealed class ProgramRunner(IIdeEventService? events = null) : IProgramRun
     }
   }
 
-  private void Start(string executablePath, string workingDirectory, bool useShell)
+  private void Start(string executablePath, string workingDirectory, bool useShell, Extensibility.ProjectBuildOptions? options)
   {
-    var process = Process.Start(new ProcessStartInfo(executablePath)
+    var start = new ProcessStartInfo(executablePath)
     {
       UseShellExecute = useShell,
       CreateNoWindow = false,
       WorkingDirectory = workingDirectory,
-    }) ?? throw new InvalidOperationException("The compiled program could not be started.");
+      Arguments = options?.Arguments ?? "",
+    };
+    if (!useShell && options != null)
+      foreach (var variable in options.EnvironmentVariables)
+        start.Environment[variable.Key] = variable.Value;
+
+    var process = Process.Start(start) ?? throw new InvalidOperationException("The compiled program could not be started.");
 
     var runId = Guid.NewGuid();
     events?.Publish(new ProgramStateChangedEvent(runId, executablePath, ProgramExecutionState.Running));

@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dock="using:Zero.Ide.Docking"
+             x:Class="Zero.Ide.Views.ProjectPropertiesView"
+             x:DataType="dock:ProjectPropertiesDocument">
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource IdePanelBrush}">
+    <Grid Margin="16,12" ColumnDefinitions="*,Auto,Auto">
+      <TextBlock Text="Project Properties" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"
+                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProjectPath}" />
+      <TextBlock Grid.Column="1" Text="Edit configuration" VerticalAlignment="Center" Margin="8,0" />
+      <ComboBox Grid.Column="2" MinWidth="140" MaxWidth="230" ItemsSource="{Binding Configurations}"
+                SelectedItem="{Binding Configuration, Mode=TwoWay}" AutomationProperties.Name="Edit configuration" />
+    </Grid>
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="190" MinWidth="120" />
+        <ColumnDefinition Width="4" />
+        <ColumnDefinition Width="*" MinWidth="180" />
+      </Grid.ColumnDefinitions>
+      <TreeView ItemsSource="{Binding Categories}" SelectedItem="{Binding Selected, Mode=TwoWay}" Margin="4">
+        <TreeView.Styles>
+          <Style Selector="TreeViewItem">
+            <Setter Property="IsExpanded" Value="True" />
+          </Style>
+        </TreeView.Styles>
+        <TreeView.ItemTemplate>
+          <TreeDataTemplate x:DataType="dock:PropertyNode" ItemsSource="{Binding Children}">
+            <TextBlock Text="{Binding Title}" />
+          </TreeDataTemplate>
+        </TreeView.ItemTemplate>
+      </TreeView>
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+      <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled" x:Name="PageScroll">
+        <StackPanel Margin="22,16,22,28" Spacing="16" MaxWidth="680" HorizontalAlignment="Stretch">
+          <StackPanel Spacing="3">
+            <TextBlock FontSize="20" FontWeight="SemiBold" Text="{Binding Heading}" />
+            <TextBlock Text="{Binding Scope}" Opacity="0.72" />
+          </StackPanel>
+          <ContentControl Content="{Binding CurrentView}" HorizontalContentAlignment="Stretch" PropertyChanged="OnPageChanged" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+    <TextBlock Grid.Row="2" Text="{Binding Error}" TextWrapping="Wrap" Margin="16,8" FontWeight="SemiBold" />
+  </Grid>
+</UserControl>

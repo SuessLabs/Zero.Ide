@@ -42,7 +42,8 @@ See [Custom projects, templates, and language add-ins](ide-addins--custom-projec
    console output visible after it exits, run the generated executable from
    an open terminal.
 
-Build artifacts are written under `.zeroide/<Debug|Release>/<source-file>/`
+Use [Project Properties](ide-addins--project-config.md) to define named builds.
+Zero Assembly writes artifacts under `.zeroide/<configuration>/<source-file>/`
 beside the source file. For a Debug build of this example, open
 `.zeroide/Debug/hello.zasm/hello.exe` from the terminal.
 If the compiler reports a missing header, check the selected compiler path and
@@ -56,7 +57,7 @@ to the breakpoint. Use the docked debugger panel to inspect registers while
 execution is paused. Press `F10` to step over the current instruction or call,
 and `Shift+F5` to stop the session.
 
-Debug startup uses the Debug configuration. Save changes to included headers
+Standalone debugging uses Debug. Projects keep the selected configuration and generate a debug map. Save changes to included headers
 before starting. Source editors are read-only during the session. See the
 [debugger guide](https://suesslabs.github.io/ZeroCompiler/debugger/) for
 source maps and current debugger capabilities.

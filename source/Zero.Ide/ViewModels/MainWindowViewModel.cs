@@ -73,7 +73,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     CmdNew = CreateCommand(NewFileAsync);
 
     CmdOpen = CreateCommand(OpenAsync);
-    CmdSave = CreateCommand(async () => { if (ActiveDocument is { } document) await SaveAsync(document, false); }, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
+    CmdSave = CreateCommand(SaveActiveAsync, () => CanSaveActive).ObservesProperty(() => CanSaveActive);
+    CmdFormatDocument = CreateCommand(FormatDocumentAsync, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
     CmdSaveAs = CreateCommand(async () => { if (ActiveDocument is { } document) await SaveAsync(document, true); }, () => HasActiveDocument).ObservesProperty(() => HasActiveDocument);
     CmdSaveAll = CreateCommand(SaveAllAsync);
 
@@ -163,6 +164,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       DropProjectFilesAsync)
     {
       CmdNewFolder = CreateCommand(() => SolutionExplorer!.BeginNewFolderAsync()),
+      CmdProjectProperties = CreateCommand(OpenPropertiesAsync),
+      OpenTextFile = path => OpenWorkspaceFileAsync(path, asText: Workspaces.IsProject(path)),
       CreateFolder = (parent, name) => ExecuteCommandAsync(() => CreateFolderAsync(parent, name)),
       MoveItem = MoveProjectItemAsync,
     };
@@ -209,14 +212,17 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     get => _buildConfiguration;
     set
     {
-      if (!BuildConstants.IsSupportedConfiguration(value))
-        throw new ArgumentException("Choose Debug or Release.");
+      if (value is null)
+        return;
+
+      if (!(_startupProject?.Configurations.ContainsKey(value) ?? BuildConstants.IsSupportedConfiguration(value)))
+        throw new ArgumentException("Choose a configuration defined by the startup project.");
 
       SetProperty(ref _buildConfiguration, value);
     }
   }
 
-  public IReadOnlyList<string> BuildConfigurations => BuildConstants.Configurations;
+  public IReadOnlyList<string> BuildConfigurations { get; private set; } = BuildConstants.Configurations;
 
   public string BuildOutput { get => _buildOutput; private set => SetProperty(ref _buildOutput, value); }
 
@@ -413,57 +419,12 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   public Task<bool> CloseDocumentAsync(EditorDocument document) => CloseDocumentsAsync([document]);
 
-  public async Task<bool> CloseDocumentsAsync(IReadOnlyList<EditorDocument> documents)
-  {
-    if (IsBusy || IsDebugging)
-      return false;
+  public Task<bool> CloseDocumentsAsync(IReadOnlyList<EditorDocument> documents) => CloseTabsAsync(documents, []);
 
-    IsBusy = true;
-
-    try
-    {
-      return await ConfirmAndCloseDocumentsAsync(documents);
-    }
-    catch (Exception ex)
-    {
-      await _dialogs.ShowMessageAsync("Unable to close document", ex.Message);
-      return false;
-    }
-    finally
-    {
-      IsBusy = false;
-    }
-  }
-
-  public async Task OpenWorkspaceFileAsync(string path)
-  {
-    if (IsBusy || IsDebugging)
-      return;
-
-    IsBusy = true;
-
-    try
-    {
-      if (Workspaces.IsManifest(path))
-      {
-        await OpenManifestAsync(path);
-        return;
-      }
-
-      var file = await _dialogs.GetLocalFileAsync(path)
-        ?? throw new FileNotFoundException("The workspace file is unavailable.", path);
-
-      await OpenDocumentAsync(file);
-    }
-    catch (Exception ex)
-    {
-      await _dialogs.ShowMessageAsync("Unable to open workspace file", ex.Message);
-    }
-    finally
-    {
-      IsBusy = false;
-    }
-  }
+  /// <summary>Loads a solution or project as a workspace, or opens another file in the editor.</summary>
+  /// <param name="path">The local path to the solution, project, or file.</param>
+  /// <returns>A task that completes when the open request has been handled.</returns>
+  public Task OpenWorkspaceFileAsync(string path) => OpenWorkspaceFileAsync(path, asText: false);
 
   /// <summary>Activates a read-only tab and clears the active source editor.</summary>
   internal void ActivateReadOnlyDocument(IDockable document)
@@ -487,6 +448,28 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     return _settings?.Ide.CheckForUpdatesOnStartup == true
       ? CheckForUpdatesAsync(checkOnStartup: true)
       : Task.CompletedTask;
+  }
+
+  internal async Task<bool> CloseTabsAsync(IReadOnlyList<EditorDocument> documents, IReadOnlyList<ProjectPropertiesDocument> properties)
+  {
+    if (IsBusy || IsDebugging)
+      return false;
+
+    IsBusy = true;
+
+    try
+    {
+      return await ConfirmAndCloseDocumentsAsync(documents, properties);
+    }
+    catch (Exception ex)
+    {
+      await _dialogs.ShowMessageAsync("Unable to close document", ex.Message);
+      return false;
+    }
+    finally
+    {
+      IsBusy = false;
+    }
   }
 
   /// <summary>Clears a closed read-only tab if another document has yet to take focus.</summary>
@@ -546,12 +529,16 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     try
     {
       var document = ActiveDocument;
+      if (_startupProject is { } startup && !await SavePendingProjectAsync(startup.Path))
+        return;
+
       var project = _startupProject;
       if (!HasBuildTarget)
         return;
 
       var editor = document?.Editor;
-      var configuration = debugAfterBuild ? BuildConstants.DebugConfiguration : BuildConfiguration;
+      var configuration = debugAfterBuild && project is null ? BuildConstants.DebugConfiguration : BuildConfiguration;
+      var options = project?.Configurations[configuration];
       var mode = debugAfterBuild ? BuildExecutionMode.Debug : runAfterBuild ? BuildExecutionMode.Run : BuildExecutionMode.Build;
 
       string CompilerPath(IProjectBinding binding)
@@ -589,7 +576,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
           return document.File?.TryGetLocalPath()
             ?? throw new InvalidOperationException("Building requires a saved local file.");
-        }, StartDebuggerAsync: LaunchDebuggerAsync, ProjectOptions: project?.Options)
+        }, StartDebuggerAsync: LaunchDebuggerAsync, ProjectOptions: options)
       { OptionsKey = target.OptionsKey, ResolveCompilerPath = CompilerPath };
 
       var outcome = await _executionCoordinator!.ExecuteAsync(request, update =>
@@ -740,10 +727,16 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   {
     try
     {
+      if (_startupProject is { } startup && !await SavePendingProjectAsync(startup.Path))
+        return;
+
       var sourcePath = _startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath()
         ?? throw new InvalidOperationException("Open or save a local source file before cleaning.");
 
-      _compilerService!.Clean(sourcePath, BuildConfiguration);
+      if (_startupProject is { } project)
+        _compilerService!.Clean(sourcePath, BuildConfiguration, project.Configurations[BuildConfiguration]);
+      else
+        _compilerService!.Clean(sourcePath, BuildConfiguration);
 
       PublishBuildState(EditorBuildState.Idle);
       BuildOutput = Status = $"Cleaned {Path.GetFileName(sourcePath)} ({BuildConfiguration})";
@@ -757,7 +750,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   /// <summary>Closes the active tab and prompts for any unsaved source changes.</summary>
   private async Task CloseActiveDocumentAsync()
   {
-    if (_activeReadOnlyDocument is { } readOnlyDocument)
+    if (_activeReadOnlyDocument is ProjectPropertiesDocument properties)
+      await ConfirmAndCloseDocumentsAsync([], [properties]);
+    else if (_activeReadOnlyDocument is { } readOnlyDocument)
       DockFactory.RemoveReadOnlyDocument(readOnlyDocument);
     else if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
       RemoveDocument(document);
@@ -766,12 +761,21 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   /// <summary>Confirms the entire group before removing any tabs so cancellation keeps the group intact.</summary>
   /// <param name="documents">Snapshot of the tabs to close while the caller owns the busy state.</param>
   /// <returns>True when all requested tabs have closed.</returns>
-  private async Task<bool> ConfirmAndCloseDocumentsAsync(IReadOnlyList<EditorDocument> documents)
+  private async Task<bool> ConfirmAndCloseDocumentsAsync(IReadOnlyList<EditorDocument> documents, IReadOnlyList<ProjectPropertiesDocument> properties)
   {
+    if (!await ConfirmPropertiesAsync(properties))
+      return false;
+
     foreach (var document in documents)
     {
       if (Documents.Contains(document) && !await ConfirmSaveAsync(document))
         return false;
+    }
+
+    foreach (var page in properties)
+    {
+      _properties.Remove(page);
+      DockFactory.RemoveReadOnlyDocument(page);
     }
 
     foreach (var document in documents)
@@ -785,6 +789,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   private async Task<bool> ConfirmSaveAsync()
   {
+    if (!await ConfirmPropertiesAsync(_properties))
+      return false;
+
     foreach (var document in new List<EditorDocument>(Documents))
     {
       if (!await ConfirmSaveAsync(document))
@@ -866,6 +873,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     RaisePropertyChanged(nameof(ActiveDocument));
     RaisePropertyChanged(nameof(Editor));
     RaisePropertyChanged(nameof(HasActiveDocument));
+    RaisePropertyChanged(nameof(CanSaveActive));
     RaisePropertyChanged(nameof(HasBuildTarget));
     RaisePropertyChanged(nameof(HasClosableDocument));
     RaisePropertyChanged(nameof(Title));
@@ -924,6 +932,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     var editor = new EditorViewModel(_settings);
     editor.Load(text, file.Name);
+    editor.ProjectFormatting = FormattingFor(file.TryGetLocalPath());
     AddDocument(new EditorDocument(editor) { File = file, FileEncoding = encoding, SavedContentsHash = contentsHash });
     Status = $"Opened {file.Name}";
   }
@@ -935,12 +944,47 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       await OpenWorkspaceFolderAsync(path);
   }
 
+  /// <summary>Opens a local file with optional text editing for workspace manifests.</summary>
+  /// <param name="path">The local path to open.</param>
+  /// <param name="asText">True to edit a manifest as text while keeping the current workspace open.</param>
+  /// <returns>A task that completes after handling the request or immediately if busy or debugging.</returns>
+  private async Task OpenWorkspaceFileAsync(string path, bool asText)
+  {
+    if (IsBusy || IsDebugging)
+      return;
+
+    IsBusy = true;
+
+    try
+    {
+      if (!asText && Workspaces.IsManifest(path))
+      {
+        await OpenManifestAsync(path);
+        return;
+      }
+
+      var file = await _dialogs.GetLocalFileAsync(path)
+        ?? throw new FileNotFoundException("The workspace file is unavailable.", path);
+
+      await OpenDocumentAsync(file);
+    }
+    catch (Exception ex)
+    {
+      await _dialogs.ShowMessageAsync("Unable to open workspace file", ex.Message);
+    }
+    finally
+    {
+      IsBusy = false;
+    }
+  }
+
   private void RemoveDocument(EditorDocument document)
   {
     document.PropertyChanged -= OnDocumentChanged;
     document.Editor.PropertyChanged -= OnEditorDebugPropertyChanged;
     DockFactory.RemoveDocument(document);
     Documents.Remove(document);
+
     if (ReferenceEquals(_activeDocument, document))
     {
       _activeDocument = Documents.Count > 0 ? Documents[Documents.Count - 1] : null;
@@ -963,6 +1007,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   private async Task SaveAllAsync()
   {
+    foreach (var page in _properties)
+      if (page.IsModified && !await SavePropertiesAsync(page))
+        return;
+
     var active = ActiveDocument;
     try
     {
@@ -1002,19 +1050,34 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         throw new InvalidOperationException("That file is already open in another tab. Save that tab or choose a different file name.");
     }
 
+    var path = file.TryGetLocalPath()
+      ?? throw new IOException("Choose a local file to save your changes.");
+
+    var properties = _properties.Find(page => SameSource(page.ProjectPath, path));
+    if (properties?.IsModified == true)
+      return ProjectSaveConflict(path, "Project Properties");
+
     if (editor.Settings.TrimTrailingWhitespaceOnSave)
       editor.TrimTrailingWhitespace();
 
     var text = editor.Text;
-    var path = file.TryGetLocalPath()
-      ?? throw new IOException("Choose a local file to save your changes.");
+    var loadedProject = properties != null || (Workspaces.IsProject(path) && SolutionExplorer.CanCloseManifest &&
+      SolutionExplorer.Roots.Count > 0 && FindProjectNode(SolutionExplorer.Roots[0], path) != null);
+    var snapshot = loadedProject ? Workspaces.ParseProject(path, text) : default;
     var sameFile = string.Equals(currentPath, path, comparison);
     var contentsHash = await EditorFile.WriteAsync(path, text, document.FileEncoding,
       sameFile ? document.SavedContentsHash : null);
 
     document.File = file;
+    editor.ProjectFormatting = FormattingFor(path);
     document.SavedContentsHash = contentsHash;
     editor.MarkSaved(file.Name, text);
+    if (loadedProject)
+    {
+      properties?.Reload(snapshot.Root, snapshot.Project);
+      RefreshSavedProject(path);
+    }
+
     Status = $"Saved {file.Name}";
 
     return true;

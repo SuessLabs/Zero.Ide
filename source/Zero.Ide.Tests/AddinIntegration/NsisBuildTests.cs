@@ -251,9 +251,16 @@ public class NsisBuildTests
       var entry = Path.Combine(fixture.FullName, "main script.nsi");
       var output = Path.Combine(fixture.FullName, "Custom Setup.exe");
 
-      File.WriteAllText(project, """<Project><File Path="main script.nsi"/><Startup>other.nsi</Startup><File Path="common.nsh"/></Project>""");
+      File.WriteAllText(project, """
+        <Project>
+          <File Path="main script.nsi"/>
+          <Startup>other.nsi</Startup>
+          <File Path="common.nsh"/>
+          <Configuration Name="Shipping" Defines="PRODUCT=Custom Setup" WarningsAsErrors="true"/>
+        </Project>
+        """);
       File.WriteAllText(Path.Combine(fixture.FullName, "other.nsi"), "!error Wrong script");
-      File.WriteAllText(entry, "OutFile \"Custom Setup.exe\"\nRequestExecutionLevel user\nSection\nSectionEnd\n");
+      File.WriteAllText(entry, "OutFile \"${PRODUCT}.exe\"\nRequestExecutionLevel user\nSection\nSectionEnd\n");
 
       var settings = Mock.Of<ISettingsService>(s => s.Ide == IdeSettings.Default);
       var path = Path.GetFullPath("../../../../tools/nsis/3.11/nsis-3.11", AppContext.BaseDirectory);
@@ -264,7 +271,8 @@ public class NsisBuildTests
       runner.Setup(r => r.RunInstaller(output, fixture.FullName));
       var compiler = new Mock<ICompilerService>(MockBehavior.Strict);
 
-      compiler.Setup(c => c.BuildAsync(path, entry, "Debug", false, It.IsAny<ProjectBuildOptions>()))
+      compiler.Setup(c => c.BuildAsync(path, entry, "Shipping", false,
+        It.Is<ProjectBuildOptions>(o => o.Properties["Defines"] == "PRODUCT=Custom Setup")))
         .ReturnsAsync(new CompilerResult(0, "Compiled", output));
 
       var real = OperatingSystem.IsWindows() && File.Exists(Path.Combine(path, "makensis.exe"));
@@ -294,6 +302,7 @@ public class NsisBuildTests
       var reopened = AddinHost.Default.Workspaces.Load(project);
       Assert.AreEqual(entry, reopened.Root.Children.Single(file => file.IsStartupFile).Path);
       Assert.Contains(original.Path, reopened.StartupProject!.Files);
+      shell.BuildConfiguration = "Shipping";
       Assert.IsTrue(shell.CmdStart.CanExecute(), shell.Status);
 
       await ExecuteAsync(shell, shell.CmdStart);

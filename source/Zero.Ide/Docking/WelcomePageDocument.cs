@@ -60,6 +60,9 @@ internal sealed class WelcomePageDocument(MainWindowViewModel shell, IdeWelcomeP
 
   internal ISettingsService? Settings => shell.SettingsService;
 
+  /// <summary>Refreshes the article list and feed status when a news provider and settings are available.</summary>
+  /// <param name="cancellationToken">Cancels the request before articles are published.</param>
+  /// <returns>A task that completes when the refresh finishes or no provider or settings are available.</returns>
   internal async Task RefreshNewsAsync(CancellationToken cancellationToken)
   {
     var settings = Settings;
@@ -76,6 +79,7 @@ internal sealed class WelcomePageDocument(MainWindowViewModel shell, IdeWelcomeP
       : Articles.Count == 0 ? "No news is good news..." : string.Empty;
   }
 
+  /// <summary>Clears the articles and displays a feed loading error.</summary>
   internal void ShowNewsError()
   {
     Articles = [];

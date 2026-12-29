@@ -77,7 +77,8 @@ public sealed class SolutionExplorerViewModel : Tool
         LoadFolder(folder);
     });
 
-    CmdOpenItem = new AsyncDelegateCommand<WorkspaceNode>(async node => await _openFile(node.Path), IsFile);
+    CmdOpenItem = new AsyncDelegateCommand<WorkspaceNode>(
+      async node => await (OpenTextFile ?? _openFile)(node.Path), node => IsFile(node) || node?.IsProject == true);
     CmdRenameItem = new DelegateCommand<WorkspaceNode>(BeginRename, node => renameFile is not null && (IsFile(node) || CanEditFolder(node)));
 
     CmdCommitRename = new AsyncDelegateCommand<WorkspaceNode>(async node =>
@@ -91,12 +92,15 @@ public sealed class SolutionExplorerViewModel : Tool
         await CreateFolder!(parent, name);
       else
         await renameFile!(node, name);
-    }, node => node?.PendingFolderParent != null ? CreateFolder != null : renameFile != null && (IsFile(node) || CanEditFolder(node)));
+    }, node => node?.PendingFolderParent != null
+      ? CreateFolder != null
+      : renameFile != null && (IsFile(node) || CanEditFolder(node)));
 
     CmdCancelRename = new DelegateCommand<WorkspaceNode>(CancelRename);
 
     CmdRevealItem = new AsyncDelegateCommand<WorkspaceNode>(
-      async node => await revealFile!(node.Path), node => revealFile is not null && IsFile(node));
+      async node => await revealFile!(node.Path),
+      node => revealFile is not null && (IsFile(node) || node?.IsProject == true));
 
     CmdSetStartupFile = new AsyncDelegateCommand<WorkspaceNode>(
       async node => await setStartupFile!(node),
@@ -159,6 +163,8 @@ public sealed class SolutionExplorerViewModel : Tool
 
   /// <summary>Gets the optional command for opening a solution, project, or source file.</summary>
   public DelegateCommand? CmdOpenProjectOrFile { get; }
+
+  public DelegateCommand? CmdProjectProperties { get; init; }
 
   /// <summary>Gets the command that refreshes the current data.</summary>
   public AsyncDelegateCommand CmdRefresh { get; }
@@ -243,6 +249,9 @@ public sealed class SolutionExplorerViewModel : Tool
 
   /// <summary>Moves a project file or folder to the requested project directory.</summary>
   internal Func<WorkspaceNode, WorkspaceNode, Task>? MoveItem { get; init; }
+
+  /// <summary>Gets the optional handler that opens a project in the text editor without replacing the workspace.</summary>
+  internal Func<string, Task>? OpenTextFile { get; init; }
 
   /// <summary>Gets the active solution file, if a solution is open.</summary>
   internal string? SolutionPath => Roots.Count > 0 && Roots[0].IsSolution ? _manifestPath : null;

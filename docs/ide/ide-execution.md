@@ -36,7 +36,7 @@ After compilation, `LaunchState` starts the program. Launch errors lead to
 
 ## Build and start debugging
 
-Debug startup always uses the Debug configuration. `LaunchState` starts the
+Standalone debugging uses Debug. Project debugging keeps the selected configuration and forces debug symbols for that build. `LaunchState` starts the
 debugger; startup errors lead to `FailedState`. After startup completes, the
 separate `IDebugSession` owns execution, pause, step, and stop state.
 

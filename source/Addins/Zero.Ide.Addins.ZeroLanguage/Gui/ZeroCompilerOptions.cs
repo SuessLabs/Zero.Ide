@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using Zero.Ide.Extensibility;
 
-namespace Zero.Ide.Addins.ZeroLanguage;
+namespace Zero.Ide.Addins.ZeroLanguage.Gui;
 
 /// <summary>Configures the Zero CLI executable used for builds, runs and debugging.</summary>
 public sealed class ZeroCompilerOptions : IOptionsPageProvider

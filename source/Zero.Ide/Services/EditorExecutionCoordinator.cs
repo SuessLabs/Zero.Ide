@@ -39,7 +39,7 @@ public enum BuildExecutionStage
 
 /// <summary>Describes one save, build, and optional launch workflow.</summary>
 /// <param name="CompilerPath">The configured compiler path for the initial build target.</param>
-/// <param name="Configuration">The requested Debug or Release configuration; debug mode overrides this with Debug.</param>
+/// <param name="Configuration">The selected project configuration. Standalone debugging uses Debug.</param>
 /// <param name="CleanFirst">Whether the compiler service should remove existing output before building.</param>
 /// <param name="Mode">Whether to build only, build and run, or build and start debugging.</param>
 /// <param name="SaveSourceAsync">The callback that saves the active document and returns its absolute path, or null when saving is canceled.</param>
@@ -212,7 +212,8 @@ public sealed class EditorExecutionCoordinator(
     IIdeEventService? events,
     ProjectBindings bindings)
   {
-    private readonly string _configuration = request.Mode == BuildExecutionMode.Debug ? BuildConstants.DebugConfiguration : request.Configuration;
+    private readonly string _configuration = request.Mode == BuildExecutionMode.Debug && request.ProjectOptions == null
+      ? BuildConstants.DebugConfiguration : request.Configuration;
     private readonly Guid _executionId = Guid.NewGuid();
 
     private IProjectBinding? _binding;
@@ -255,8 +256,8 @@ public sealed class EditorExecutionCoordinator(
         case BuildExecutionStage.ValidateCompiler:
           ValidatePath();
 
-          if (!BuildConstants.IsSupportedConfiguration(_configuration))
-            throw new ArgumentException("Choose Debug or Release.");
+          if (request.ProjectOptions == null ? !BuildConstants.IsSupportedConfiguration(_configuration) : !BuildConstants.IsValidName(_configuration))
+            throw new ArgumentException("Choose a valid build configuration.");
 
           break;
 
@@ -290,7 +291,8 @@ public sealed class EditorExecutionCoordinator(
           try
           {
             _compilation = request.ProjectOptions is { } options
-              ? await compiler.BuildAsync(_compilerPath, _sourcePath!, _configuration, request.CleanFirst, options)
+              ? await compiler.BuildAsync(_compilerPath, _sourcePath!, _configuration, request.CleanFirst,
+                request.Mode == BuildExecutionMode.Debug ? options with { DebugSymbols = true } : options)
               : await compiler.BuildAsync(_compilerPath, _sourcePath!, _configuration, request.CleanFirst);
           }
           catch (Exception ex)
@@ -311,6 +313,12 @@ public sealed class EditorExecutionCoordinator(
           if (request.Mode == BuildExecutionMode.Debug)
             await (request.StartDebuggerAsync
               ?? throw new InvalidOperationException("The debugger is unavailable."))(_compilation!.OutputPath, _sourcePath!);
+          else if (request.ProjectOptions is { } launch && (launch.Arguments.Length != 0 || launch.WorkingDirectory != null || launch.EnvironmentVariables.Count > 0))
+          {
+            var installer = _binding!.RunsInstaller;
+            var directory = launch.WorkingDirectory ?? Path.GetDirectoryName(installer ? _compilation!.OutputPath : _sourcePath!)!;
+            (runner ?? throw new InvalidOperationException("The program runner is unavailable.")).RunConfigured(_compilation!.OutputPath, directory, installer, launch);
+          }
           else if (_binding!.RunsInstaller)
             (runner ?? throw new InvalidOperationException("The installer runner is unavailable.")).RunInstaller(
               _compilation!.OutputPath, Path.GetDirectoryName(_compilation.OutputPath)!);
@@ -388,7 +396,7 @@ public sealed class EditorExecutionCoordinator(
   /// <param name="run">The current workflow's save callback, source path, and notification context.</param>
   private sealed class SaveSourceState(ExecutionRun run) : ExecutionState(run);
 
-  /// <summary>1. Checks that a compiler is configured and that the effective Debug or Release configuration is supported before requesting a save.</summary>
+  /// <summary>1. Checks the compiler and effective build configuration before requesting a save.</summary>
   /// <param name="run">The current workflow's compiler settings, effective configuration, and notification context.</param>
   private sealed class ValidateCompilerState(ExecutionRun run) : ExecutionState(run);
 

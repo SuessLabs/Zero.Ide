@@ -9,10 +9,12 @@ using Dock.Avalonia.Controls;
 
 namespace Zero.Ide.Docking;
 
+/// <summary>Provides shared layout and pointer behavior for document tabs.</summary>
 internal static class DockTabBehavior
 {
   private static bool _registered;
 
+  /// <summary>Registers the Welcome Page layout correction and middle-click close handlers once.</summary>
   public static void Register()
   {
     if (_registered)

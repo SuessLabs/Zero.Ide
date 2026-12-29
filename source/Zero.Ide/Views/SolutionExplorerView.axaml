@@ -138,6 +138,9 @@
 
           <Separator />
 
+          <MenuItem Command="{Binding CmdProjectProperties}" Header="Project Properties…"
+                    IsVisible="{Binding CanAddFile}" />
+
           <MenuItem Header="Code Cleanup" IsEnabled="False">
             <MenuItem.Icon>
               <PathIcon Data="{StaticResource IconCodeCleanup}" />
@@ -166,6 +169,8 @@
       <TreeView.ItemTemplate>
         <TreeDataTemplate DataType="models:WorkspaceNode" ItemsSource="{Binding Children}">
           <StackPanel Orientation="Horizontal"
+                      DoubleTapped="OnItemDoubleTapped"
+                      Background="Transparent"
                       Spacing="6"
                       ToolTip.Tip="{Binding Path}">
             <Image Width="16"

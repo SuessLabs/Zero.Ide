@@ -15,7 +15,7 @@ using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 using Zero.Ide.Views;
 
-namespace Zero.Ide.Tests;
+namespace Zero.Ide.Tests.Dialogs;
 
 [TestClass]
 public class AboutDialogTests
@@ -66,7 +66,7 @@ public class AboutDialogTests
   {
     var about = new AboutDialogViewModel();
     var ideVersion = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
-    var compilerVersion = typeof(global::Zero.Zero).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+    var compilerVersion = typeof(Zero).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
     Assert.AreEqual(ideVersion, about.IdeVersion);
     Assert.AreEqual(compilerVersion, about.CompilerVersion);
   }

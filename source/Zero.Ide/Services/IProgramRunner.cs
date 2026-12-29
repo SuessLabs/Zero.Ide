@@ -7,5 +7,7 @@ public interface IProgramRunner
 {
   void Run(string executablePath, string workingDirectory);
 
+  void RunConfigured(string executablePath, string workingDirectory, bool installer, Extensibility.ProjectBuildOptions options);
+
   void RunInstaller(string executablePath, string workingDirectory) => Run(executablePath, workingDirectory);
 }

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml.Linq;
+using Zero.Ide.Addins.ZeroLanguage.Gui;
 using Zero.Ide.Extensibility;
 
 namespace Zero.Ide.Addins.ZeroLanguage;

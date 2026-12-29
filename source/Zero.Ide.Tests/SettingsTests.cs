@@ -16,7 +16,7 @@ using Prism.Container.DryIoc;
 using Prism.Dialogs;
 using Prism.Ioc;
 using Zero.Ide.Addins;
-using Zero.Ide.Addins.ZeroLanguage;
+using Zero.Ide.Addins.ZeroLanguage.Gui;
 using Zero.Ide.Controls;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Models;

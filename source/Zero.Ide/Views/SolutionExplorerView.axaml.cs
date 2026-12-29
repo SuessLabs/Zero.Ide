@@ -53,6 +53,7 @@ public partial class SolutionExplorerView : UserControl
   }
 
   /// <summary>Maps Zero file extensions to the installer icons and supplies folder and document fallbacks.</summary>
+  /// <returns>A converter that returns a shared image for each file type.</returns>
   private static FuncValueConverter<string?, IImage> CreateFileIconConverter()
   {
     var bindings = Design.IsDesignMode ? new ProjectBindings([]) : AddinHost.Default.Workspaces.Bindings;
@@ -60,6 +61,7 @@ public partial class SolutionExplorerView : UserControl
     {
       [ProjectWorkspaceLoader.SolutionExtension] = LoadIcon("zero-solution"),
     };
+
     var projectIcon = LoadIcon("zero-project");
     foreach (var extension in bindings.ProjectExtensions)
       icons.Add(extension, projectIcon);
@@ -217,16 +219,19 @@ public partial class SolutionExplorerView : UserControl
   }
 
   /// <summary>Opens a double-clicked file while leaving filename editing and folder expansion to their own controls.</summary>
-  /// <param name="sender">The workspace tree receiving the double-tap gesture.</param>
+  /// <param name="sender">The row content or workspace tree receiving the gesture.</param>
   /// <param name="e">The double-tap event raised by the clicked item.</param>
   private void OnItemDoubleTapped(object? sender, TappedEventArgs e)
   {
     _lastClickedNode = null;
 
+    // Handle the row content before TreeViewItem consumes the gesture to expand a project.
+    var target = sender == WorkspaceTree ? WorkspaceTree.SelectedItem : (sender as Control)?.DataContext;
     if (DataContext is SolutionExplorerViewModel model &&
-        WorkspaceTree.SelectedItem is WorkspaceNode { IsRenaming: false } node &&
+        target is WorkspaceNode { IsRenaming: false } node &&
         model.CmdOpenItem.CanExecute(node))
     {
+      e.Handled = true;
       model.CmdOpenItem.Execute(node);
     }
   }

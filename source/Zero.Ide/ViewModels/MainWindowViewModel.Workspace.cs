@@ -825,7 +825,14 @@ public partial class MainWindowViewModel
     }
     else
     {
-      var project = await Task.Run(() => Workspaces.SaveProject(node.Path));
+      if (!await SavePendingProjectAsync(node.Path))
+        return;
+
+      // Rewriting a saved XML tab would invalidate its on-disk hash.
+      var project = FindSourceDocument(node.Path) is null
+        ? await Task.Run(() => Workspaces.SaveProject(node.Path))
+        : Workspaces.ReadProject(node.Path);
+
       if (!await SaveProjectSourcesAsync(project))
         return;
 
@@ -856,6 +863,15 @@ public partial class MainWindowViewModel
   private void SetStartupProject(ZeroProject? project, bool manifestOpen)
   {
     _startupProject = project;
+    BuildConfigurations = project is null ? BuildConstants.Configurations : new List<string>(project.Configurations.Keys);
+    if (!(project?.Configurations.ContainsKey(BuildConfiguration) ?? BuildConstants.IsSupportedConfiguration(BuildConfiguration)))
+      BuildConfiguration = BuildConstants.DebugConfiguration;
+
+    RaisePropertyChanged(nameof(BuildConfigurations));
+    RaisePropertyChanged(nameof(BuildConfiguration));
+    foreach (var document in Documents)
+      document.Editor.ProjectFormatting = FormattingFor(document.File?.TryGetLocalPath());
+
     _manifestOpen = manifestOpen;
     _intelliSenseEntry = null;
 
@@ -968,7 +984,7 @@ public partial class MainWindowViewModel
       if (document.File?.TryGetLocalPath() is { } path && ContainsWorkspaceFile(root, path))
         documents.Add(document);
 
-    if (!await ConfirmAndCloseDocumentsAsync(documents))
+    if (!await ConfirmAndCloseDocumentsAsync(documents, _properties.ToArray()))
       return false;
 
     SolutionExplorer.ClearWorkspace();

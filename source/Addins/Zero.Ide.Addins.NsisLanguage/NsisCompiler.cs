@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -15,11 +16,10 @@ public sealed class NsisCompiler : ICompilerProvider
   private const string MakeNsis = "makensis";
   private const string MakeNsisExe = $"{MakeNsis}.exe";
 
-  public Task<CompilerProviderResult> BuildAsync(
-    string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions options) =>
-    BuildAsync(compilerPath, sourcePath, configuration, cleanFirst);
+  public Task<CompilerProviderResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst) =>
+    BuildAsync(compilerPath, sourcePath, configuration, cleanFirst, null);
 
-  public async Task<CompilerProviderResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst)
+  public async Task<CompilerProviderResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions? options)
   {
     if (!NsisProjectBinding.IsScript(sourcePath) || !File.Exists(sourcePath))
       throw new FileNotFoundException($"Cannot find NSIS startup script '{sourcePath}'.");
@@ -48,7 +48,15 @@ public sealed class NsisCompiler : ICompilerProvider
       start.ArgumentList.Add("UTF8");
     }
 
-    start.ArgumentList.Add(windows ? "/V3" : "-V3");
+    var prefix = windows ? "/" : "-";
+    start.ArgumentList.Add(prefix + "V3");
+    if (options?.Properties.GetValueOrDefault("WarningsAsErrors") == "true")
+      start.ArgumentList.Add(prefix + "WX");
+
+    var defines = options?.Properties.GetValueOrDefault("Defines") ?? "";
+    foreach (var define in defines.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+      start.ArgumentList.Add(prefix + "D" + define);
+
     start.ArgumentList.Add(Path.GetFullPath(sourcePath));
 
     using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start makensis.");
