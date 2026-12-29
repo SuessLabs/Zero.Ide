@@ -12,6 +12,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <Configurations>Debug;DebugAddins;Release</Configurations>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -24,6 +25,13 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Excludes all satellite assemblies -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'DebugAddins'">
+    <DefineConstants>$(DefineConstants);DEBUG</DefineConstants>
+    <DebugSymbols>true</DebugSymbols>
+    <Optimize>false</Optimize>
+    <LiteAddinsProject Condition="'$(LiteAddinsProject)' == ''">$(MSBuildThisFileDirectory)../libs/Lite.Addins/source/Lite.Addins/Lite.Addins.csproj</LiteAddinsProject>
   </PropertyGroup>
 
   <PropertyGroup>

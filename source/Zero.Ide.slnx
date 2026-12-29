@@ -1,4 +1,9 @@
 <Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="DebugAddins" />
+    <BuildType Name="Release" />
+  </Configurations>
   <Project Path="Zero.Ide/Zero.Ide.csproj" />
   <Project Path="Zero.Ide.Core/Zero.Ide.Core.csproj" Id="5a98a2e1-0363-4f6b-b14a-0c38b8dd04bb" />
   <Project Path="Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
@@ -24,11 +29,29 @@
     <Project Path="Addins/Zero.Ide.Addins.ZeroLanguage/Zero.Ide.Addins.ZeroLanguage.csproj" />
   </Folder>
   <Folder Name="/Dependencies/">
-    <Project Path="../libs/ZeroCompiler/source/Zero/Zero.csproj" />
-    <Project Path="../libs/ZeroCompiler/source/Zero.Dbg/Zero.Dbg.csproj" />
-    <Project Path="../libs/ZeroCompiler/source/Zero.Dbg.WinPe/Zero.Dbg.WinPe.csproj" />
-    <Project Path="../libs/Lite.Addins/Lite.Addins/Lite.Addins.csproj" />
-    <Project Path="../libs/Lite.Addins/Lite.Addins.CecilReflector/Lite.Addins.CecilReflector.csproj" />
-    <Project Path="../libs/Lite.Addins/Lite.Addins.Setup/Lite.Addins.Setup.csproj" />
+    <Project Path="../libs/ZeroCompiler/source/Zero/Zero.csproj">
+      <BuildType Solution="DebugAddins|*" Project="Debug" />
+    </Project>
+    <Project Path="../libs/ZeroCompiler/source/Zero.Dbg/Zero.Dbg.csproj">
+      <BuildType Solution="DebugAddins|*" Project="Debug" />
+    </Project>
+    <Project Path="../libs/ZeroCompiler/source/Zero.Dbg.WinPe/Zero.Dbg.WinPe.csproj">
+      <BuildType Solution="DebugAddins|*" Project="Debug" />
+    </Project>
+    <Project Path="../libs/Lite.Addins/source/Lite.Addins/Lite.Addins.csproj">
+      <BuildType Solution="DebugAddins|*" Project="Debug" />
+      <Build Solution="Debug|*" Project="false" />
+      <Build Solution="Release|*" Project="false" />
+    </Project>
+    <Project Path="../libs/Lite.Addins/source/Lite.Addins.CecilReflector/Lite.Addins.CecilReflector.csproj">
+      <BuildType Solution="DebugAddins|*" Project="Debug" />
+      <Build Solution="Debug|*" Project="false" />
+      <Build Solution="Release|*" Project="false" />
+    </Project>
+    <Project Path="../libs/Lite.Addins/source/Lite.Addins.Setup/Lite.Addins.Setup.csproj">
+      <BuildType Solution="DebugAddins|*" Project="Debug" />
+      <Build Solution="Debug|*" Project="false" />
+      <Build Solution="Release|*" Project="false" />
+    </Project>
   </Folder>
 </Solution>
