@@ -136,7 +136,7 @@ For AXAML, replace the body of `CreatePage()` with `return new ListingView { Dat
 
 ## Code formatters
 
-Register a public `ICodeFormatter` class independently of the properties page.
+Register a public `ICodeFormatter` class independently of the properties page. See the [code formatter guide](ide-addins--code-formatters.md) for the SDK reference, defaults, and Zero Assembly and NSIS examples.
 
 ```xml
 <Extension path="/Zero/Ide/CodeFormatters">
@@ -157,4 +157,4 @@ public sealed class ExampleFormatter : WhitespaceFormatter
 }
 ```
 
-**Edit > Format Document** uses the first matching provider. Implement `string Format(string text, CodeFormattingOptions options)` directly on an `ICodeFormatter` for language-specific transformations. The supplied whitespace formatter normalizes leading indentation, optionally trims trailing spaces and tabs, and supports Preserve, LF or CRLF. It preserves tabs inside operands and whether the file ends in a newline. The column guide is visual. The formatter does not wrap instructions. Save the edited source separately.
+**Edit > Format Document** uses the first matching provider. The supplied whitespace formatter normalizes leading indentation, optionally trims trailing spaces and tabs, and supports Preserve, LF, CRLF, and CR. Save the edited source separately.
