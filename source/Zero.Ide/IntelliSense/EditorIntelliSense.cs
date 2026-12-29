@@ -12,7 +12,7 @@ using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Highlighting;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Editor;
 
 namespace Zero.Ide.IntelliSense;
 

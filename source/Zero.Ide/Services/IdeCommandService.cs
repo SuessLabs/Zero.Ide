@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Prism.Commands;
 using Zero.Ide.Addins;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Commands;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Services;
@@ -45,7 +46,7 @@ internal sealed class IdeCommandService(MainWindowViewModel shell) : IIdeCommand
     [IdeCommandId.Rebuild] = shell.CmdRebuild,
     [IdeCommandId.Clean] = shell.CmdClean,
     [IdeCommandId.BuildAndRun] = shell.CmdBuildAndRun,
-    [IdeCommandId.Start] = shell.CmdStart,
+    [IdeCommandId.DebugStart] = shell.CmdStart,
     [IdeCommandId.DebugContinue] = shell.CmdDebugContinue,
     [IdeCommandId.DebugPlayPause] = shell.CmdDebugPlayPause,
     [IdeCommandId.DebugStepOver] = shell.CmdDebugStepOver,
@@ -56,8 +57,8 @@ internal sealed class IdeCommandService(MainWindowViewModel shell) : IIdeCommand
     [IdeCommandId.ThemeDark] = shell.CmdThemeDark,
     [IdeCommandId.ThemeLight] = shell.CmdThemeLight,
     [IdeCommandId.ThemeSystem] = shell.CmdThemeSystem,
-    [IdeCommandId.About] = shell.CmdAbout,
-    [IdeCommandId.CheckForUpdates] = shell.CmdCheckForUpdates,
+    [IdeCommandId.HelpAbout] = shell.CmdAbout,
+    [IdeCommandId.HelpCheckForUpdates] = shell.CmdCheckForUpdates,
   };
 
   /// <summary>Checks whether a command can run with the supplied parameter.</summary>

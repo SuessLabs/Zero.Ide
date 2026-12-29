@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Options;
 
 namespace Zero.Ide.Addins.ZeroLanguage.Gui;
 

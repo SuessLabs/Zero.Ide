@@ -18,7 +18,7 @@ using Prism.Ioc;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.ZeroLanguage.Gui;
 using Zero.Ide.Controls;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Options;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.Themes;

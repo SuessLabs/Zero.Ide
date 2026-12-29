@@ -3,7 +3,7 @@
 
 using System.Collections.Generic;
 using System.Globalization;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Options;
 
 namespace Zero.Ide.Addins.Pomodoro;
 

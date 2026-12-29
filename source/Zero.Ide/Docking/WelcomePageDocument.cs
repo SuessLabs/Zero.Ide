@@ -7,7 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Dock.Model.Mvvm.Controls;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Commands;
+using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 

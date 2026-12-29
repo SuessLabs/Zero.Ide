@@ -29,32 +29,33 @@ Reusable implementations belong in the SDK when they directly help authors imple
 
 Keep the add-in registry, Lite.Addins extension nodes, application view models, persistence services, and build state machines in the host. Keep compiler-specific switches, language grammars, templates, and tool discovery in the relevant add-in. A utility shared only by host components can stay internal to the host.
 
-## Recommended namespaces
+## SDK namespaces
 
-The table describes a proposed organization within the existing SDK assembly. Today most contracts live in `Zero.Ide.Extensibility`. The [Dialogs](Dialogs/) and [Formatting](Formatting/) namespaces already exist. Use the namespace declared in each source file when writing an add-in against the current SDK.
+All contracts ship in the `Zero.Ide.Extensibility` assembly. Import the namespaces for the features your add-in implements. Each public type has its own file in the matching folder.
 
-Each suffix below follows `Zero.Ide.Extensibility`.
-
-| Namespace | Public API it should contain |
+| Namespace | Public types |
 | --- | --- |
-| Root | Shared entry points such as `IIdeExtensionContext` and `IIdeContextAware` |
-| `.Build` | Compiler contracts, project build inputs, results, and `IdeBuildCompletedEvent` |
-| `.Commands` | `IIdeCommand`, `IIdeCommandService`, and `IdeCommandId` |
-| `.Dialogs` | Property page contracts, project context, form helpers, and reusable page base classes |
-| `.Editor` | Syntax bundles, IntelliSense queries and results, and change tracking contracts |
-| `.Formatting` | Formatter interface, formatting options, and reusable whitespace formatter |
-| `.Options` | Global add-in settings, options page providers, and option descriptions |
-| `.Projects` | Project bindings, startup declarations, and file type descriptors |
-| `.Welcome` | Welcome Page and news provider contracts and their data models |
-| `.Workbench` | Add-in-facing text panels, tree items, actions, and diff models |
+| `Zero.Ide.Extensibility` | [`IIdeContextAware`](IIdeContextAware.cs), [`IIdeExtensionContext`](IIdeExtensionContext.cs) |
+| `Zero.Ide.Extensibility.Build` | [`BuildConstants`](Build/BuildConstants.cs), [`CompilerProviderResult`](Build/CompilerProviderResult.cs), [`ICompilerProvider`](Build/ICompilerProvider.cs), [`IdeBuildCompletedEvent`](Build/IdeBuildCompletedEvent.cs), [`ProjectBuildOptions`](Build/ProjectBuildOptions.cs) |
+| `Zero.Ide.Extensibility.Commands` | [`IdeCommandId`](Commands/IdeCommandId.cs), [`IIdeCommand`](Commands/IIdeCommand.cs), [`IIdeCommandService`](Commands/IIdeCommandService.cs) |
+| `Zero.Ide.Extensibility.Dialogs` | [`IProjectPropertiesPageProvider`](Dialogs/IProjectPropertiesPageProvider.cs), [`IPropertiesPage`](Dialogs/IPropertiesPage.cs), [`ProjectFormPage`](Dialogs/ProjectFormPage.cs), [`ProjectPropertiesContext`](Dialogs/ProjectPropertiesContext.cs), [`ProjectPropertiesPage`](Dialogs/ProjectPropertiesPage.cs), [`PropertiesPage`](Dialogs/PropertiesPage.cs), [`PropertyField`](Dialogs/PropertyField.cs), [`StartupPropertiesPage`](Dialogs/StartupPropertiesPage.cs) |
+| `Zero.Ide.Extensibility.Editor` | [`EditorChangeRange`](Editor/EditorChangeRange.cs), [`EditorChangeStageActions`](Editor/EditorChangeStageActions.cs), [`EditorCompletionItem`](Editor/EditorCompletionItem.cs), [`EditorCompletionList`](Editor/EditorCompletionList.cs), [`EditorIntelliSenseQuery`](Editor/EditorIntelliSenseQuery.cs), [`EditorLineSpan`](Editor/EditorLineSpan.cs), [`IEditorChangeBaselineProvider`](Editor/IEditorChangeBaselineProvider.cs), [`IEditorChangeStageProvider`](Editor/IEditorChangeStageProvider.cs), [`IEditorIntelliSenseProvider`](Editor/IEditorIntelliSenseProvider.cs), [`IEditorSyntaxBundle`](Editor/IEditorSyntaxBundle.cs), [`XshdSyntaxBundle`](Editor/XshdSyntaxBundle.cs) |
+| `Zero.Ide.Extensibility.Formatting` | [`CodeFormattingOptions`](Formatting/CodeFormattingOptions.cs), [`ICodeFormatter`](Formatting/ICodeFormatter.cs), [`WhitespaceFormatter`](Formatting/WhitespaceFormatter.cs) |
+| `Zero.Ide.Extensibility.Options` | [`IAddinOptionsConsumer`](Options/IAddinOptionsConsumer.cs), [`IdeOption`](Options/IdeOption.cs), [`IOptionsPageProvider`](Options/IOptionsPageProvider.cs), [`ToolsOptionsCategory`](Options/ToolsOptionsCategory.cs) |
+| `Zero.Ide.Extensibility.Projects` | [`IProjectBinding`](Projects/IProjectBinding.cs), [`ProjectEntry`](Projects/ProjectEntry.cs), [`ProjectFileType`](Projects/ProjectFileType.cs) |
+| `Zero.Ide.Extensibility.Welcome` | [`IdeNewsArticle`](Welcome/IdeNewsArticle.cs), [`IdeWelcomeNews`](Welcome/IdeWelcomeNews.cs), [`IdeWelcomePage`](Welcome/IdeWelcomePage.cs), [`IWelcomeNewsProvider`](Welcome/IWelcomeNewsProvider.cs), [`IWelcomePageProvider`](Welcome/IWelcomePageProvider.cs) |
+| `Zero.Ide.Extensibility.Workbench` | [`IdeDiff`](Workbench/IdeDiff.cs), [`IdeDiffRow`](Workbench/IdeDiffRow.cs), [`IdeTreeItem`](Workbench/IdeTreeItem.cs), [`IdeTreeItemAction`](Workbench/IdeTreeItemAction.cs), [`IdeTreePanelInput`](Workbench/IdeTreePanelInput.cs), [`IIdeTextPanel`](Workbench/IIdeTextPanel.cs), [`IIdeTreePanel`](Workbench/IIdeTreePanel.cs) |
 
-Prefer one public type per file and match the folder to its namespace. Keep records close to the contracts that consume them. Introduce a namespace when a public extension needs it. For example, a future debugger SDK could expose a session interface while the IDE retains the debugger window and a debugger add-in implements the session.
+Keep records close to the contracts that consume them. Introduce a namespace when a public extension needs it. For example, a future debugger SDK could expose a session interface while the IDE retains the debugger window and a debugger add-in implements the session.
 
-### Compatibility when moving types
+### Migrating an existing add-in
 
-Moving a file while retaining its declared namespace preserves the type name. Changing a public namespace changes the type identity and can break compiled add-ins. Plan such moves as SDK migrations, update consumers and examples, and test existing add-ins against the new host.
+This namespace change affects compiled add-ins. Update imports using the table above and rebuild against the SDK distributed with the target IDE. The project reference stays the same.
 
-Check manifest paths as well as C# references. For example, `/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider` embeds the interface name. Renaming that interface requires a compatibility plan for the host and registered providers. Explicit paths such as `/Zero/Ide/CodeFormatters` can stay stable when implementation classes move, provided their manifest class names are updated.
+* Keep `using Zero.Ide.Extensibility;` for the shared context. Add `using Zero.Ide.Extensibility.Commands;` for commands and `using Zero.Ide.Extensibility.Workbench;` for panels and diff models.
+* Import `Zero.Ide.Extensibility.Build` for `BuildConstants`, previously in `Zero.Ide.Models`. The Dialogs and Formatting namespaces are unchanged.
+* Update Avalonia XML namespace declarations when a data template uses a moved type. For example, use `xmlns:sdk="using:Zero.Ide.Extensibility.Workbench"` for `sdk:IdeTreeItem`.
+* Welcome Page providers must register at `/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.Welcome.IWelcomePageProvider`. This path includes the interface name. Other extension paths and provider IDs remain unchanged.
 
 ## Distributing the SDK
 
@@ -66,11 +67,19 @@ To build a local package from the repository root, run the following command.
 dotnet pack source/Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj -c Release -o output/sdk-packages
 ```
 
-For an external add-in, configure a NuGet source containing the package, then reference a version compatible with the target IDE. For local development, the output directory above can serve as that source. The SDK currently targets `net10.0` and depends on Avalonia. Check the package dependencies against the host when choosing a version.
+For an external add-in, configure the output directory above as a local NuGet source and keep a source for Avalonia and its dependencies available. In the add-in project, reference the package version you built. For example, if the package version is `0.5.1.48`, use the following reference.
+
+```xml
+<ItemGroup>
+  <PackageReference Include="Zero.Ide.Extensibility" Version="0.5.1.48" />
+</ItemGroup>
+```
+
+The package includes this README and the SDK's XML documentation alongside the `net10.0` assembly for editor tooltips. Check the package's Avalonia dependency against the target host before deployment.
 
 ### Before a public release
 
-* Include package metadata, a package README, license information, and XML documentation for IDE tooltips.
+* Inspect the package metadata, README, license information, and XML documentation in the generated archive.
 * Publish the supported IDE, SDK, .NET, and Avalonia versions together. Distinguish the NuGet package version from the host dependency version in an add-in manifest.
 * Build a sample outside this repository using only the package reference. Load it into the target IDE and verify that it uses the host's shared SDK and Avalonia assemblies. Avoid shipping duplicate copies of host-provided assemblies in the installed add-in.
 * Test compatibility with previously released add-ins before changing existing interfaces, public type names, or extension paths.

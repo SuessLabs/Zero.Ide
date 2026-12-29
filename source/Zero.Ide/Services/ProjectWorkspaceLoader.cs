@@ -7,7 +7,7 @@ using System.IO;
 using System.Xml;
 using System.Xml.Linq;
 using Zero.Ide.Addins;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Models;
 using Zero.Ide.Templates;

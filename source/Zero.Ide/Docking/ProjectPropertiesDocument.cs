@@ -9,9 +9,8 @@ using System.Xml.Linq;
 using Avalonia.Controls;
 using Dock.Model.Mvvm.Controls;
 using Prism.Commands;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Dialogs;
-using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 

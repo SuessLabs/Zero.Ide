@@ -2,7 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System.Xml.Linq;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Editor;
 
 namespace Zero.Ide.Addins.NsisLanguage;
 

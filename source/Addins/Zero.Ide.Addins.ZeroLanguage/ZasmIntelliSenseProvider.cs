@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Editor;
 
 namespace Zero.Ide.Addins.ZeroLanguage;
 

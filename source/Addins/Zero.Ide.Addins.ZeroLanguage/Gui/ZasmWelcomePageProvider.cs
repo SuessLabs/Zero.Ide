@@ -1,7 +1,7 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Welcome;
 
 namespace Zero.Ide.Addins.ZeroLanguage.Gui;
 

@@ -3,6 +3,7 @@
 
 namespace Zero.Ide.Extensibility.Formatting;
 
+/// <summary>Formats the complete editor text for supported file extensions.</summary>
 public interface ICodeFormatter
 {
   /// <summary>Formats the specified text using the provided code formatting options.</summary>
@@ -11,5 +12,8 @@ public interface ICodeFormatter
   /// <returns>A formatted string based on the input text and formatting options.</returns>
   string Format(string text, CodeFormattingOptions options);
 
+  /// <summary>Checks whether this provider can format a file type.</summary>
+  /// <param name="extension">The filename suffix including the leading dot, or an empty string.</param>
+  /// <returns>True if the provider handles this extension.</returns>
   bool Supports(string extension);
 }

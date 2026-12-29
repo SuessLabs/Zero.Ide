@@ -9,6 +9,10 @@ namespace Zero.Ide.Extensibility.Formatting;
 /// <summary>Normalizes leading indentation and line endings without rewriting instruction operands.</summary>
 public abstract class WhitespaceFormatter : ICodeFormatter
 {
+  /// <summary>Normalizes indentation, trailing whitespace, and existing line separators.</summary>
+  /// <param name="text">The full source text to format.</param>
+  /// <param name="options">The effective indentation, trimming, and line-ending settings.</param>
+  /// <returns>The formatted source with interior whitespace and final newline presence preserved.</returns>
   public string Format(string text, CodeFormattingOptions options)
   {
     var result = new StringBuilder(text.Length);
@@ -57,5 +61,8 @@ public abstract class WhitespaceFormatter : ICodeFormatter
     return result.ToString();
   }
 
+  /// <summary>Checks whether the language provider handles a file type.</summary>
+  /// <param name="extension">The filename suffix including the leading dot, or an empty string.</param>
+  /// <returns>True if the provider formats this extension.</returns>
   public abstract bool Supports(string extension);
 }

@@ -2,10 +2,9 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 
-namespace Zero.Ide.Extensibility;
+namespace Zero.Ide.Extensibility.Build;
 
 /// <summary>Implements compilation and artifact cleanup for a toolchain contributed to the IDE.</summary>
 public interface ICompilerProvider
@@ -33,23 +32,9 @@ public interface ICompilerProvider
   /// <param name="configuration">The configuration whose artifacts should be removed.</param>
   void Clean(string sourcePath, string configuration);
 
+  /// <summary>Removes artifacts for the selected project build, including custom output locations.</summary>
+  /// <param name="sourcePath">Absolute path to the startup source.</param>
+  /// <param name="configuration">Name of the configuration to clean.</param>
+  /// <param name="options">Project settings used to determine the generated paths.</param>
   void Clean(string sourcePath, string configuration, ProjectBuildOptions options) => Clean(sourcePath, configuration);
 }
-
-/// <summary>Contains build options from a Zero project file.</summary>
-/// <param name="IncludeDirectories">Absolute include directories in search order.</param>
-/// <param name="EntryPoint">The optional assembly label to execute when the program starts.</param>
-public sealed record ProjectBuildOptions(IReadOnlyList<string> IncludeDirectories, string? EntryPoint)
-{
-  public IReadOnlyDictionary<string, string> Properties { get; init; } = new Dictionary<string, string>();
-  public bool? DebugSymbols { get; init; }
-  public string? WorkingDirectory { get; init; }
-  public string Arguments { get; init; } = "";
-  public IReadOnlyDictionary<string, string> EnvironmentVariables { get; init; } = new Dictionary<string, string>();
-}
-
-/// <summary>Contains the result of a compiler provider's build.</summary>
-/// <param name="ExitCode">The compiler exit code, where zero indicates success.</param>
-/// <param name="Output">The diagnostics to display in the IDE.</param>
-/// <param name="OutputPath">The executable path used by the IDE to launch a successful build.</param>
-public sealed record CompilerProviderResult(int ExitCode, string Output, string OutputPath);

@@ -10,7 +10,8 @@ using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.Mvvm;
 using Dock.Model.Mvvm.Controls;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Welcome;
+using Zero.Ide.Extensibility.Workbench;
 using Zero.Ide.Input;
 using Zero.Ide.ViewModels;
 

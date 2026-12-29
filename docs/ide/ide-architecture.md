@@ -43,7 +43,7 @@ The future milestone aims for the following features, but have not been placed y
 
 ## IDE Extensibility Structure
 
-The Zero IDE provides an SDK  so that you can extend and help it grow via the `Zero.Ide.Extensibility` project.
+The [Zero.Ide.Extensibility SDK](../../source/Zero.Ide.Extensibility/readme.md#sdk-namespaces) groups public add-in contracts by feature within one assembly. The root namespace exposes `IIdeExtensionContext` and `IIdeContextAware`.
 
 ```text
                   Zero.Ide.Extensibility

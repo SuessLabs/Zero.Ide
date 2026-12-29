@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Generic;
 using Prism.Commands;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Workbench;
 
 namespace Zero.Ide.Docking;
 

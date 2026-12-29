@@ -2,7 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using Dock.Model.Mvvm.Controls;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Workbench;
 
 namespace Zero.Ide.Docking;
 

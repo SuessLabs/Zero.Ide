@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Zero.Ide.Extensibility;
+namespace Zero.Ide.Extensibility.Options;
 
 /// <summary>Stable parent keys for <see cref="IOptionsPageProvider.ParentCategory"/> and Options navigation.</summary>
 public static class ToolsOptionsCategory

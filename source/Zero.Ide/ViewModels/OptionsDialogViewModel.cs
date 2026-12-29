@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using Prism.Commands;
 using Prism.Dialogs;
 using Zero.Ide.Addins;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Options;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels.Options;
 

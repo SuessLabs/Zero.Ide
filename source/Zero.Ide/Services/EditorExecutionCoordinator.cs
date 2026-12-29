@@ -9,8 +9,8 @@ using System.Threading.Tasks;
 using Lite.StateMachine;
 using Zero.Ide.Addins;
 using Zero.Ide.Events;
-using Zero.Ide.Extensibility;
-using Zero.Ide.Models;
+using Zero.Ide.Extensibility.Build;
+using Zero.Ide.Extensibility.Projects;
 
 namespace Zero.Ide.Services;
 

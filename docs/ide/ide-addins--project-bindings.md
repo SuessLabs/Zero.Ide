@@ -1,6 +1,6 @@
 # Project bindings
 
-A project binding tells Zero IDE how to read a project file and which source files a compiler accepts. Implement [IProjectBinding](../../source/Zero.Ide.Extensibility/IProjectBinding.cs) when adding a project format. To add settings to an existing format, register a [Project Properties page](ide-addins--project-config.md) instead.
+A project binding tells Zero IDE how to read a project file and which source files a compiler accepts. Implement [IProjectBinding](../../source/Zero.Ide.Extensibility/Projects/IProjectBinding.cs) when adding a project format. To add settings to an existing format, register a [Project Properties page](ide-addins--project-config.md) instead.
 
 ## Registration
 
@@ -20,7 +20,7 @@ The [Zero Language manifest](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/Ze
 ```
 
 * `ProjectBinding.id` identifies the contribution. Give it a unique, stable value.
-* `ProjectBinding.class` names a public implementation of `Zero.Ide.Extensibility.IProjectBinding` in the add-in's imported assembly. Provide a public parameterless constructor so Lite.Addins can create it.
+* `ProjectBinding.class` names a public implementation of `Zero.Ide.Extensibility.Projects.IProjectBinding` in the add-in's imported assembly. Provide a public parameterless constructor so Lite.Addins can create it.
 * The binding's `CompilerId` must match the **compiler provider's** `id`. Here it returns `Zero.Ide.Compiler.Zero`. The binding and compiler are registered separately.
 
 ## How the IDE chooses a compiler
@@ -94,7 +94,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml.Linq;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Projects;
 
 namespace Example;
 

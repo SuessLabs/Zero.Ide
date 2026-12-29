@@ -17,6 +17,7 @@ public abstract class ProjectFormPage : ProjectPropertiesPage
   private readonly List<Control> _controls = [];
   private readonly Dictionary<string, PropertyField> _fields = new(StringComparer.Ordinal);
 
+  /// <summary>Gets the editable field models indexed by their registration keys.</summary>
   public IReadOnlyDictionary<string, PropertyField> Fields => _fields;
 
   /// <summary>Builds the property form from the registered controls.</summary>
@@ -63,8 +64,14 @@ public abstract class ProjectFormPage : ProjectPropertiesPage
     AddInput(label, input);
   }
 
+  /// <summary>Adds wrapped explanatory text to the form.</summary>
+  /// <param name="text">The message displayed on the page.</param>
   protected void Note(string text) => _controls.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
 
+  /// <summary>Adds a checkbox bound to a Boolean field.</summary>
+  /// <param name="key">The unique field key on this page.</param>
+  /// <param name="label">The caption shown beside the checkbox.</param>
+  /// <param name="value">The initial checked state.</param>
   protected void Switch(string key, string label, bool value)
   {
     var field = AddField(key, value ? "true" : "false");
@@ -73,14 +80,23 @@ public abstract class ProjectFormPage : ProjectPropertiesPage
     _controls.Add(input);
   }
 
+  /// <summary>Reads the current text of a registered field.</summary>
+  /// <param name="key">The field key supplied during initialization.</param>
+  /// <returns>The current field value as a string.</returns>
   protected string Value(string key) => _fields[key].Value;
 
+  /// <summary>Writes field values as XML attributes and removes attributes for empty values.</summary>
+  /// <param name="element">The draft element to update.</param>
   protected void WriteFields(XElement element)
   {
     foreach (var pair in _fields)
       element.SetAttributeValue(pair.Key, pair.Value.Value.Length == 0 ? null : pair.Value.Value);
   }
 
+  /// <summary>Registers a field and connects edits to the project's change notification.</summary>
+  /// <param name="key">Unique identifier within the page.</param>
+  /// <param name="value">Initial text for the new field.</param>
+  /// <returns>The field model to bind to an input control.</returns>
   private PropertyField AddField(string key, string value)
   {
     var field = new PropertyField(value, Context.MarkChanged);

@@ -22,6 +22,8 @@ using Zero.Ide.Addins;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Commands;
+using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;
 using Zero.Ide.Templates;
 using Zero.Ide.Tests.Helpers;
@@ -36,6 +38,31 @@ namespace Zero.Ide.Tests.AddinIntegration;
 public class AddinIntegrationTests
 {
   public TestContext TestContext { get; set; }
+
+  /// <summary>Checks that the host discovers the sample provider through the SDK interface's full type name.</summary>
+  [TestMethod]
+  public void WelcomePageProviderUsesSdkTypePath()
+  {
+    using var fixture = new TemporaryDirectory();
+    var packages = Directory.CreateDirectory(Path.Combine(fixture.Path, "packages"));
+    var path = $"/Zero/Ide/TypeExtensions/{typeof(IWelcomePageProvider).FullName}";
+    Assert.AreEqual(AddinPath.IdeWelcomePageProviders, path);
+    File.WriteAllText(Path.Combine(packages.FullName, "Welcome.addin.xml"), $"""
+      <Addin id="Zero.Ide.Tests.Welcome" version="1.0">
+        <Dependencies>
+          <Addin id="Zero.Ide" version="1.0" />
+          <Addin id="Zero.Ide.Addins.Sample" version="1.0" />
+        </Dependencies>
+        <Extension path="{path}">
+          <Type id="Example.Welcome" class="Zero.Ide.Addins.Sample.WelcomePageProvider" />
+        </Extension>
+      </Addin>
+      """);
+
+    using var host = new AddinHost();
+    host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, packages.FullName);
+    Assert.AreEqual("Welcome Page overridden with the Sample Add-in", host.CreateWelcomePage()?.Heading);
+  }
 
   /// <summary>Loads the sample through the real registry and checks the rendered dock panel after a Lite.EventIPC notification.</summary>
   [TestMethod]
@@ -525,7 +552,7 @@ public class AddinIntegrationTests
     Assert.AreSame(shell.Commands, commands);
 
     Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.Save));
-    Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.Start));
+    Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.DebugStart));
     Assert.IsFalse(commands.Execute("Missing.Command"));
     Assert.IsFalse(commands.CanExecute(IdeCommandId.DebugStop));
     Assert.IsFalse(commands.Execute(IdeCommandId.DebugStop));

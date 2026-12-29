@@ -3,9 +3,9 @@
 
 using System;
 using System.IO;
-using Zero.Ide.Extensibility;
 using Zero.Ide.Extensibility.Dialogs;
 using Zero.Ide.Extensibility.Formatting;
+using Zero.Ide.Extensibility.Projects;
 
 namespace Zero.Ide.Addins.NsisLanguage.Gui;
 

@@ -90,7 +90,7 @@ Reference `Zero.Ide.Extensibility` and Avalonia. In the add-in manifest, give ea
 using System;
 using Avalonia.Controls;
 using Avalonia.Data;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Dialogs;
 
 namespace Example;
 

@@ -9,6 +9,7 @@ using Avalonia.Platform.Storage;
 using Prism.Commands;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
+using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.Templates;

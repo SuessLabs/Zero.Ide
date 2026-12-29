@@ -182,7 +182,7 @@ For example, save this grammar as `Note.xshd` for the `.note` files mentioned ab
 ### Connect the grammar to Zero IDE
 
 1. Add `<EmbeddedResource Include="Note.xshd" />` to an `ItemGroup` in the language add-in project. Keep the grammar at the project root when the provider uses the root namespace.
-2. Derive a provider from [XshdSyntaxBundle](../../source/Zero.Ide.Extensibility/XshdSyntaxBundle.cs) and pass `"Note.xshd"` and `".note"` to the base constructor. Register the provider in the manifest using the [embedded XSHD example](ide-addins.md#embedded-xshd-grammars).
+2. Derive a provider from [XshdSyntaxBundle](../../source/Zero.Ide.Extensibility/Editor/XshdSyntaxBundle.cs) and pass `"Note.xshd"` and `".note"` to the base constructor. Register the provider in the manifest using the [embedded XSHD example](ide-addins.md#embedded-xshd-grammars).
 3. Rebuild the add-in, restart the IDE, and open a `.note` file. Try `todo 42 // DONE`. The editor should highlight `todo` as an instruction, `42` as a number, and the entire `// DONE` suffix as a comment. Check both light and dark themes.
 
 `XshdSyntaxBundle` loads the embedded XML, checks the namespace, runs `ConfigureSyntax`, and applies light-theme colors when requested. [EditorHighlighting](../../source/Zero.Ide/Highlighting/EditorHighlighting.cs) passes the resulting reader to AvaloniaEdit and caches the definition for each bundle and theme.

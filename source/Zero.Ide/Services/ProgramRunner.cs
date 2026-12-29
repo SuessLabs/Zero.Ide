@@ -7,6 +7,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Zero.Compilation;
 using Zero.Ide.Events;
+using Zero.Ide.Extensibility.Build;
 
 namespace Zero.Ide.Services;
 
@@ -20,7 +21,7 @@ public sealed class ProgramRunner(IIdeEventService? events = null) : IProgramRun
   public void Run(string executablePath, string workingDirectory)
     => RunConfigured(executablePath, workingDirectory, false, null);
 
-  public void RunConfigured(string executablePath, string workingDirectory, bool installer, Extensibility.ProjectBuildOptions? options)
+  public void RunConfigured(string executablePath, string workingDirectory, bool installer, ProjectBuildOptions? options)
   {
     if (installer)
     {
@@ -68,7 +69,7 @@ public sealed class ProgramRunner(IIdeEventService? events = null) : IProgramRun
     }
   }
 
-  private void Start(string executablePath, string workingDirectory, bool useShell, Extensibility.ProjectBuildOptions? options)
+  private void Start(string executablePath, string workingDirectory, bool useShell, ProjectBuildOptions? options)
   {
     var start = new ProcessStartInfo(executablePath)
     {

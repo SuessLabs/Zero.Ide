@@ -21,7 +21,7 @@ using Zero.Compilation;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.ZeroLanguage;
 using Zero.Ide.Docking;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Editor;
 using Zero.Ide.Highlighting;
 using Zero.Ide.IntelliSense;
 using Zero.Ide.ViewModels;

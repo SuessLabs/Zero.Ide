@@ -1,6 +1,6 @@
 # Compiler providers
 
-Register a compiler under `/Zero/Ide/CompilerProviders` to handle Build, Rebuild, and Clean for a language. Implement [ICompilerProvider](../../source/Zero.Ide.Extensibility/ICompilerProvider.cs) in the add-in assembly. The IDE handles saving files, reporting build progress, and launching the result for Run or Debug.
+Register a compiler under `/Zero/Ide/CompilerProviders` to handle Build, Rebuild, and Clean for a language. Implement [ICompilerProvider](../../source/Zero.Ide.Extensibility/Build/ICompilerProvider.cs) in the add-in assembly. The IDE handles saving files, reporting build progress, and launching the result for Run or Debug.
 
 ## How the IDE selects a provider
 

@@ -17,7 +17,7 @@ using Prism.Dialogs;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.WelcomeNews;
 using Zero.Ide.Docking;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 using Zero.Ide.ViewModels.Options;

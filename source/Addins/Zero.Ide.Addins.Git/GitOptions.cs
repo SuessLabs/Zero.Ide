@@ -2,7 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System.Collections.Generic;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Options;
 
 namespace Zero.Ide.Addins.Git;
 

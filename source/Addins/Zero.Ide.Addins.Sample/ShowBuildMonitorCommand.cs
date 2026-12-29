@@ -4,6 +4,9 @@
 using System;
 using System.IO;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Build;
+using Zero.Ide.Extensibility.Commands;
+using Zero.Ide.Extensibility.Workbench;
 
 namespace Zero.Ide.Addins.Sample;
 

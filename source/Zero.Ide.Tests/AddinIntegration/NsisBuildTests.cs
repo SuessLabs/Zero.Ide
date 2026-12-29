@@ -13,7 +13,7 @@ using AvaloniaEdit.Highlighting;
 using Moq;
 using Prism.Commands;
 using Zero.Ide.Addins;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Highlighting;
 using Zero.Ide.Models;
 using Zero.Ide.Services;

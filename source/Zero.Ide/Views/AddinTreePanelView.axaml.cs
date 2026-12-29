@@ -6,7 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Workbench;
 
 namespace Zero.Ide.Views;
 
