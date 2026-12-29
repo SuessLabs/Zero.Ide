@@ -55,8 +55,9 @@ x86/
 !/source/Zero/Targets/X64/
 !/source/Zero/Targets/X64/**
 build/
-# Public compiler contracts are SDK source files.
+# Compiler contracts and host services are source files.
 !/source/Zero.Ide.Extensibility/Build/
+!/source/Zero.Ide/Services/Build/
 bld/
 [Bb]in/
 [Oo]bj/

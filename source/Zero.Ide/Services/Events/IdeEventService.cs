@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 using Lite.EventIpc;
 using Zero.Ide.Events;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Services.Events;
 
 /// <summary>Isolates Lite.EventIPC subscribers with bounded, ordered queues so extensions cannot stall UI or workflow transitions.</summary>
 public sealed class IdeEventService : IIdeEventService

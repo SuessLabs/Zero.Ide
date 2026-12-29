@@ -17,7 +17,7 @@ using Avalonia.VisualTree;
 using Moq;
 using Prism.Dialogs;
 using Zero.Ide.Models;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
 using Zero.Ide.ViewModels;
 using Zero.Ide.ViewModels.Editor;
 using Zero.Ide.ViewModels.Workspace;

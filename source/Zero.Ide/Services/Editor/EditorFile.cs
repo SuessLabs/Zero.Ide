@@ -8,10 +8,14 @@ using System.Text;
 using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Services.Editor;
 
+/// <summary>Reads editor snapshots and checks for conflicting disk changes before replacing files.</summary>
 internal static class EditorFile
 {
+  /// <summary>Reads a storage file and detects its text encoding.</summary>
+  /// <param name="file">Storage file to read.</param>
+  /// <returns>The decoded text, detected encoding and SHA-256 hash of the original bytes.</returns>
   internal static async Task<(string Text, Encoding Encoding, byte[] ContentsHash)> ReadAsync(IStorageFile file)
   {
     await using var stream = await file.OpenReadAsync();
@@ -25,6 +29,13 @@ internal static class EditorFile
     return (text, reader.CurrentEncoding, contentsHash);
   }
 
+  /// <summary>Writes through a temporary file while preserving symbolic links and checking the original contents.</summary>
+  /// <param name="path">Local file path.</param>
+  /// <param name="text">Document text to encode.</param>
+  /// <param name="encoding">Encoding to preserve when writing the file.</param>
+  /// <param name="expectedHash">Expected digest of the original bytes, or null to check for changes during this write.</param>
+  /// <returns>The SHA-256 hash of the bytes written.</returns>
+  /// <exception cref="IOException">The destination changed since the expected snapshot was read.</exception>
   internal static async Task<byte[]> WriteAsync(string path, string text, Encoding encoding, byte[]? expectedHash)
   {
     // Keep existing symbolic links in place when replacing their contents.
@@ -58,6 +69,9 @@ internal static class EditorFile
     }
   }
 
+  /// <summary>Computes a baseline for detecting concurrent writes.</summary>
+  /// <param name="path">Local file path.</param>
+  /// <returns>The file's SHA-256 hash, or null when the file does not exist.</returns>
   private static async Task<byte[]?> ReadHashAsync(string path)
   {
     try
@@ -71,6 +85,11 @@ internal static class EditorFile
     }
   }
 
+  /// <summary>Rechecks the destination before committing a prepared file.</summary>
+  /// <param name="temporary">Prepared file in the destination directory.</param>
+  /// <param name="path">Local file path.</param>
+  /// <param name="previousHash">Previous digest, or null if the destination did not exist.</param>
+  /// <returns>A task that completes after the destination is created or replaced.</returns>
   private static async Task ReplaceAsync(string temporary, string path, byte[]? previousHash)
   {
     var currentHash = await ReadHashAsync(path);

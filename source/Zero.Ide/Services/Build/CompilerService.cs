@@ -4,8 +4,9 @@
 using System.Threading.Tasks;
 using Zero.Ide.Addins;
 using Zero.Ide.Extensibility.Build;
+using Zero.Ide.Services.Workspace;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Services.Build;
 
 /// <summary>Routes build and clean requests to the provider registered for the saved input.</summary>
 /// <param name="addins">The shared registry used to activate compiler add-ins.</param>
@@ -25,15 +26,20 @@ public sealed class CompilerService(AddinHost addins) : ICompilerService
     return new CompilerResult(result.ExitCode, result.Output, result.OutputPath);
   }
 
+  /// <summary>Gets the workspace loader associated with the compiler registry.</summary>
   internal ProjectWorkspaceLoader Workspaces => addins.Workspaces;
 
   /// <inheritdoc />
   public void Clean(string sourcePath, string configuration) =>
     Provider(sourcePath).Clean(sourcePath, configuration);
 
+  /// <inheritdoc />
   public void Clean(string sourcePath, string configuration, ProjectBuildOptions options) =>
     Provider(sourcePath).Clean(sourcePath, configuration, options);
 
+  /// <summary>Resolves the compiler for a saved source file.</summary>
+  /// <param name="sourcePath">Local source file selected for the operation.</param>
+  /// <returns>The provider registered for the source binding's compiler ID.</returns>
   private ICompilerProvider Provider(string sourcePath) =>
     addins.GetCompiler(Workspaces.Bindings.RequireCompiler(sourcePath).CompilerId);
 }

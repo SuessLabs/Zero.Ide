@@ -19,6 +19,7 @@ using Zero.Ide.Addins.WelcomeNews;
 using Zero.Ide.Docking;
 using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
 using Zero.Ide.ViewModels;
 using Zero.Ide.ViewModels.Editor;
 using Zero.Ide.ViewModels.Options;

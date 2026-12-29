@@ -9,6 +9,7 @@ using Moq;
 using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
 using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
 using Zero.Ide.ViewModels.Editor;

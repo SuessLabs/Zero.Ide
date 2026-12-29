@@ -5,7 +5,7 @@ using System;
 using System.Threading.Tasks;
 using Zero.Ide.Events;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Services.Events;
 
 /// <summary>Publishes local Lite.EventIPC notifications without executing subscriber code on the publisher's thread.</summary>
 public interface IIdeEventService : IDisposable

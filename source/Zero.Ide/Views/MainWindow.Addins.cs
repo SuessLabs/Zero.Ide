@@ -7,6 +7,7 @@ using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Zero.Ide.Addins;
+using Zero.Ide.Commands;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;

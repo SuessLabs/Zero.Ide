@@ -17,7 +17,7 @@ using Dock.Model.Core;
 using Moq;
 using Zero.Dbg;
 using Zero.Ide.Docking;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
 using Zero.Ide.Themes;
 using Zero.Ide.ViewModels;
 using Zero.Ide.ViewModels.Editor;

@@ -5,7 +5,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Moq;
 using Prism.Dialogs;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
 using Zero.Ide.ViewModels.Editor;
 using Zero.Ide.Views.Editor;
 

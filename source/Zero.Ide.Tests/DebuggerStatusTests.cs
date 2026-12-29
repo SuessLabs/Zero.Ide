@@ -11,7 +11,8 @@ using Prism.Container.DryIoc;
 using Prism.Ioc;
 using Zero.Dbg;
 using Zero.Ide.Events;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Events;
 using Zero.Ide.ViewModels;
 using Zero.Ide.ViewModels.Editor;
 

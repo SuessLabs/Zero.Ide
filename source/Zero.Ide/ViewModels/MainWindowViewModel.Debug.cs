@@ -15,7 +15,7 @@ using Zero.Dbg.WinPe;
 using Zero.Ide.Events;
 using Zero.Ide.ViewModels.Debugging;
 using Zero.Ide.ViewModels.Editor;
-using static Zero.Ide.Services.ProjectWorkspaceLoader;
+using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 

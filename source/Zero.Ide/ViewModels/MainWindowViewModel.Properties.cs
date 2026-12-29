@@ -7,8 +7,8 @@ using System.IO;
 using System.Threading.Tasks;
 using Prism.Commands;
 using Zero.Ide.Docking;
-using Zero.Ide.Services;
-using static Zero.Ide.Services.ProjectWorkspaceLoader;
+using Zero.Ide.Services.Dialogs;
+using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 

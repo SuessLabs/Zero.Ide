@@ -8,6 +8,7 @@ using Prism.Commands;
 using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
+using Zero.Ide.Services.Editor;
 
 namespace Zero.Ide.ViewModels.Editor;
 

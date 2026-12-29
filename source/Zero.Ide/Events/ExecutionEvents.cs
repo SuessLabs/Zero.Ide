@@ -2,7 +2,8 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Build;
+using Zero.Ide.Services.Execution;
 
 namespace Zero.Ide.Events;
 

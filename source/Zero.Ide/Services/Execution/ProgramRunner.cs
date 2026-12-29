@@ -8,8 +8,9 @@ using System.Threading.Tasks;
 using Zero.Compilation;
 using Zero.Ide.Events;
 using Zero.Ide.Extensibility.Build;
+using Zero.Ide.Services.Events;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Services.Execution;
 
 /// <summary>Launches compatible executables and publishes their lifecycle while keeping the editor responsive.</summary>
 /// <param name="events">The optional Lite.EventIPC service used to signal application start, completion, and monitoring failure.</param>
@@ -21,6 +22,7 @@ public sealed class ProgramRunner(IIdeEventService? events = null) : IProgramRun
   public void Run(string executablePath, string workingDirectory)
     => RunConfigured(executablePath, workingDirectory, false, null);
 
+  /// <inheritdoc />
   public void RunConfigured(string executablePath, string workingDirectory, bool installer, ProjectBuildOptions? options)
   {
     if (installer)
@@ -41,7 +43,9 @@ public sealed class ProgramRunner(IIdeEventService? events = null) : IProgramRun
     Start(executablePath, workingDirectory, false, options);
   }
 
-  // Windows Shell handles the installer manifest's elevation request.
+  /// <summary>Launches through the Windows shell so the installer can request elevation.</summary>
+  /// <param name="executablePath">Path to the compiled installer.</param>
+  /// <param name="workingDirectory">Initial directory of the installer.</param>
   public void RunInstaller(string executablePath, string workingDirectory)
   {
     RunConfigured(executablePath, workingDirectory, true, null);
@@ -69,6 +73,11 @@ public sealed class ProgramRunner(IIdeEventService? events = null) : IProgramRun
     }
   }
 
+  /// <summary>Starts the process and observes its exit without blocking the editor.</summary>
+  /// <param name="executablePath">Path to the compiled program or installer.</param>
+  /// <param name="workingDirectory">Initial directory of the launched process.</param>
+  /// <param name="useShell">Whether to launch through the operating system shell.</param>
+  /// <param name="options">Optional arguments and environment settings for the child process.</param>
   private void Start(string executablePath, string workingDirectory, bool useShell, ProjectBuildOptions? options)
   {
     var start = new ProcessStartInfo(executablePath)

@@ -11,10 +11,10 @@ using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Models;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.Templates;
 using Zero.Ide.ViewModels.Editor;
-using static Zero.Ide.Services.ProjectWorkspaceLoader;
+using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 

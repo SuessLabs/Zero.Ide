@@ -10,25 +10,42 @@ using Zero.Ide.Addins;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Models;
+using Zero.Ide.Services.Projects;
 using Zero.Ide.Templates;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Services.Workspace;
 
 /// <summary>Loads a Zero solution or registered standalone project for Solution Explorer.</summary>
 /// <param name="bindings">Project formats discovered in the current add-in registry.</param>
+/// <param name="addins">Optional registry, defaulting to the IDE add-in host.</param>
 internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, AddinHost? addins = null)
 {
   /// <summary>The native solution format owned by the IDE.</summary>
   internal const string SolutionExtension = ".zero";
 
+  /// <summary>Attribute containing a project-relative file or folder path.</summary>
   private const string XmlAttrPath = "Path";
+
+  /// <summary>Attribute naming the startup project in a solution.</summary>
   private const string XmlAttrStartupProject = "StartupProject";
+
+  /// <summary>Element declaring a project file.</summary>
   private const string XmlRootFile = "File";
+
+  /// <summary>Element declaring an explicit project folder.</summary>
   private const string XmlRootFolder = "Folder";
+
+  /// <summary>Root element of a project manifest.</summary>
   private const string XmlRootProject = "Project";
+
+  /// <summary>Root element of a solution manifest.</summary>
   private const string XmlRootSolution = "Solution";
   private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+  /// <summary>Gets the add-in host used for workspace contributions.</summary>
   internal AddinHost Addins => addins ?? AddinHost.Default;
+
+  /// <summary>Gets the binding registry used to recognize project formats.</summary>
   internal ProjectBindings Bindings { get; } = bindings;
 
   /// <summary>Gets file picker patterns for the native solution and enabled project formats.</summary>
@@ -91,6 +108,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
       AddFolderNode(project, Path.Combine(project.DirectoryPath, relative[..separator]));
       AttachToLoadedFolder(project);
 
+      // Update loaded folders only. A placeholder will load the file on expansion.
       void AttachToLoadedFolder(WorkspaceNode parent)
       {
         foreach (var folder in parent.Children)
@@ -131,6 +149,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
 
   /// <summary>Checks whether the provided path matches an enabled project format.</summary>
   /// <param name="path">Project filename or absolute path.</param>
+  /// <returns>True if a registered binding handles the file extension.</returns>
   internal bool IsProject(string path) =>
     Bindings.Project(Path.GetExtension(path)) != null;
 
@@ -310,7 +329,7 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
 
     return new ProjectWorkspace(solution, startup);
 
-    /// <summary>Recursively reads a solution folder and its children.</summary>
+    // Preserve the nested solution hierarchy while resolving the startup project.
     List<WorkspaceNode> ReadItems(XElement element)
     {
       List<WorkspaceNode> nodes = [];
@@ -372,22 +391,4 @@ internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, A
 
     return node;
   }
-}
-
-/// <summary>Contains a loaded manifest's tree and startup project.</summary>
-/// <param name="Root">The root node displayed in Solution Explorer.</param>
-/// <param name="StartupProject">The default project to build, if present.</param>
-internal sealed record ProjectWorkspace(WorkspaceNode Root, ZeroProject? StartupProject);
-
-/// <summary>Contains the resolved build inputs for a Zero project.</summary>
-/// <param name="Path">The absolute project file path.</param>
-/// <param name="EntryPath">The absolute path of the source to compile.</param>
-/// <param name="Options">The include directories and entry label.</param>
-internal sealed record ZeroProject(string Path, string EntryPath, ProjectBuildOptions Options)
-{
-  public IReadOnlyDictionary<string, ProjectBuildOptions> Configurations { get; init; } = new Dictionary<string, ProjectBuildOptions>();
-  public CodeFormattingOptions? Formatting { get; init; }
-  public IReadOnlyList<string> Folders { get; init; } = [];
-
-  public IReadOnlyList<string> Files { get; init; } = [];
 }

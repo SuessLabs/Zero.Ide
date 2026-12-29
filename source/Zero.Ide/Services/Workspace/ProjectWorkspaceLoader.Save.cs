@@ -7,14 +7,16 @@ using System.IO;
 using System.Xml.Linq;
 using Zero.Ide.Templates;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Services.Workspace;
 
+/// <summary>Persists solution and project changes, including file membership and startup selections.</summary>
 internal sealed partial class ProjectWorkspaceLoader
 {
   /// <summary>Creates a physical directory and persists its project-relative path even when empty.</summary>
   /// <param name="projectPath">Owning manifest, or null in a folder workspace.</param>
   /// <param name="directory">Selected parent directory.</param>
   /// <param name="name">Single directory name entered by the user.</param>
+  /// <returns>The path of the newly created directory.</returns>
   internal static string CreateFolder(string? projectPath, string directory, string name)
   {
     var path = Path.Combine(directory, TemplatePath.Validate(name, singleName: true));
@@ -172,6 +174,7 @@ internal sealed partial class ProjectWorkspaceLoader
   }
 
   /// <summary>Gets the source and auxiliary extensions accepted by the selected project.</summary>
+  /// <param name="projectPath">Path to the project manifest.</param>
   /// <returns>A list of extensions, including the leading dot, or throws if the project type is unrecognized or has no registered file types.</returns>
   internal IReadOnlyList<string> ProjectFileExtensions(string projectPath)
   {
@@ -189,6 +192,9 @@ internal sealed partial class ProjectWorkspaceLoader
   }
 
   /// <summary>Removes a source reference and optionally deletes the confirmed file from disk.</summary>
+  /// <param name="projectPath">Path to the project manifest.</param>
+  /// <param name="sourcePath">Local source file selected for the operation.</param>
+  /// <param name="deleteFromDisk">Whether to delete the file as well as removing its project reference.</param>
   /// <returns>The updated project with the specified source removed.</returns>
   internal ZeroProject RemoveProjectFile(string projectPath, string sourcePath, bool deleteFromDisk = false)
   {
@@ -330,6 +336,7 @@ internal sealed partial class ProjectWorkspaceLoader
     WriteManifest(destination, root);
     return workspace;
 
+    // Include loose files only outside projects to avoid listing their sources twice.
     void CollectFiles(string directory, bool insideProject)
     {
       var files = new DirectoryInfo(directory).GetFiles();
@@ -372,8 +379,17 @@ internal sealed partial class ProjectWorkspaceLoader
     return project;
   }
 
+  /// <summary>Reads the root of a project manifest from disk.</summary>
+  /// <param name="path">Path to the project manifest.</param>
+  /// <returns>The validated Project element.</returns>
   internal static XElement ReadProjectRoot(string path) => ReadRoot(path, XmlRootProject);
 
+  /// <summary>Checks the saved baseline and validates the edited draft before replacing the project XML.</summary>
+  /// <param name="path">Path to the project manifest.</param>
+  /// <param name="baseline">Snapshot from which the properties draft was created.</param>
+  /// <param name="draft">Edited project XML to validate and save.</param>
+  /// <returns>The project parsed from the saved draft.</returns>
+  /// <exception cref="IOException">The project has changed on disk since the baseline was read.</exception>
   internal ZeroProject SaveProperties(string path, XElement baseline, XElement draft)
   {
     var current = ReadProjectRoot(path);
@@ -413,6 +429,8 @@ internal sealed partial class ProjectWorkspaceLoader
   }
 
   /// <summary>Updates the entry while keeping every script in the project.</summary>
+  /// <param name="projectPath">Path to the project manifest.</param>
+  /// <param name="sourcePath">Local source file selected for the operation.</param>
   /// <returns>The updated project with the new entry path.</returns>
   internal ZeroProject SaveStartupFile(string projectPath, string sourcePath)
   {
@@ -478,6 +496,7 @@ internal sealed partial class ProjectWorkspaceLoader
   /// <param name="projectPath">Manifest owning the directory.</param>
   /// <param name="oldPath">Original directory path.</param>
   /// <param name="newPath">New directory path, or null for deletion.</param>
+  /// <returns>The updated project after rewriting the folder references.</returns>
   internal ZeroProject UpdateFolderReferences(string projectPath, string oldPath, string? newPath)
   {
     var root = ReadRoot(projectPath, XmlRootProject);
@@ -538,10 +557,10 @@ internal sealed partial class ProjectWorkspaceLoader
     return updated;
   }
 
-  /// <summary>Appends a project item with a `Path` attribute to the specified XML element.</summary>
+  /// <summary>Appends a project item with a <c>Path</c> attribute to the specified XML element.</summary>
   /// <remarks>If the last node is trailing whitespace text, inserts the new element before it and preserves line indentation.</remarks>
   /// <param name="root">The project element receiving the item.</param>
-  /// <param name="name">The value to assign to the `Path` attribute.</param>
+  /// <param name="name">The value to assign to the <c>Path</c> attribute.</param>
   /// <param name="element">The project item type, File or Folder.</param>
   private static void AppendProjectFile(XElement root, string name, string element = XmlRootFile)
   {
@@ -587,6 +606,8 @@ internal sealed partial class ProjectWorkspaceLoader
   /// <summary>Writes a manifest via a temporary file in its destination directory.</summary>
   /// <param name="path">The manifest path to replace.</param>
   /// <param name="root">The validated XML element to write.</param>
+  /// <param name="overwrite">Whether a move may replace an existing destination.</param>
+  /// <param name="backup">Optional path for the original manifest when replacing it.</param>
   private static void WriteManifest(string path, XElement root, bool overwrite = true, string? backup = null)
   {
     var temporary = Path.Combine(Path.GetDirectoryName(path)!, $".{Guid.NewGuid():N}.tmp");

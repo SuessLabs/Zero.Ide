@@ -14,6 +14,7 @@ using Dock.Model.Core;
 using Prism.Commands;
 using Zero.Dbg;
 using Zero.Ide.Addins;
+using Zero.Ide.Commands;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Extensibility.Build;
@@ -21,9 +22,16 @@ using Zero.Ide.Extensibility.Projects;
 using Zero.Ide.Input;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
+using Zero.Ide.Services.Build;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Editor;
+using Zero.Ide.Services.Events;
+using Zero.Ide.Services.Execution;
+using Zero.Ide.Services.Updates;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.ViewModels.Editor;
 using Zero.Ide.ViewModels.Workspace;
-using static Zero.Ide.Services.ProjectWorkspaceLoader;
+using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
