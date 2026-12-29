@@ -3,7 +3,7 @@
 
 using System;
 using System.Threading.Tasks;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Build;
 
 namespace Zero.Ide.Services;
 
@@ -27,4 +27,6 @@ public interface ICompilerService
     throw new NotSupportedException("This compiler service does not support project build options.");
 
   void Clean(string sourcePath, string configuration);
+
+  void Clean(string sourcePath, string configuration, ProjectBuildOptions options) => Clean(sourcePath, configuration);
 }

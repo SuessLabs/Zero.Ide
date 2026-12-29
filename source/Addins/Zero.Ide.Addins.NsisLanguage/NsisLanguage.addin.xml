@@ -1,0 +1,78 @@
+<Addin id="Zero.Ide.Addins.NsisLanguage"
+       version="0.1"
+       name="NSIS Language"
+       category="Languages"
+       author="Damian Suess"
+       description="Nullsoft Scriptable Install System compiler, syntax highlighting and IntelliSense.">
+  <Runtime>
+    <Import assembly="Zero.Ide.Addins.NsisLanguage.dll" />
+  </Runtime>
+
+  <Dependencies>
+    <Addin id="Zero.Ide" version="1.0" />
+  </Dependencies>
+
+  <!-- Associated File Types -->
+  <Extension path="/Zero/Ide/Core/MimeTypes">
+    <MimeType id="application/x-nsisproj+xml" description="NSIS project" isText="true">
+      <File pattern="*.nsisproj" />
+    </MimeType>
+    <MimeType id="text/x-nsis" description="NSIS scripts and headers" isText="true">
+      <File pattern="*.nsi" />
+      <File pattern="*.nsh" />
+    </MimeType>
+    <MimeType id="text/x-nsl" description="NSIS installer language" isText="true">
+      <File pattern="*.nsl" />
+    </MimeType>
+  </Extension>
+
+  <!-- Register New Project Type -->
+  <Extension path="/Zero/Ide/ProjectBindings">
+    <ProjectBinding id="Zero.Ide.Project.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisProjectBinding" />
+  </Extension>
+
+  <!-- Register Code Formatter -->
+  <Extension path="/Zero/Ide/CodeFormatters">
+    <CodeFormatter id="Nsis.Whitespace" class="Zero.Ide.Addins.NsisLanguage.Gui.NsisCodeFormatter" />
+  </Extension>
+
+  <!-- New Project Template -->
+  <Extension path="/Zero/Ide/ProjectTemplates">
+    <ProjectTemplate id="Zero.Ide.Nsis.Installer" file="Templates/Installer.xpt.xml" />
+  </Extension>
+
+  <!-- New File Template -->
+  <Extension path="/Zero/Ide/FileTemplates">
+    <FileTemplate id="Zero.Ide.Nsis.Installer.File" file="Templates/Installer.xft.xml" />
+    <FileTemplate id="Zero.Ide.Nsis.Header" file="Templates/NsisHeader.xft.xml" />
+    <FileTemplate id="Zero.Ide.Nsis.Language" file="Templates/NsisLanguage.xft.xml" />
+  </Extension>
+
+  <!-- Register New Project Properties Pages-->
+  <Extension path="/Zero/Ide/ProjectProperties">
+    <Page id="Nsis.Application" class="Zero.Ide.Addins.NsisLanguage.Gui.NsisApplicationPage" />
+    <Page id="Nsis.Compiler" class="Zero.Ide.Addins.NsisLanguage.Gui.NsisCompilerPage" />
+  </Extension>
+
+  <!-- Register Tools-Options Page -->
+  <Extension path="/Zero/Ide/OptionsPages">
+    <OptionsPage id="Zero.Ide.Options.Nsis" class="Zero.Ide.Addins.NsisLanguage.Gui.NsisOptions" />
+  </Extension>
+
+  <!-- Register ICompilerProvider for building projects -->
+  <Extension path="/Zero/Ide/CompilerProviders">
+    <CompilerProvider id="Zero.Ide.Compiler.Nsis" class="Zero.Ide.Addins.NsisLanguage.NsisCompiler" />
+  </Extension>
+
+  <!-- Register IntelliSense -->
+  <Extension path="/Zero/Ide/TextEditorExtensions">
+    <Class id="Zero.Ide.IntelliSense.Nsis" mimeTypes="text/x-nsis" class="Zero.Ide.Addins.NsisLanguage.NsisIntelliSenseProvider" />
+    <Class id="Zero.Ide.IntelliSense.Nsl" mimeTypes="text/x-nsl" class="Zero.Ide.Addins.NsisLanguage.NslIntelliSenseProvider" />
+  </Extension>
+
+  <!-- Register Syntax Highlighting Bundles -->
+  <Extension path="/Zero/Ide/Editor/Bundles">
+    <Bundle id="Zero.Ide.Highlighting.Nsis" mimeTypes="text/x-nsis" class="Zero.Ide.Addins.NsisLanguage.NsisHighlighting" />
+    <Bundle id="Zero.Ide.Highlighting.Nsl" mimeTypes="text/x-nsl" class="Zero.Ide.Addins.NsisLanguage.NslHighlighting" />
+  </Extension>
+</Addin>

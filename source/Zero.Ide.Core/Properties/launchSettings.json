@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Zero.Ide.Core": {
+      "commandName": "Project",
+      "remoteDebugEnabled": false
+    }
+  }
+}

@@ -7,7 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Dock.Model.Mvvm.Controls;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Commands;
+using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
@@ -36,7 +37,9 @@ internal sealed class WelcomePageDocument(MainWindowViewModel shell, IdeWelcomeP
 
   public ICommand? NewsSettings { get; } = newsProvider is null
     ? null
-    : shell.CreateWelcomeNewsSettingsCommand(newsProvider.OptionsKey);
+    : shell.Commands.Find(IdeCommandId.ToolsOptions);
+
+  public string? NewsSettingsKey => newsProvider?.OptionsKey;
 
   public string NewsStatus
   {
@@ -58,6 +61,9 @@ internal sealed class WelcomePageDocument(MainWindowViewModel shell, IdeWelcomeP
 
   internal ISettingsService? Settings => shell.SettingsService;
 
+  /// <summary>Refreshes the article list and feed status when a news provider and settings are available.</summary>
+  /// <param name="cancellationToken">Cancels the request before articles are published.</param>
+  /// <returns>A task that completes when the refresh finishes or no provider or settings are available.</returns>
   internal async Task RefreshNewsAsync(CancellationToken cancellationToken)
   {
     var settings = Settings;
@@ -66,11 +72,15 @@ internal sealed class WelcomePageDocument(MainWindowViewModel shell, IdeWelcomeP
 
     var result = await newsProvider.ReadNewsAsync(settings.ReadAddinOptions(newsProvider.OptionsKey), cancellationToken);
     cancellationToken.ThrowIfCancellationRequested();
+
     Articles = result.Articles;
-    NewsStatus = result.HasUnavailableFeed ? "Some news feeds could not be loaded."
+
+    NewsStatus = result.HasUnavailableFeed
+      ? "Some news feeds could not be loaded."
       : Articles.Count == 0 ? "No news is good news..." : string.Empty;
   }
 
+  /// <summary>Clears the articles and displays a feed loading error.</summary>
   internal void ShowNewsError()
   {
     Articles = [];

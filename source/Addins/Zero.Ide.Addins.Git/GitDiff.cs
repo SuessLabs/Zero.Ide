@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Workbench;
 
 namespace Zero.Ide.Addins.Git;
 
@@ -66,9 +66,11 @@ internal static class GitDiff
     var rows = new List<IdeDiffRow>();
     var removed = new List<string>();
     var added = new List<string>();
-    using var reader = new StringReader(patch);
     int before = 0, after = 0;
     bool inHunk = false;
+
+    using var reader = new StringReader(patch);
+
     while (reader.ReadLine() is { } line)
     {
       if (line.StartsWith("@@ ", StringComparison.Ordinal))
@@ -92,9 +94,11 @@ internal static class GitDiff
           case '-':
             removed.Add($"{before++,5}  {line[1..]}");
             break;
+
           case '+':
             added.Add($"{after++,5}  {line[1..]}");
             break;
+
           case ' ':
             FlushChanges();
             rows.Add(new IdeDiffRow($"{before++,5}  {line[1..]}", $"{after++,5}  {line[1..]}"));
@@ -116,11 +120,13 @@ internal static class GitDiff
     }
 
     FlushChanges();
+
     if (rows.Count == 0)
       rows.Add(new IdeDiffRow(string.Empty, "No textual changes."));
 
     return rows;
 
+    /// <summary>Flushes any accumulated deletions and additions into aligned rows.</summary>
     void FlushChanges()
     {
       for (var i = 0; i < Math.Max(removed.Count, added.Count); i++)

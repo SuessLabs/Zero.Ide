@@ -2,19 +2,23 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Tasks;
 using Dock.Model.Mvvm.Controls;
 using Prism.Commands;
 using Zero.Ide.Models;
+using Zero.Ide.Services;
 
 namespace Zero.Ide.ViewModels;
 
 public sealed class SolutionExplorerViewModel : Tool
 {
+  private readonly Func<WorkspaceNode, WorkspaceNode, IReadOnlyList<string>, Task>? _dropFiles;
   private readonly Func<string, bool> _isProject;
   private readonly Func<string, Task> _openFile;
+
   private string? _manifestPath;
   private WorkspaceNode? _renamingNode;
   private WorkspaceNode? _selectedNode;
@@ -29,12 +33,24 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <param name="setStartupProject">The optional callback that persists the selected startup project.</param>
   /// <param name="newFile">The shared File menu command for adding a file to the selected project.</param>
   /// <param name="isProject">Checks a loose file against the registered project formats.</param>
+  /// <param name="setStartupFile">Persists a startup source in the selected file's project.</param>
+  /// <param name="addExistingFiles">Links selected local files to the current project.</param>
+  /// <param name="removeFromProject">Removes the selected reference from its project.</param>
+  /// <param name="deleteFile">Confirms deletion before removing a project file from disk.</param>
+  /// <param name="dropFiles">Copies local files to a project or one of its physical folders.</param>
   public SolutionExplorerViewModel(
     DelegateCommand openFolder, Func<string, Task> openFile,
     Func<WorkspaceNode, string, Task>? renameFile = null,
     Func<string, Task>? revealFile = null,
-    DelegateCommand? openProjectOrFile = null, Func<WorkspaceNode, Task>? setStartupProject = null, DelegateCommand? newFile = null,
-    Func<string, bool>? isProject = null)
+    DelegateCommand? openProjectOrFile = null,
+    Func<WorkspaceNode, Task>? setStartupProject = null,
+    DelegateCommand? newFile = null,
+    Func<string, bool>? isProject = null,
+    Func<WorkspaceNode, Task>? setStartupFile = null,
+    DelegateCommand? addExistingFiles = null,
+    DelegateCommand? removeFromProject = null,
+    DelegateCommand? deleteFile = null,
+    Func<WorkspaceNode, WorkspaceNode, IReadOnlyList<string>, Task>? dropFiles = null)
   {
     Id = "SolutionExplorer";
     Title = "Solution Explorer";
@@ -44,8 +60,12 @@ public sealed class SolutionExplorerViewModel : Tool
     CanPin = true;
 
     _openFile = openFile;
+    _dropFiles = dropFiles;
     _isProject = isProject ?? (path => Addins.AddinHost.Default.Workspaces.IsProject(path));
 
+    CmdAddExistingFiles = addExistingFiles;
+    CmdRemoveFromProject = removeFromProject;
+    CmdDeleteFile = deleteFile;
     CmdNewFile = newFile;
     CmdOpenFolder = openFolder;
     CmdOpenProjectOrFile = openProjectOrFile;
@@ -57,8 +77,9 @@ public sealed class SolutionExplorerViewModel : Tool
         LoadFolder(folder);
     });
 
-    CmdOpenItem = new AsyncDelegateCommand<WorkspaceNode>(async node => await _openFile(node.Path), IsFile);
-    CmdRenameItem = new DelegateCommand<WorkspaceNode>(BeginRename, node => renameFile is not null && IsFile(node));
+    CmdOpenItem = new AsyncDelegateCommand<WorkspaceNode>(
+      async node => await (OpenTextFile ?? _openFile)(node.Path), node => IsFile(node) || node?.IsProject == true);
+    CmdRenameItem = new DelegateCommand<WorkspaceNode>(BeginRename, node => renameFile is not null && (IsFile(node) || CanEditFolder(node)));
 
     CmdCommitRename = new AsyncDelegateCommand<WorkspaceNode>(async node =>
     {
@@ -67,17 +88,32 @@ public sealed class SolutionExplorerViewModel : Tool
 
       var name = node.RenameText;
       CancelRename(node);
-      await renameFile!(node, name);
-    }, node => renameFile is not null && IsFile(node));
+      if (node.PendingFolderParent is { } parent)
+        await CreateFolder!(parent, name);
+      else
+        await renameFile!(node, name);
+    }, node => node?.PendingFolderParent != null
+      ? CreateFolder != null
+      : renameFile != null && (IsFile(node) || CanEditFolder(node)));
 
     CmdCancelRename = new DelegateCommand<WorkspaceNode>(CancelRename);
+
     CmdRevealItem = new AsyncDelegateCommand<WorkspaceNode>(
-      async node => await revealFile!(node.Path), node => revealFile is not null && IsFile(node));
+      async node => await revealFile!(node.Path),
+      node => revealFile is not null && (IsFile(node) || node?.IsProject == true));
+
+    CmdSetStartupFile = new AsyncDelegateCommand<WorkspaceNode>(
+      async node => await setStartupFile!(node),
+      node => setStartupFile is not null && node?.CanBeStartupFile == true)
+      .ObservesProperty(() => SelectedNode);
+
     CmdSetStartupProject = new AsyncDelegateCommand<WorkspaceNode>(
       async node => await setStartupProject!(node),
       node => setStartupProject is not null && SolutionPath is not null && node is { IsProject: true })
       .ObservesProperty(() => SelectedNode);
   }
+
+  public bool CanAddExistingFiles => CmdAddExistingFiles != null && SelectedNode is { IsProject: true };
 
   /// <summary>Gets whether the selection can receive a new file.</summary>
   public bool CanAddFile => CmdNewFile != null && SelectedNode is { IsProject: true };
@@ -85,8 +121,17 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets whether a solution or standalone project is open, regardless of the selected tree item.</summary>
   public bool CanCloseManifest => _manifestPath is not null && Roots.Count > 0;
 
+  /// <summary>Shows Delete for a declared file or an editable physical folder.</summary>
+  public bool CanDeleteItem => IsProjectFileSelected || CanEditFolder(SelectedNode);
+
+  /// <summary>Gets whether the selected row represents a writable folder location.</summary>
+  public bool CanNewFolder => CmdNewFolder != null && SelectedNode is { } target &&
+    (target.IsProject || target.CanExpand && (IsFolderOpen || IsLocalFolder(target)));
+
   /// <summary>Gets whether a folder can be saved as a new solution.</summary>
   public bool CanSaveFolderAsSolution => IsFolderOpen;
+
+  public bool CanSetStartupFile => SelectedNode?.CanBeStartupFile == true;
 
   /// <summary>Gets whether the selected project belongs to an open solution.</summary>
   public bool CanSetStartupProject => SelectedNode is { IsProject: true } && SolutionPath is not null;
@@ -94,14 +139,22 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets the close command label for the root manifest.</summary>
   public string CloseManifestHeader => SolutionPath is not null ? "Close Solution" : "Close Project";
 
+  public DelegateCommand? CmdAddExistingFiles { get; }
+
   /// <summary>Gets the command that discards the inline filename without changing the underlying file.</summary>
   public DelegateCommand<WorkspaceNode> CmdCancelRename { get; }
 
   /// <summary>Gets the command that commits the inline filename through the shell's validated rename operation.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdCommitRename { get; }
 
+  /// <summary>Gets the command that removes the current item from the project.</summary>
+  public DelegateCommand? CmdDeleteFile { get; }
+
   /// <summary>Gets the shell command for adding a file to the selected project.</summary>
   public DelegateCommand? CmdNewFile { get; }
+
+  /// <summary>Starts inline creation of a child folder under the selection.</summary>
+  public DelegateCommand? CmdNewFolder { get; init; }
 
   public DelegateCommand CmdOpenFolder { get; }
 
@@ -111,13 +164,21 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets the optional command for opening a solution, project, or source file.</summary>
   public DelegateCommand? CmdOpenProjectOrFile { get; }
 
+  public DelegateCommand? CmdProjectProperties { get; init; }
+
+  /// <summary>Gets the command that refreshes the current data.</summary>
   public AsyncDelegateCommand CmdRefresh { get; }
+
+  public DelegateCommand? CmdRemoveFromProject { get; }
 
   /// <summary>Gets the command that starts inline filename editing for the selected workspace file.</summary>
   public DelegateCommand<WorkspaceNode> CmdRenameItem { get; }
 
   /// <summary>Gets the command that reveals the selected workspace file in the native file manager.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdRevealItem { get; }
+
+  /// <summary>Gets the command that sets a workspace node as the startup file.</summary>
+  public AsyncDelegateCommand<WorkspaceNode> CmdSetStartupFile { get; }
 
   /// <summary>Gets the command that makes a solution project the F5 target.</summary>
   public AsyncDelegateCommand<WorkspaceNode> CmdSetStartupProject { get; }
@@ -131,6 +192,9 @@ public sealed class SolutionExplorerViewModel : Tool
     SelectedNode is { IsProject: true } ||
     (SelectedNode is { IsDirectory: false, IsPlaceholder: false } file &&
       _isProject(file.Path));
+
+  /// <summary>Indicates whether the current selection is associated with a project file.</summary>
+  public bool IsProjectFileSelected => SelectedNode?.ProjectOwner is not null;
 
   /// <summary>Gets whether the solution root is selected.</summary>
   public bool IsSolutionSelected => SelectedNode is { IsSolution: true };
@@ -152,14 +216,42 @@ public sealed class SolutionExplorerViewModel : Tool
       if (!SetProperty(ref _selectedNode, value))
         return;
 
+      OnPropertyChanged(nameof(ActiveProjectDirectory));
       OnPropertyChanged(nameof(IsSolutionSelected));
       OnPropertyChanged(nameof(IsManifestSelected));
+      OnPropertyChanged(nameof(CanSetStartupFile));
       OnPropertyChanged(nameof(CanSetStartupProject));
       OnPropertyChanged(nameof(CanAddFile));
+      OnPropertyChanged(nameof(CanNewFolder));
+      OnPropertyChanged(nameof(CanAddExistingFiles));
+      OnPropertyChanged(nameof(IsProjectFileSelected));
+      OnPropertyChanged(nameof(CanDeleteItem));
       OnPropertyChanged(nameof(SaveManifestHeader));
       OnPropertyChanged(nameof(SaveSolutionAsHeader));
     }
   }
+
+  /// <summary>Resolves project rows, project files, and project folders to the owning manifest directory.</summary>
+  internal string? ActiveProjectDirectory
+  {
+    get
+    {
+      if (_manifestPath is null || SelectedNode is not { } node || node.IsSolution)
+        return _workspacePath;
+
+      var project = node.IsProject ? node : node.ProjectOwner ?? (node.IsDirectory ? FindProject(node) : null);
+      return project?.DirectoryPath ?? _workspacePath;
+    }
+  }
+
+  /// <summary>Persists the confirmed folder name under its original parent.</summary>
+  internal Func<WorkspaceNode, string, Task>? CreateFolder { get; init; }
+
+  /// <summary>Moves a project file or folder to the requested project directory.</summary>
+  internal Func<WorkspaceNode, WorkspaceNode, Task>? MoveItem { get; init; }
+
+  /// <summary>Gets the optional handler that opens a project in the text editor without replacing the workspace.</summary>
+  internal Func<string, Task>? OpenTextFile { get; init; }
 
   /// <summary>Gets the active solution file, if a solution is open.</summary>
   internal string? SolutionPath => Roots.Count > 0 && Roots[0].IsSolution ? _manifestPath : null;
@@ -173,11 +265,117 @@ public sealed class SolutionExplorerViewModel : Tool
     SetRoot(path, new WorkspaceNode(path, true) { IsExpanded = true });
   }
 
+  /// <summary>Inserts an editable draft after the selected directory finishes loading.</summary>
+  internal async Task BeginNewFolderAsync()
+  {
+    if (!CanNewFolder || SelectedNode is not { } parent || CreateFolder is null)
+      return;
+
+    parent.IsExpanded = true;
+    await parent.LoadChildrenAsync();
+    if (SelectedNode != parent)
+      return;
+
+    var name = "New Folder";
+    for (var number = 2; Path.Exists(Path.Combine(parent.DirectoryPath, name)); number++)
+      name = $"New Folder ({number})";
+
+    var draft = new WorkspaceNode(Path.Combine(parent.DirectoryPath, name), true, canExpand: false)
+    {
+      PendingFolderParent = parent,
+    };
+
+    parent.Children.Insert(0, draft);
+    BeginRename(draft);
+  }
+
+  /// <summary>Allows drops on project roots and physical directories while project editing is available.</summary>
+  /// <param name="target">Tree row under the pointer, independent of selection.</param>
+  internal bool CanDropFiles(WorkspaceNode target) =>
+    CanCloseManifest && _dropFiles is not null && (target.IsProject || target.CanExpand) &&
+    CmdAddExistingFiles?.CanExecute() == true;
+
+  /// <summary>Excludes workspace roots, virtual groups, external folders and stale rows.</summary>
+  /// <param name="node">Directory selected for rename or deletion.</param>
+  internal bool CanEditFolder(WorkspaceNode? node)
+  {
+    if (node is not { CanExpand: true } || Roots.Count == 0 || node == Roots[0])
+      return false;
+
+    var root = IsFolderOpen ? Roots[0] : FindProject(node);
+    if (root is null || !IsLocal(root, node.Path))
+      return false;
+
+    var relative = Path.GetRelativePath(root.DirectoryPath, node.Path);
+    return relative != "." && !Array.Exists(relative.Split(Path.DirectorySeparatorChar),
+      part => part.Equals(".git", StringComparison.OrdinalIgnoreCase)) && (!IsFolderOpen || Contains(root));
+
+    bool Contains(WorkspaceNode parent)
+    {
+      foreach (var child in parent.Children)
+        if (child == node || child.CanExpand && Contains(child))
+          return true;
+
+      return false;
+    }
+  }
+
+  /// <summary>Accepts moves only between distinct directories of the same open project.</summary>
+  /// <param name="item">Dragged source file or physical folder.</param>
+  /// <param name="target">Destination under the pointer.</param>
+  internal bool CanMoveItem(WorkspaceNode item, WorkspaceNode target)
+  {
+    if (MoveItem == null || !CanDropFiles(target) || FindProject(target) is not { } owner ||
+        !IsLocal(owner, target.DirectoryPath) || !IsLocal(owner, item.Path) ||
+        Path.GetRelativePath(target.DirectoryPath, Path.GetDirectoryName(item.Path)!) == ".")
+      return false;
+
+    if (!item.IsDirectory)
+      return item.ProjectOwner == owner && owner.ProjectFiles?.GetValueOrDefault(item.Path) == item;
+
+    return CanEditFolder(item) && FindProject(item) == owner &&
+      (target.IsProject || CanEditFolder(target)) &&
+      !ProjectWorkspaceLoader.IsWithinDirectory(item.Path, target.DirectoryPath);
+  }
+
   /// <summary>Clears the open workspace and its selection.</summary>
   internal void ClearWorkspace()
   {
     _manifestPath = null;
     SetRoot(null, null);
+  }
+
+  /// <summary>Resolves the destination in the live tree so stale rows cannot modify another project.</summary>
+  /// <param name="target">Project or physical directory receiving the drop.</param>
+  /// <param name="paths">Local files supplied by the drag source.</param>
+  internal Task DropFilesAsync(WorkspaceNode target, IReadOnlyList<string> paths)
+  {
+    if (paths.Count > 0 && CanDropFiles(target) && FindProject(target) is { } project)
+      return _dropFiles!(project, target, paths);
+
+    return Task.CompletedTask;
+  }
+
+  /// <summary>Locates the owning project of a live directory row.</summary>
+  /// <param name="target">Row to locate.</param>
+  internal WorkspaceNode? FindProject(WorkspaceNode target)
+  {
+    return Roots.Count == 0 ? null : Visit(Roots[0], null);
+
+    WorkspaceNode? Visit(WorkspaceNode node, WorkspaceNode? owner)
+    {
+      if (node.IsProject)
+        owner = node;
+
+      if (ReferenceEquals(node, target))
+        return owner;
+
+      foreach (var child in node.Children)
+        if (child.IsDirectory && Visit(child, owner) is { } match)
+          return match;
+
+      return null;
+    }
   }
 
   /// <summary>Displays a loaded manifest and uses its containing folder as the workspace location.</summary>
@@ -209,17 +407,31 @@ public sealed class SolutionExplorerViewModel : Tool
     }
   }
 
+  /// <summary>Validates the live drop again before invoking the shell.</summary>
+  /// <param name="item">Project file or folder to move.</param>
+  /// <param name="target">Destination project or folder.</param>
+  internal Task MoveItemAsync(WorkspaceNode item, WorkspaceNode target) =>
+    CanMoveItem(item, target) ? MoveItem!(item, target) : Task.CompletedTask;
+
   /// <summary>Determines whether an item represents a real file that supports file actions.</summary>
   /// <param name="node">The selected workspace item, or null when nothing is selected.</param>
   /// <returns>True for files; false for folders, placeholders, and empty selections.</returns>
   private static bool IsFile(WorkspaceNode? node) =>
     node is { IsDirectory: false, IsPlaceholder: false };
 
-  /// <summary>Starts editing a file's name while canceling any previous inline rename.</summary>
+  /// <summary>Excludes linked sources and external include directories from internal moves.</summary>
+  /// <param name="project">Project defining the boundary.</param>
+  /// <param name="path">Path to check against the project directory.</param>
+  private static bool IsLocal(WorkspaceNode project, string path)
+  {
+    return ProjectWorkspaceLoader.IsWithinDirectory(project.DirectoryPath, path);
+  }
+
+  /// <summary>Starts editing a file or folder name while canceling any previous inline rename.</summary>
   /// <param name="node">The selected file node whose name should be edited.</param>
   private void BeginRename(WorkspaceNode node)
   {
-    if (!IsFile(node))
+    if (!IsFile(node) && node.PendingFolderParent is null && !CanEditFolder(node))
       return;
 
     if (_renamingNode is { } previous)
@@ -240,7 +452,20 @@ public sealed class SolutionExplorerViewModel : Tool
 
     if (ReferenceEquals(_renamingNode, node))
       _renamingNode = null;
+
+    if (node.PendingFolderParent is { } parent)
+    {
+      if (SelectedNode == node)
+        SelectedNode = parent;
+
+      parent.Children.Remove(node);
+    }
   }
+
+  /// <summary>Checks that a folder belongs to the local project tree.</summary>
+  /// <param name="target">Candidate destination row.</param>
+  private bool IsLocalFolder(WorkspaceNode target) =>
+    FindProject(target) is { } project && IsLocal(project, target.Path);
 
   /// <summary>Replaces the workspace tree and resets selection.</summary>
   /// <param name="directory">The directory used by workspace integrations.</param>
@@ -257,6 +482,7 @@ public sealed class SolutionExplorerViewModel : Tool
     if (root is not null)
       Roots.Add(root);
 
+    OnPropertyChanged(nameof(ActiveProjectDirectory));
     OnPropertyChanged(nameof(CanCloseManifest));
     OnPropertyChanged(nameof(CloseManifestHeader));
     OnPropertyChanged(nameof(IsFolderOpen));

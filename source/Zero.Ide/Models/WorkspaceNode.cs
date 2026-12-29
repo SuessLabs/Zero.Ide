@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Tasks;
+using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Models;
@@ -14,10 +15,11 @@ public sealed class WorkspaceNode : ViewModelBase
 {
   private string _errorMessage = string.Empty;
   private bool _isExpanded;
+  private bool _isProjectEntry;
   private bool _isRenaming;
   private bool _isStartupProject;
   private bool _loaded;
-  private bool _loading;
+  private Task? _loading;
   private string _name = string.Empty;
   private string _path = string.Empty;
   private string _renameText = string.Empty;
@@ -70,32 +72,110 @@ public sealed class WorkspaceNode : ViewModelBase
 
   public bool IsPlaceholder { get; }
 
+  /// <summary>Required entries cannot be removed, even when the binding does not offer startup selection.</summary>
+  public bool IsProjectEntry
+  {
+    get => _isProjectEntry;
+    internal set
+    {
+      if (SetProperty(ref _isProjectEntry, value))
+        RaisePropertyChanged(nameof(IsStartupFile));
+    }
+  }
+
   /// <summary>Gets or sets whether the filename is being edited inline in the workspace tree.</summary>
   public bool IsRenaming { get => _isRenaming; set => SetProperty(ref _isRenaming, value); }
+
+  /// <summary>Gets whether this source is its project's startup file.</summary>
+  public bool IsStartupFile => CanBeStartupFile && IsProjectEntry;
 
   /// <summary>Gets whether this project is the current build-and-run target.</summary>
   public bool IsStartupProject { get => _isStartupProject; internal set => SetProperty(ref _isStartupProject, value); }
 
+  /// <summary>Gets the name.</summary>
+  /// <remarks>Set internally using change notification.</remarks>
   public string Name { get => _name; private set => SetProperty(ref _name, value); }
 
+  /// <summary>Gets the path.</summary>
   public string Path { get => _path; private set => SetProperty(ref _path, value); }
 
   /// <summary>Gets or sets the proposed filename, including its extension, before the inline rename is committed.</summary>
   public string RenameText { get => _renameText; set => SetProperty(ref _renameText, value); }
 
+  /// <summary>Gets a value indicating whether the file is eligible to be used as the startup file.</summary>
+  internal bool CanBeStartupFile { get; init; }
+
+  /// <summary>Gets the directory represented by a project or folder row.</summary>
+  internal string DirectoryPath => IsProject ? System.IO.Path.GetDirectoryName(Path)! : Path;
+
   /// <summary>Gets whether this group represents a Zero project.</summary>
   internal bool IsProject { get; set; }
+  internal CodeFormattingOptions? Formatting { get; set; }
 
   /// <summary>Gets whether this group represents the open solution.</summary>
   internal bool IsSolution { get; set; }
 
-  public async Task LoadChildrenAsync()
+  /// <summary>Identifies an unsaved folder row and the parent receiving it on confirmation.</summary>
+  internal WorkspaceNode? PendingFolderParent { get; init; }
+
+  /// <summary>Shares declared file nodes with lazy directory scans to retain project actions in subfolders.</summary>
+  internal Dictionary<string, WorkspaceNode>? ProjectFiles { get; set; }
+
+  /// <summary>The project that declares this source, independent of its location on disk.</summary>
+  internal WorkspaceNode? ProjectOwner { get; init; }
+
+  /// <summary>Includes and loose folder workspaces also display undeclared files.</summary>
+  internal bool ShowUnlistedFiles { get; set; } = true;
+
+  public Task LoadChildrenAsync()
   {
-    if (!CanExpand || _loaded || _loading)
-      return;
+    if (!CanExpand || _loaded)
+      return Task.CompletedTask;
 
-    _loading = true;
+    if (_loading is not { IsCompleted: false })
+      _loading = ReadChildrenAsync();
 
+    return _loading;
+  }
+
+  /// <summary>Updates the file node after its underlying file has been renamed without rebuilding the expanded tree.</summary>
+  /// <param name="path">The renamed file's fully qualified path.</param>
+  public void UpdateFilePath(string path)
+  {
+    Path = path;
+    Name = System.IO.Path.GetFileName(path);
+    RaisePropertyChanged(nameof(DisplayName));
+    RaisePropertyChanged(nameof(FileExtension));
+  }
+
+  /// <summary>Creates a tree group whose children come from a manifest instead of a directory scan.</summary>
+  /// <param name="path">The manifest or directory represented by the group.</param>
+  /// <param name="name">The label shown in Solution Explorer.</param>
+  /// <param name="children">The manifest's child entries in display order.</param>
+  /// <returns>The expanded group node.</returns>
+  internal static WorkspaceNode CreateGroup(string path, string name, IEnumerable<WorkspaceNode> children)
+  {
+    var group = new WorkspaceNode(path, true, canExpand: false) { Name = name, IsExpanded = true };
+    foreach (var child in children)
+      group.Children.Add(child);
+
+    return group;
+  }
+
+  /// <summary>Reloads the drop destination after any pending directory scan finishes.</summary>
+  internal async Task RefreshFolderAsync()
+  {
+    if (_loading is not null)
+      await _loading;
+
+    _loaded = false;
+    await LoadChildrenAsync();
+    IsExpanded = true;
+  }
+
+  /// <summary>Enumerates physical children and replaces the loading placeholder on the UI thread.</summary>
+  private async Task ReadChildrenAsync()
+  {
     try
     {
       // Enumerate only the expanded directory, off the UI thread. Never recurse into links.
@@ -122,7 +202,16 @@ public sealed class WorkspaceNode : ViewModelBase
       Children.Clear();
 
       foreach (var entry in entries)
-        Children.Add(new WorkspaceNode(entry.FullName, entry.IsDirectory, entry.CanExpand));
+      {
+        if (!entry.IsDirectory && ProjectFiles?.TryGetValue(entry.FullName, out var file) == true)
+          Children.Add(file);
+        else if (entry.IsDirectory || ShowUnlistedFiles)
+          Children.Add(new WorkspaceNode(entry.FullName, entry.IsDirectory, entry.CanExpand)
+          {
+            ProjectFiles = entry.IsDirectory ? ProjectFiles : null,
+            ShowUnlistedFiles = ShowUnlistedFiles,
+          });
+      }
 
       _loaded = true;
       ErrorMessage = string.Empty;
@@ -132,33 +221,5 @@ public sealed class WorkspaceNode : ViewModelBase
       Children.Clear();
       ErrorMessage = ex.Message;
     }
-    finally
-    {
-      _loading = false;
-    }
-  }
-
-  /// <summary>Updates the file node after its underlying file has been renamed without rebuilding the expanded tree.</summary>
-  /// <param name="path">The renamed file's fully qualified path.</param>
-  public void UpdateFilePath(string path)
-  {
-    Path = path;
-    Name = System.IO.Path.GetFileName(path);
-    RaisePropertyChanged(nameof(DisplayName));
-    RaisePropertyChanged(nameof(FileExtension));
-  }
-
-  /// <summary>Creates a tree group whose children come from a manifest instead of a directory scan.</summary>
-  /// <param name="path">The manifest or directory represented by the group.</param>
-  /// <param name="name">The label shown in Solution Explorer.</param>
-  /// <param name="children">The manifest's child entries in display order.</param>
-  /// <returns>The expanded group node.</returns>
-  internal static WorkspaceNode CreateGroup(string path, string name, IEnumerable<WorkspaceNode> children)
-  {
-    var group = new WorkspaceNode(path, true, canExpand: false) { Name = name, IsExpanded = true };
-    foreach (var child in children)
-      group.Children.Add(child);
-
-    return group;
   }
 }

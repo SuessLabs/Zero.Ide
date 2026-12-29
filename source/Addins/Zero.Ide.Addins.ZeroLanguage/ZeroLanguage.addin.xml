@@ -1,0 +1,77 @@
+<Addin id="Zero.Ide.Addins.ZeroLanguage"
+       version="1.0"
+       name="Zero Language"
+       category="Languages"
+       author="Damian Suess"
+       description="Provides the Zero compiler, ZASM syntax highlighting, and ZASM IntelliSense.">
+  <Runtime>
+    <Import assembly="Zero.Ide.Addins.ZeroLanguage.dll" />
+  </Runtime>
+
+  <Dependencies>
+    <Addin id="Zero.Ide" version="1.0" />
+  </Dependencies>
+
+  <!-- Register File Types -->
+  <Extension path="/Zero/Ide/Core/MimeTypes">
+    <MimeType id="application/x-zproj+xml" description="Zero Assembly project" isText="true">
+      <File pattern="*.zproj" />
+    </MimeType>
+    <MimeType id="text/x-zasm" description="Zero Assembly" isText="true">
+      <File pattern="*.zasm" />
+      <File pattern="*.zh" />
+    </MimeType>
+  </Extension>
+
+  <!-- Register New Project Type -->
+  <Extension path="/Zero/Ide/ProjectBindings">
+    <ProjectBinding id="Zero.Ide.Project.ZeroCompiler" class="Zero.Ide.Addins.ZeroLanguage.ZeroProjectBinding" />
+  </Extension>
+
+  <!-- Register Code Formatter -->
+  <Extension path="/Zero/Ide/CodeFormatters">
+    <CodeFormatter id="Zero.Whitespace" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroCodeFormatter" />
+  </Extension>
+
+  <!-- New Project Template -->
+  <Extension path="/Zero/Ide/ProjectTemplates">
+    <ProjectTemplate id="Zero.Ide.ZeroCompiler.Console" file="Templates/ZeroAsm/Console.xpt.xml" />
+    <ProjectTemplate id="Zero.Ide.ZeroCompiler.Empty" file="Templates/ZeroAsm/Empty.xpt.xml" />
+  </Extension>
+
+  <!-- New File Template -->
+  <Extension path="/Zero/Ide/FileTemplates">
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Console.File" file="Templates/ZeroAsm/Console.xft.xml" />
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Empty.File" file="Templates/ZeroAsm/Empty.xft.xml" />
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Header" file="Templates/ZeroAsm/Header.xft.xml" />
+    <FileTemplate id="Zero.Ide.ZeroCompiler.Source" file="Templates/ZeroAsm/Source.xft.xml" />
+  </Extension>
+
+  <!-- Register New Project Properties Pages-->
+  <Extension path="/Zero/Ide/ProjectProperties">
+    <Page id="Zero.Application" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroApplicationPage" />
+    <Page id="Zero.Compiler" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroCompilerPage" />
+    <Page id="Zero.Output" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroOutputPage" />
+    <Page id="Zero.Debug" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroDebugPage" />
+  </Extension>
+
+  <!-- Register Tools-Options Page -->
+  <Extension path="/Zero/Ide/OptionsPages">
+    <OptionsPage id="Zero.Ide.Options.ZeroCompiler" class="Zero.Ide.Addins.ZeroLanguage.Gui.ZeroCompilerOptions" />
+  </Extension>
+
+  <!-- Register ICompilerProvider for building projects -->
+  <Extension path="/Zero/Ide/CompilerProviders">
+    <CompilerProvider id="Zero.Ide.Compiler.Zero" class="Zero.Ide.Addins.ZeroLanguage.ZeroCompilerProvider" />
+  </Extension>
+
+  <!-- Register IntelliSense -->
+  <Extension path="/Zero/Ide/TextEditorExtensions">
+    <Class id="Zero.Ide.IntelliSense.Zasm" mimeTypes="text/x-zasm" class="Zero.Ide.Addins.ZeroLanguage.ZasmIntelliSenseProvider" />
+  </Extension>
+
+  <!-- Register Syntax Highlighting Bundles -->
+  <Extension path="/Zero/Ide/Editor/Bundles">
+    <Bundle id="Zero.Ide.Highlighting.Zasm" mimeTypes="text/x-zasm" class="Zero.Ide.Addins.ZeroLanguage.ZasmHighlighting" />
+  </Extension>
+</Addin>

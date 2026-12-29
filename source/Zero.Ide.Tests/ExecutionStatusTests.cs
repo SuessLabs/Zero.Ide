@@ -6,16 +6,16 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Threading.Tasks;
-using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Moq;
 using Zero.Compilation;
 using Zero.Ide.Events;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
+using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
 
-using Zero.Ide.Addins.ZeroCompiler;
+using Zero.Ide.Addins.ZeroLanguage;
 
 namespace Zero.Ide.Tests;
 
@@ -43,7 +43,8 @@ public class ExecutionStatusTests
       var runner = new Mock<IProgramRunner>();
       runner.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>())).Throws(new IOException("Unable to launch"));
 
-      using var shell = CreateShell(events, compiler.Object, runner.Object);
+      using var fixture = new TemporaryDirectory();
+      using var shell = CreateShell(fixture.Path, events, compiler.Object, runner.Object);
       var command = outcome == "launch-error" ? shell.CmdBuildAndRun : shell.CmdBuild;
 
       await ExpectStatusAsync(shell, "Building...", command.Execute);
@@ -87,7 +88,8 @@ public class ExecutionStatusTests
       var runner = new Mock<IProgramRunner>();
       runner.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>()))
         .Callback(() => events.Publish(new ProgramStateChangedEvent(runId, "program.exe", ProgramExecutionState.Running)));
-      using var shell = CreateShell(events, compiler.Object, runner.Object);
+      using var fixture = new TemporaryDirectory();
+      using var shell = CreateShell(fixture.Path, events, compiler.Object, runner.Object);
 
       await ExpectStatusAsync(shell, "Running...", shell.CmdBuildAndRun.Execute);
       await WaitForCommandAsync(shell);
@@ -113,6 +115,7 @@ public class ExecutionStatusTests
       Func<BuildStatusChangedEvent, Task>? build = null;
       Func<ProgramStateChangedEvent, Task>? program = null;
       BuildStatusChangedEvent? published = null;
+      var building = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
       events
         .Setup(e => e.Subscribe(It.IsAny<Func<BuildStatusChangedEvent, Task>>()))
@@ -124,14 +127,21 @@ public class ExecutionStatusTests
 
       events
         .Setup(e => e.Publish(It.IsAny<BuildStatusChangedEvent>()))
-        .Callback<BuildStatusChangedEvent>(value => published = value);
+        .Callback<BuildStatusChangedEvent>(value =>
+        {
+          published = value;
+          if (value.State == EditorBuildState.Building)
+            building.TrySetResult();
+        });
 
       var pending = new TaskCompletionSource<CompilerResult>(TaskCreationOptions.RunContinuationsAsynchronously);
       var compiler = new Mock<ICompilerService>();
 
       compiler.Setup(c => c.BuildAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), false)).Returns(pending.Task);
-      using var shell = CreateShell(events.Object, compiler.Object);
+      using var fixture = new TemporaryDirectory();
+      using var shell = CreateShell(fixture.Path, events.Object, compiler.Object);
       shell.CmdBuild.Execute();
+      await building.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
       Assert.IsNotNull(build);
       Assert.IsNotNull(program);
@@ -224,21 +234,18 @@ public class ExecutionStatusTests
     }
   }
 
-  /// <summary>Creates a shell with a configured compiler and in-memory source-file storage for event-driven build tests.</summary>
+  /// <summary>Creates a shell with a configured compiler and an isolated source path for event-driven build tests.</summary>
+  /// <param name="directory">The directory for the saved source.</param>
   /// <param name="events">The event service to publish and subscribe through.</param>
   /// <param name="compiler">The compiler implementation used by build commands.</param>
   /// <param name="runner">The optional application runner used by build-and-run commands.</param>
   /// <returns>A main-window view model ready to save and build an untitled source file.</returns>
-  private static MainWindowViewModel CreateShell(IIdeEventService events, ICompilerService compiler, IProgramRunner? runner = null)
+  private static MainWindowViewModel CreateShell(string directory, IIdeEventService events, ICompilerService compiler, IProgramRunner? runner = null)
   {
     var settings = new Mock<ISettingsService>();
     settings.SetupGet(s => s.Ide).Returns(IdeSettings.Default);
     settings.Setup(s => s.ReadAddinOptions("Compiler")).Returns(new Dictionary<string, string> { ["Path"] = "compiler" });
-    var file = new Mock<IStorageFile>();
-
-    file.SetupGet(f => f.Name).Returns("status" + ZeroProjectBinding.Assembly);
-    file.SetupGet(f => f.Path).Returns(new Uri(Path.Combine(Path.GetTempPath(), "status" + ZeroProjectBinding.Assembly)));
-    file.Setup(f => f.OpenWriteAsync()).ReturnsAsync(() => (Stream)new MemoryStream());
+    var file = LocalTestFile.Create(Path.Combine(directory, "status" + ZeroProjectBinding.Assembly));
 
     var dialogs = new Mock<IEditorDialogService>();
     dialogs.Setup(d => d.SaveFileAsync(It.IsAny<string>())).ReturnsAsync(file.Object);

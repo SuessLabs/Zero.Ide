@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"
      viewBox="146 82 576 576" role="img" aria-labelledby="title">
   <title id="title">Zero badge</title>
-  <g fill="#018EA4">
-    <path d="M 210,328
+  <g>
+    <path fill="#008CFF" d="M 210,328
              C 210,207 295,112 415,112
              H 454
              C 526,112 581,139 620,195
@@ -14,7 +14,7 @@
              L 234,515
              C 217,484 210,442 210,407
              Z" />
-    <path fill-rule="evenodd" d="M 638,225
+    <path fill="#7547FF" fill-rule="evenodd" d="M 638,225
              C 651,254 658,293 658,329
              V 409
              C 658,531 572,627 453,627

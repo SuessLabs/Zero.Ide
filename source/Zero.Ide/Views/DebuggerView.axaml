@@ -55,7 +55,7 @@
             <SelectableTextBlock Text="{Binding Value}"
                                  Grid.Column="1"
                                  VerticalAlignment="Center"
-                                 FontFamily="Cascadia Code, Consolas, monospace" />
+                                 FontFamily="Cascadia Mono, Consolas, monospace" />
             <SelectableTextBlock Text="{Binding Type}"
                                  Grid.Column="2"
                                  VerticalAlignment="Center"

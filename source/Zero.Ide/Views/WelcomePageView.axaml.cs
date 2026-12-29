@@ -8,7 +8,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Zero.Ide.Docking;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Welcome;
 
 namespace Zero.Ide.Views;
 
@@ -48,8 +48,10 @@ internal partial class WelcomePageView : UserControl
 
     if (_document?.Settings is { } previous)
       previous.SettingsChanged -= OnNewsSettingsChangedAsync;
+
     _refresh?.Cancel();
     _document = document;
+
     if (_document?.Settings is { } current)
     {
       current.SettingsChanged += OnNewsSettingsChangedAsync;
@@ -81,6 +83,7 @@ internal partial class WelcomePageView : UserControl
     _refresh?.Cancel();
     using var refresh = new CancellationTokenSource();
     _refresh = refresh;
+
     try
     {
       await document.RefreshNewsAsync(refresh.Token);

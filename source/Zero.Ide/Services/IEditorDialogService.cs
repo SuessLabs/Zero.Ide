@@ -24,6 +24,13 @@ public interface IEditorDialogService
 {
   void CloseWindow();
 
+  Task<bool> ConfirmDeleteAsync(string path, string projectName, bool hasUnsavedChanges);
+
+  /// <summary>Confirms permanent recursive deletion of a physical directory.</summary>
+  /// <param name="path">Full directory path.</param>
+  /// <param name="hasUnsavedChanges">Whether deletion discards edits in open tabs.</param>
+  Task<bool> ConfirmDeleteFolderAsync(string path, bool hasUnsavedChanges);
+
   Task<SaveChangesChoice> ConfirmSaveAsync(string fileName);
 
   Task<bool> ConfirmUpdateAsync(string currentVersion, string latestVersion);
@@ -50,6 +57,9 @@ public interface IEditorDialogService
   /// <param name="directory">The directory to show when the picker opens.</param>
   /// <returns>The selected file, or null if canceled.</returns>
   Task<IStorageFile?> SaveSolutionFileAsync(string suggestedName, string directory);
+
+  /// <summary>Selects existing local files of the project's registered types.</summary>
+  Task<IReadOnlyList<string>> SelectProjectFilesAsync(string directory, IReadOnlyList<string> extensions);
 
   Task ShowAboutAsync();
 

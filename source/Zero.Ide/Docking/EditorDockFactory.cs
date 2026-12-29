@@ -10,12 +10,14 @@ using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.Mvvm;
 using Dock.Model.Mvvm.Controls;
+using Zero.Ide.Extensibility.Welcome;
+using Zero.Ide.Extensibility.Workbench;
 using Zero.Ide.Input;
-using Zero.Ide.Extensibility;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Docking;
 
+/// <summary>Coordinates document tabs, tool panes, and floating windows with the IDE shell.</summary>
 public sealed class EditorDockFactory : Factory
 {
   private readonly HashSet<IDockWindow> _approvedWindows = [];
@@ -24,18 +26,23 @@ public sealed class EditorDockFactory : Factory
 
   private bool _applicationClosing;
   private DocumentDock _documents = null!;
-  private ToolDock _explorerDock = null!;
+  private ToolDock? _leftDock;
   private ProportionalDock _main = null!;
 
+  /// <summary>Configures docking and close behavior for the shell.</summary>
+  /// <param name="owner">The shell that manages documents, commands, and save prompts.</param>
   public EditorDockFactory(MainWindowViewModel owner)
   {
     _owner = owner;
 
     HideDocumentsOnClose = false;
     HideToolsOnClose = true;
+    DockableHidden += (_, e) => (e.Dockable as AddinTreePanel)?.NotifyHidden();
     DefaultHostWindowLocator = CreateHostWindow;
   }
 
+  /// <summary>Selects an editor tab and makes its document active in the shell.</summary>
+  /// <param name="document">The editor document to focus.</param>
   public void Activate(EditorDocument document)
   {
     SetActiveDockable(document);
@@ -45,22 +52,49 @@ public sealed class EditorDockFactory : Factory
     _owner.ActivateDocument(document);
   }
 
+  /// <summary>Adds an editor to the main document dock and activates it.</summary>
+  /// <param name="document">The new editor tab.</param>
   public void AddDocument(EditorDocument document)
   {
     AddDockable(_documents, document);
     Activate(document);
   }
 
+  /// <summary>Marks application shutdown as approved so floating windows can close without repeated prompts.</summary>
   public void ApproveApplicationClose() => _applicationClosing = true;
 
+  /// <summary>Opens a project properties tab or focuses it in its current dock.</summary>
+  /// <param name="document">The properties document for the selected project.</param>
+  internal void ShowProperties(ProjectPropertiesDocument document)
+  {
+    if (document.Owner is null)
+      AddDockable(_documents, document);
+
+    SetActiveDockable(document);
+    if (document.Owner is IDock dock)
+      SetFocusedDockable(dock, document);
+
+    _owner.ActivateReadOnlyDocument(document);
+  }
+
+  /// <summary>Requests closure of all document tabs in the same dock.</summary>
+  /// <param name="dockable">The item identifying the target dock.</param>
   public override void CloseAllDockables(IDockable dockable)
   {
     if (dockable.Owner is IDock dock && dock.VisibleDockables is { } visible)
       _ = CloseDocumentsInRangeAsync(visible, 0, visible.Count);
   }
 
+  /// <summary>Routes a close request through the appropriate save or tool handling logic.</summary>
+  /// <param name="dockable">The document or tool to close.</param>
   public override void CloseDockable(IDockable dockable)
   {
+    if (dockable is ProjectPropertiesDocument properties)
+    {
+      _ = _owner.CloseTabsAsync([], [properties]);
+      return;
+    }
+
     if (dockable is EditorDocument document)
     {
       _ = _owner.CloseDocumentAsync(document);
@@ -76,6 +110,7 @@ public sealed class EditorDockFactory : Factory
       base.CloseDockable(dockable);
   }
 
+  /// <summary>Closes all floating windows after the shell approves application shutdown.</summary>
   public void CloseFloatingWindows()
   {
     if (!_applicationClosing)
@@ -86,24 +121,32 @@ public sealed class EditorDockFactory : Factory
         window.Exit();
   }
 
+  /// <summary>Requests closure of document tabs to the left of a tab.</summary>
+  /// <param name="dockable">The tab that marks the exclusive right boundary.</param>
   public override void CloseLeftDockables(IDockable dockable)
   {
     if (dockable.Owner is IDock dock && dock.VisibleDockables is { } visible)
       _ = CloseDocumentsInRangeAsync(visible, 0, visible.IndexOf(dockable));
   }
 
+  /// <summary>Requests closure of the other document tabs in the same dock.</summary>
+  /// <param name="dockable">The tab to keep open.</param>
   public override void CloseOtherDockables(IDockable dockable)
   {
     if (dockable.Owner is IDock dock && dock.VisibleDockables is { } visible)
       _ = CloseDocumentsInRangeAsync(visible, 0, visible.Count, dockable);
   }
 
+  /// <summary>Requests closure of document tabs to the right of a tab.</summary>
+  /// <param name="dockable">The tab that marks the exclusive left boundary.</param>
   public override void CloseRightDockables(IDockable dockable)
   {
     if (dockable.Owner is IDock dock && dock.VisibleDockables is { } visible)
       _ = CloseDocumentsInRangeAsync(visible, visible.IndexOf(dockable) + 1, visible.Count);
   }
 
+  /// <summary>Builds the initial workspace from the shell's open documents and debugger.</summary>
+  /// <returns>The root dock containing the document area and debugger pane.</returns>
   public override IRootDock CreateLayout()
   {
     var documents = new List<IDockable>(_owner.Documents.Count);
@@ -121,14 +164,14 @@ public sealed class EditorDockFactory : Factory
       VisibleDockables = CreateList<IDockable>(documents.ToArray()),
     };
 
-    _explorerDock = CreateExplorerDock();
+    _leftDock = null;
 
     _main = new ProportionalDock
     {
       Id = "Workspace",
       IsCollapsable = false,
       Orientation = Orientation.Horizontal,
-      VisibleDockables = CreateList<IDockable>(_explorerDock, new ProportionalDockSplitter(), _documents),
+      VisibleDockables = CreateList<IDockable>(_documents),
     };
 
     var root = CreateRootDock();
@@ -154,6 +197,8 @@ public sealed class EditorDockFactory : Factory
     return root;
   }
 
+  /// <summary>Synchronizes the shell with the newly active document tab.</summary>
+  /// <param name="dockable">The active dock item, or null when selection clears.</param>
   public override void OnActiveDockableChanged(IDockable? dockable)
   {
     base.OnActiveDockableChanged(dockable);
@@ -162,10 +207,12 @@ public sealed class EditorDockFactory : Factory
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
     }
-    else if (dockable is AddinDiffDocument or WelcomePageDocument)
+    else if (dockable is AddinDiffDocument or WelcomePageDocument or ProjectPropertiesDocument)
       _owner.ActivateReadOnlyDocument(dockable);
   }
 
+  /// <summary>Updates the shell and floating editor title when focus changes.</summary>
+  /// <param name="dockable">The focused dock item, or null when focus clears.</param>
   public override void OnFocusedDockableChanged(IDockable? dockable)
   {
     base.OnFocusedDockableChanged(dockable);
@@ -174,31 +221,41 @@ public sealed class EditorDockFactory : Factory
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
     }
-    else if (dockable is AddinDiffDocument or WelcomePageDocument)
+    else if (dockable is AddinDiffDocument or WelcomePageDocument or ProjectPropertiesDocument)
       _owner.ActivateReadOnlyDocument(dockable);
   }
 
+  /// <summary>Defers closure while the shell confirms unsaved editor and project changes.</summary>
+  /// <param name="window">The floating window requesting closure, if available.</param>
+  /// <returns>True if the window may close immediately, otherwise false.</returns>
   public override bool OnWindowClosing(IDockWindow? window)
   {
     if (_applicationClosing || window is null || _approvedWindows.Remove(window))
       return base.OnWindowClosing(window);
 
     var documents = new List<EditorDocument>();
+    var properties = new List<ProjectPropertiesDocument>();
     foreach (var item in Descendants(window.Layout))
       if (item is EditorDocument document)
         documents.Add(document);
+      else if (item is ProjectPropertiesDocument page)
+        properties.Add(page);
 
-    if (documents.Count == 0)
+    if (documents.Count == 0 && properties.Count == 0)
       return base.OnWindowClosing(window);
 
     if (!_owner.IsBusy && _closingWindows.Add(window))
-      _ = CloseWindowAsync(window, documents.ToArray());
+      _ = CloseWindowAsync(window, documents, properties);
 
     return false;
   }
 
+  /// <summary>Removes an editor tab after the shell has handled unsaved changes.</summary>
+  /// <param name="document">The document approved for removal.</param>
   public void RemoveDocument(EditorDocument document) => base.CloseDockable(document);
 
+  /// <summary>Shows or hides the debugger pane.</summary>
+  /// <param name="visible">True to display the debugger, false to hide it.</param>
   public void SetDebuggerVisible(bool visible)
   {
     var debugger = _owner.Debugger;
@@ -238,22 +295,30 @@ public sealed class EditorDockFactory : Factory
     }
   }
 
-  public void ShowExplorer()
+  /// <summary>Shows the explorer on the left without taking over an add-in when browsing a folder.</summary>
+  /// <param name="activate">Whether to select Explorer even when an add-in is already active.</param>
+  public void ShowSolutionExplorer(bool activate = true)
   {
+    var activePanel = activate ? null : _leftDock?.ActiveDockable as AddinTextPanel;
     // Always restore the tool on the left, even after it was floated or moved.
     if (_owner.SolutionExplorer.Owner is IRootDock root && root.HiddenDockables?.Contains(_owner.SolutionExplorer) == true)
       RestoreDockable(_owner.SolutionExplorer);
 
-    RemoveDockable(_owner.SolutionExplorer, true);
+    if (_owner.SolutionExplorer.Owner is IDock owner && owner != _leftDock)
+      RemoveDockable(_owner.SolutionExplorer, true);
 
-    _explorerDock = CreateExplorerDock();
-    _main.VisibleDockables ??= CreateList<IDockable>();
+    var leftDock = EnsureLeftDock();
+    if (leftDock.VisibleDockables?.Contains(_owner.SolutionExplorer) != true)
+      AddDockable(leftDock, _owner.SolutionExplorer);
 
-    InsertDockable(_main, _explorerDock, 0);
-    InsertDockable(_main, new ProportionalDockSplitter(), 1);
-    SetActiveDockable(_owner.SolutionExplorer);
+    if (activePanel != null && leftDock.VisibleDockables?.Contains(activePanel) == true)
+      SetActiveDockable(activePanel);
+    else
+      SetActiveDockable(_owner.SolutionExplorer);
   }
 
+  /// <summary>Updates a floating editor window with the document name and modification marker.</summary>
+  /// <param name="document">The editor whose display title supplies the window caption.</param>
   public void UpdateWindowTitle(EditorDocument document)
   {
     if (FindRoot(document, _ => true)?.Window is { } window)
@@ -267,7 +332,19 @@ public sealed class EditorDockFactory : Factory
       RemoveReadOnlyDocument(page);
   }
 
+  /// <summary>Removes Explorer and collapses its pane only if no other tools remain.</summary>
+  internal void HideSolutionExplorer()
+  {
+    var explorer = _owner.SolutionExplorer;
+    if (IsDockablePinned(explorer, _owner.Layout))
+      UnpinDockable(explorer);
+
+    if (explorer.Owner is IDock dock && dock.VisibleDockables?.Contains(explorer) == true)
+      RemoveDockable(explorer, true);
+  }
+
   /// <summary>Removes a read-only tab and updates the active editor selection.</summary>
+  /// <param name="document">The non-editor tab to remove after any required confirmation.</param>
   internal void RemoveReadOnlyDocument(IDockable document)
   {
     base.CloseDockable(document);
@@ -308,7 +385,7 @@ public sealed class EditorDockFactory : Factory
       RestoreDockable(panel);
 
     if (panel.Owner is not IDock owner || owner.VisibleDockables?.Contains(panel) != true)
-      AddDockable(_explorerDock, panel);
+      AddDockable(EnsureLeftDock(), panel);
 
     SetActiveDockable(panel);
     if (panel.Owner is IDock dock)
@@ -316,6 +393,8 @@ public sealed class EditorDockFactory : Factory
   }
 
   /// <summary>Opens the Welcome Page or activates its existing tab.</summary>
+  /// <param name="createPage">Creates the page content if a new tab is needed.</param>
+  /// <param name="getNewsProvider">Supplies the optional news provider for a new tab.</param>
   internal void ShowWelcomePage(Func<IdeWelcomePage> createPage, Func<IWelcomeNewsProvider?> getNewsProvider)
   {
     if (FindWelcomePage() is { Owner: IDock dock } existing)
@@ -339,6 +418,9 @@ public sealed class EditorDockFactory : Factory
     SetFocusedDockable(_documents, document);
   }
 
+  /// <summary>Traverses a dock item and its visible children in depth-first order.</summary>
+  /// <param name="dockable">The starting item, or null for an empty sequence.</param>
+  /// <returns>The starting item followed by its visible descendants.</returns>
   private static IEnumerable<IDockable> Descendants(IDockable? dockable)
   {
     if (dockable is null)
@@ -354,6 +436,9 @@ public sealed class EditorDockFactory : Factory
         yield return descendant;
   }
 
+  /// <summary>Finds the first dock item that is not a splitter.</summary>
+  /// <param name="items">The ordered collection of dock items, if available.</param>
+  /// <returns>The first content item, or null if none exists.</returns>
   private static IDockable? FirstContent(IList<IDockable>? items)
   {
     if (items is not null)
@@ -364,6 +449,9 @@ public sealed class EditorDockFactory : Factory
     return null;
   }
 
+  /// <summary>Checks whether a layout still contains a visible tool or document.</summary>
+  /// <param name="root">The layout root to inspect.</param>
+  /// <returns>True if the host contains a tool or document.</returns>
   private static bool HasHostContent(IDockable root)
   {
     foreach (var item in Descendants(root))
@@ -378,10 +466,12 @@ public sealed class EditorDockFactory : Factory
   /// <param name="start">The first item index to close.</param>
   /// <param name="end">The exclusive end index.</param>
   /// <param name="exclude">The item to leave open for Close Other Tabs.</param>
+  /// <returns>A task that completes when the group has closed or the request has been canceled.</returns>
   private async Task CloseDocumentsInRangeAsync(IList<IDockable> items, int start, int end, IDockable? exclude = null)
   {
     var documents = new List<EditorDocument>();
     var readOnlyDocuments = new List<IDockable>();
+    var properties = new List<ProjectPropertiesDocument>();
     for (int i = start; i < end; i++)
     {
       if (ReferenceEquals(items[i], exclude))
@@ -389,20 +479,27 @@ public sealed class EditorDockFactory : Factory
 
       if (items[i] is EditorDocument document)
         documents.Add(document);
+      else if (items[i] is ProjectPropertiesDocument page)
+        properties.Add(page);
       else if (items[i] is AddinDiffDocument or WelcomePageDocument)
         readOnlyDocuments.Add(items[i]);
     }
 
-    if (await _owner.CloseDocumentsAsync(documents))
+    if (await _owner.CloseTabsAsync(documents, properties))
       foreach (var document in readOnlyDocuments)
         RemoveReadOnlyDocument(document);
   }
 
-  private async Task CloseWindowAsync(IDockWindow window, EditorDocument[] documents)
+  /// <summary>Confirms tab closure before closing a floating window.</summary>
+  /// <param name="window">The window whose close request was deferred.</param>
+  /// <param name="documents">The editor tabs in the window.</param>
+  /// <param name="properties">The project properties tabs in the window.</param>
+  /// <returns>A task that completes after the close request is resolved.</returns>
+  private async Task CloseWindowAsync(IDockWindow window, List<EditorDocument> documents, List<ProjectPropertiesDocument> properties)
   {
     try
     {
-      if (!await _owner.CloseDocumentsAsync(documents))
+      if (!await _owner.CloseTabsAsync(documents, properties))
         return;
 
       _approvedWindows.Add(window);
@@ -415,15 +512,8 @@ public sealed class EditorDockFactory : Factory
     }
   }
 
-  private ToolDock CreateExplorerDock() => new()
-  {
-    Id = "ExplorerDock",
-    Alignment = Alignment.Left,
-    Proportion = 0.23,
-    ActiveDockable = _owner.SolutionExplorer,
-    VisibleDockables = CreateList<IDockable>(_owner.SolutionExplorer),
-  };
-
+  /// <summary>Creates a floating window with the shell's editor, build, and debugging shortcuts.</summary>
+  /// <returns>The configured host window.</returns>
   private HostWindow CreateHostWindow()
   {
     var window = new HostWindow();
@@ -447,7 +537,28 @@ public sealed class EditorDockFactory : Factory
     return window;
   }
 
+  /// <summary>Creates the left pane and splitter only when an explorer or add-in panel needs them.</summary>
+  /// <returns>The existing or newly inserted left tool dock.</returns>
+  private ToolDock EnsureLeftDock()
+  {
+    if (_leftDock != null && _main.VisibleDockables?.Contains(_leftDock) == true)
+      return _leftDock;
+
+    _leftDock = new ToolDock
+    {
+      Id = "ExplorerDock",
+      Alignment = Alignment.Left,
+      Proportion = 0.23,
+      VisibleDockables = CreateList<IDockable>(),
+    };
+
+    InsertDockable(_main, _leftDock, 0);
+    InsertDockable(_main, new ProportionalDockSplitter(), 1);
+    return _leftDock;
+  }
+
   /// <summary>Locates the Welcome Page even when the user has moved it into another dock.</summary>
+  /// <returns>The visible Welcome Page document, or null if none is open.</returns>
   private WelcomePageDocument? FindWelcomePage()
   {
     foreach (var item in Descendants(_owner.Layout))

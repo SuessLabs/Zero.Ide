@@ -3,7 +3,7 @@
 
 using System.Threading.Tasks;
 using Zero.Ide.Addins;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Build;
 
 namespace Zero.Ide.Services;
 
@@ -30,6 +30,9 @@ public sealed class CompilerService(AddinHost addins) : ICompilerService
   /// <inheritdoc />
   public void Clean(string sourcePath, string configuration) =>
     Provider(sourcePath).Clean(sourcePath, configuration);
+
+  public void Clean(string sourcePath, string configuration, ProjectBuildOptions options) =>
+    Provider(sourcePath).Clean(sourcePath, configuration, options);
 
   private ICompilerProvider Provider(string sourcePath) =>
     addins.GetCompiler(Workspaces.Bindings.RequireCompiler(sourcePath).CompilerId);

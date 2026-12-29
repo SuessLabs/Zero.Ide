@@ -16,7 +16,9 @@ using Prism.Container.DryIoc;
 using Prism.Dialogs;
 using Prism.Ioc;
 using Zero.Ide.Addins;
-using Zero.Ide.Addins.ZeroCompiler;
+using Zero.Ide.Addins.ZeroLanguage.Gui;
+using Zero.Ide.Controls;
+using Zero.Ide.Extensibility.Options;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.Themes;
@@ -122,22 +124,6 @@ public class SettingsTests
     Assert.AreEqual(expected, options.Editor.CodeCleanup.TrimTrailingWhitespaceOnSave);
   }
 
-  /// <summary>Checks that compiler add-ins share one parent and remain selectable by settings key.</summary>
-  [TestMethod]
-  public void CompilerAddinsShareCategory()
-  {
-    var options = new OptionsDialogViewModel(new IniSettingsService(_filePath), AddinHost.Default);
-    options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "NSIS" } });
-
-    var parent = options.Categories.Single(c => c.Title == "Compilers");
-    Assert.AreEqual(2, parent.Children.Count);
-    Assert.AreEqual("Zero Compiler", parent.Children[0].Title);
-    Assert.AreEqual("NSIS", parent.Children[1].Title);
-    Assert.AreSame(parent.Children[1], options.SelectedCategory);
-    Assert.AreSame(parent.Children, ((OptionsOverviewViewModel)parent.Page).Sections);
-    Assert.IsFalse(options.Categories.Any(c => c.Key is "Compiler" or "NSIS"));
-  }
-
   /// <summary>Checks legacy path loading, validation, Apply and explicit clearing through the add-in page.</summary>
   [TestMethod]
   public void CompilerOptionsMigrateOnApply()
@@ -147,7 +133,7 @@ public class SettingsTests
     File.WriteAllText(_filePath, $"[Compiler]\nPath={path}\n");
     var service = new IniSettingsService(_filePath);
 
-    Assert.IsFalse(new OptionsDialogViewModel(service).Categories.Any(c => c.Title == "Compilers"));
+    Assert.DoesNotContain(c => c.Title == "Languages", new OptionsDialogViewModel(service).Categories);
 
     var options = new OptionsDialogViewModel(service, AddinHost.Default);
     options.OnDialogOpened(new DialogParameters());
@@ -198,6 +184,7 @@ public class SettingsTests
 
     var dialogs = new Mock<IEditorDialogService>();
     dialogs.Setup(d => d.ShowMessageAsync(It.IsAny<string>(), It.IsAny<string>())).Returns(Task.CompletedTask);
+
     var main = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, service.Object);
     main.CmdThemeDark.Execute();
 
@@ -205,6 +192,54 @@ public class SettingsTests
     Assert.IsFalse(main.IsDarkTheme);
 
     dialogs.Verify(d => d.ShowMessageAsync("Operation failed", "Disk full"), Times.Once);
+  }
+
+  [TestMethod]
+  public async Task GitTrackChangesOptionPersistsAndUpdatesAnOpenEditorAsync()
+  {
+    using var addins = new AddinHost();
+    addins.Discover(Path.Combine(_directory, "registry"), AppContext.BaseDirectory, Path.Combine(_directory, "packages"));
+    await HeadlessTest.RunAsync(() =>
+    {
+      var service = new IniSettingsService(_filePath);
+      using var editor = new EditorViewModel(service);
+      var editorView = new EditorView(addins) { DataContext = editor };
+      var margin = editorView.Editor.TextArea.LeftMargins.OfType<ChangeMargin>().Single();
+
+      var options = new OptionsDialogViewModel(service, addins);
+      options.OnDialogOpened(new DialogParameters());
+
+      var category = options.Categories.Single(c => c.Title == "Text Editor");
+      options.SelectedCategory = category.Children.Single(c => c.Key == "git-change-tracking");
+
+      var optionsView = new OptionsDialogView { DataContext = options };
+      var window = new Window { Content = new StackPanel { Children = { editorView, optionsView } }, Width = 850, Height = 720 };
+
+      try
+      {
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var checkbox = optionsView.GetVisualDescendants().OfType<CheckBox>().Single(box => box.Content is "Track Changes");
+        Assert.IsTrue(checkbox.IsChecked);
+        Assert.IsTrue(margin.IsVisible);
+
+        checkbox.IsChecked = false;
+        Assert.IsTrue(margin.IsVisible);
+        options.CmdApply.Execute();
+        Assert.IsFalse(margin.IsVisible);
+        Assert.AreEqual("false", new IniSettingsService(_filePath).ReadAddinOptions("git-change-tracking")["TrackChanges"]);
+
+        checkbox.IsChecked = true;
+        options.CmdApply.Execute();
+        Assert.IsTrue(margin.IsVisible);
+      }
+      finally
+      {
+        window.Close();
+      }
+    });
   }
 
   [TestMethod]
@@ -237,9 +272,9 @@ public class SettingsTests
     Assert.AreEqual(expected, new IniSettingsService(_filePath).Ide);
     Assert.AreEqual(1, notifications);
 
-    StringAssert.Contains(File.ReadAllText(_filePath), "[Addin.Compiler]");
-    StringAssert.Contains(File.ReadAllText(_filePath), "[Editor]");
-    Assert.AreEqual(0, Directory.GetFiles(_directory, "*.tmp").Length);
+    Assert.Contains("[Addin.Compiler]", File.ReadAllText(_filePath));
+    Assert.Contains("[Editor]", File.ReadAllText(_filePath));
+    Assert.IsEmpty(Directory.GetFiles(_directory, "*.tmp"));
   }
 
   [TestInitialize]
@@ -271,6 +306,7 @@ public class SettingsTests
   {
     var service = new IniSettingsService(_filePath);
     service.Save(IdeSettings.Default);
+
     var original = File.ReadAllText(_filePath);
     var notifications = 0;
     service.SettingsChanged += (_, _) => notifications++;
@@ -279,6 +315,30 @@ public class SettingsTests
     Assert.AreEqual(original, File.ReadAllText(_filePath));
     Assert.AreEqual(IdeSettings.Default, service.Ide);
     Assert.AreEqual(0, notifications);
+  }
+
+  /// <summary>Checks that language add-ins share one parent and remain selectable by settings key.</summary>
+  [TestMethod]
+  public void LanguageAddinsShareCategory()
+  {
+    var options = new OptionsDialogViewModel(new IniSettingsService(_filePath), AddinHost.Default);
+    options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "NSIS" } });
+
+    var parent = options.Categories.Single(c => c.Title == "Languages");
+    Assert.AreEqual(ToolsOptionsCategory.Languages, parent.Key);
+    Assert.AreSequenceEqual(
+      ["Environment", "Text Editor", "Languages", "Version Control"],
+      [.. options.Categories.Select(c => c.Title)]);
+
+    Assert.HasCount(2, parent.Children);
+    Assert.AreEqual("Zero Compiler", parent.Children[0].Title);
+    Assert.AreEqual("NSIS", parent.Children[1].Title);
+    Assert.AreSame(parent.Children[1], options.SelectedCategory);
+    Assert.AreSame(parent.Children, ((OptionsOverviewViewModel)parent.Page).Sections);
+    Assert.DoesNotContain(c => c.Key is "Compiler" or "NSIS", options.Categories);
+
+    options.OnDialogOpened(new DialogParameters { { OptionsDialogViewModel.CategoryKeyParameter, "Compilers" } });
+    Assert.AreSame(parent, options.SelectedCategory);
   }
 
   [TestMethod]
@@ -298,7 +358,7 @@ public class SettingsTests
 
     var actual = new IniSettingsService(_filePath).Ide;
 
-    Assert.AreEqual(14, actual.FontSize);
+    Assert.AreEqual(12, actual.FontSize);
     Assert.AreEqual(2, actual.IndentationSize);
     Assert.AreEqual(IdeSettings.Default.FontFamily, actual.FontFamily);
     Assert.IsTrue(actual.ShowLineNumbers);
@@ -411,6 +471,24 @@ public class SettingsTests
   }
 
   [TestMethod]
+  public void StandardOptionsCategoriesResolveKeysAndTitles()
+  {
+    Assert.AreSequenceEqual(
+      ["Environment", "Projects", "Text Editor", "Languages", "Debugging", "Version Control", "Other"],
+      ToolsOptionsCategory.Standard.Select(c => c.Title).ToArray());
+
+    foreach (var (key, title) in ToolsOptionsCategory.Standard)
+    {
+      Assert.AreEqual(key, ToolsOptionsCategory.ResolveKey(key));
+      Assert.AreEqual(key, ToolsOptionsCategory.ResolveKey(title));
+    }
+
+    Assert.AreEqual(ToolsOptionsCategory.Languages, ToolsOptionsCategory.ResolveKey(" compilers "));
+    Assert.AreEqual("Custom Group", ToolsOptionsCategory.ResolveKey("Custom Group"));
+    Assert.AreEqual(string.Empty, ToolsOptionsCategory.ResolveKey(null));
+  }
+
+  [TestMethod]
   [DoNotParallelize]
   public async Task SwitchingRenderedPagesPreservesDraftsUntilApplyAsync()
   {
@@ -419,9 +497,11 @@ public class SettingsTests
       var service = new IniSettingsService(_filePath);
       var options = new OptionsDialogViewModel(service, AddinHost.Default);
       options.OnDialogOpened(new DialogParameters());
+
       var view = new OptionsDialogView { DataContext = options };
       var window = new Window { Content = view, Width = 820, Height = 570 };
       window.Show();
+
       try
       {
         Dispatcher.UIThread.RunJobs();
@@ -430,21 +510,22 @@ public class SettingsTests
         var general = view.GetVisualDescendants().OfType<GeneralOptionsView>().Single();
         general.GetVisualDescendants().OfType<CheckBox>().First().IsChecked = false;
 
-        var compilers = options.Categories.Single(c => c.Title == "Compilers");
-        tree.SelectedItem = compilers;
+        var languages = options.Categories.Single(c => c.Title == "Languages");
+        tree.SelectedItem = languages;
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
-        var compilerOverview = VisibleOverview(view, compilers);
-        var paths = compilerOverview.GetVisualDescendants().OfType<TextBox>().ToArray();
 
-        Assert.HasCount(compilers.Children.Count, paths);
+        var languageOverview = VisibleOverview(view, languages);
+        var paths = languageOverview.GetVisualDescendants().OfType<TextBox>().ToArray();
+
+        Assert.HasCount(languages.Children.Count, paths);
 
         var executable = Path.Combine(_directory, "zero.exe");
         File.WriteAllText(executable, string.Empty);
         paths[0].Text = executable;
         paths[1].Text = _directory;
 
-        tree.SelectedItem = compilers.Children[0];
+        tree.SelectedItem = languages.Children[0];
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var field = CompilerField(options);
@@ -478,10 +559,20 @@ public class SettingsTests
         tree.SelectedItem = editor;
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
+
         Assert.AreSame(overview, VisibleOverview(view, editor));
         Assert.AreSame(cleanup, overview.GetVisualDescendants().OfType<CodeCleanupOptionsView>().Single());
 
-        tree.SelectedItem = options.Categories[0].Children[0];
+        var environment = options.Categories.Single(c => c.Key == ToolsOptionsCategory.Environment);
+        tree.SelectedItem = environment;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var environmentOverview = VisibleOverview(view, environment);
+        var overviewGeneral = environmentOverview.GetVisualDescendants().OfType<GeneralOptionsView>().Single();
+        Assert.IsFalse(overviewGeneral.GetVisualDescendants().OfType<CheckBox>().First().IsChecked);
+
+        tree.SelectedItem = environment.Children[0];
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         Assert.AreSame(general, view.GetVisualDescendants().OfType<GeneralOptionsView>().Single(page => page.IsEffectivelyVisible));
@@ -532,10 +623,10 @@ public class SettingsTests
     Assert.IsFalse(IdeThemes.IsDark(ThemeVariant.Light));
   }
 
-  /// <summary>Gets the executable field contributed by the packaged ZeroCompiler add-in.</summary>
+  /// <summary>Gets the executable field contributed by the packaged Zero Language add-in.</summary>
   /// <param name="options">Dialog containing discovered pages.</param>
   private static AddinOptionField CompilerField(OptionsDialogViewModel options) =>
-    ((AddinOptionsViewModel)options.Categories.Single(c => c.Title == "Compilers").Children.Single(c => c.Key == "Compiler").Page).Fields.Single();
+    ((AddinOptionsViewModel)options.Categories.Single(c => c.Title == "Languages").Children.Single(c => c.Key == "Compiler").Page).Fields.Single();
 
   /// <summary>Checks the visible overview's bold, underlined section titles against the tree.</summary>
   /// <param name="view">Rendered Options dialog.</param>

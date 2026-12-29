@@ -18,7 +18,7 @@
       <Setter Property="Width" Value="16" />
       <Setter Property="Height" Value="16" />
     </Style>
-    <Style Selector="TextBlock.startup">
+    <Style Selector="TextBlock.startup, TextBlock.startupFile">
       <Setter Property="FontWeight" Value="Bold" />
     </Style>
   </UserControl.Styles>
@@ -50,6 +50,7 @@
 
     <TreeView x:Name="WorkspaceTree"
               DoubleTapped="OnItemDoubleTapped"
+              DragDrop.AllowDrop="{Binding CanCloseManifest}"
               FontSize="14"
               ItemsSource="{Binding Roots}"
               SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
@@ -63,11 +64,11 @@
             </MenuItem.Icon>
           </MenuItem>
 
-          <MenuItem Command="{Binding CmdRenameItem}"
-                    CommandParameter="{Binding SelectedNode}"
-                    Header="Rename">
+          <MenuItem Command="{Binding CmdNewFolder}"
+                    Header="New Folder"
+                    IsVisible="{Binding CanNewFolder}">
             <MenuItem.Icon>
-              <PathIcon Data="{StaticResource IconRename}" />
+              <PathIcon Data="{StaticResource IconFolder}" />
             </MenuItem.Icon>
           </MenuItem>
 
@@ -79,6 +80,44 @@
             </MenuItem.Icon>
           </MenuItem>
 
+          <MenuItem Command="{Binding CmdAddExistingFiles}"
+                    Header="Add Existing File..."
+                    IsVisible="{Binding CanAddExistingFiles}">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconWorkspaceOpen}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <MenuItem Command="{Binding CmdRenameItem}"
+                    CommandParameter="{Binding SelectedNode}"
+                    Header="Rename">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconRename}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <MenuItem Command="{Binding CmdRemoveFromProject}"
+                    Header="Remove from Project"
+                    IsEnabled="{Binding !SelectedNode.IsProjectEntry}"
+                    IsVisible="{Binding IsProjectFileSelected}"
+                    ToolTip.Tip="Remove the project reference and keep the file on disk. The startup file is required.">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconRemoveFromProject}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <MenuItem Command="{Binding CmdDeleteFile}"
+                    Header="Delete"
+                    IsEnabled="{Binding !SelectedNode.IsProjectEntry}"
+                    IsVisible="{Binding CanDeleteItem}"
+                    ToolTip.Tip="Permanently delete the selected item and its contents from disk.">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconDeleteFile}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <Separator />
+
           <MenuItem Command="{Binding CmdSetStartupProject}"
                     CommandParameter="{Binding SelectedNode}"
                     Header="Set as Startup Project"
@@ -87,6 +126,20 @@
               <PathIcon Data="{StaticResource IconPlay}" />
             </MenuItem.Icon>
           </MenuItem>
+
+          <MenuItem Command="{Binding CmdSetStartupFile}"
+                    CommandParameter="{Binding SelectedNode}"
+                    Header="Set as Startup File"
+                    IsVisible="{Binding CanSetStartupFile}">
+            <MenuItem.Icon>
+              <PathIcon Data="{StaticResource IconPlay}" />
+            </MenuItem.Icon>
+          </MenuItem>
+
+          <Separator />
+
+          <MenuItem Command="{Binding CmdProjectProperties}" Header="Project Properties…"
+                    IsVisible="{Binding CanAddFile}" />
 
           <MenuItem Header="Code Cleanup" IsEnabled="False">
             <MenuItem.Icon>
@@ -105,6 +158,9 @@
       </TreeView.ContextMenu>
 
       <TreeView.Styles>
+        <Style Selector="TreeViewItem.file-drop-target">
+          <Setter Property="Background" Value="{DynamicResource IdeSelectedBrush}" />
+        </Style>
         <Style x:DataType="models:WorkspaceNode" Selector="TreeViewItem">
           <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
         </Style>
@@ -113,6 +169,8 @@
       <TreeView.ItemTemplate>
         <TreeDataTemplate DataType="models:WorkspaceNode" ItemsSource="{Binding Children}">
           <StackPanel Orientation="Horizontal"
+                      DoubleTapped="OnItemDoubleTapped"
+                      Background="Transparent"
                       Spacing="6"
                       ToolTip.Tip="{Binding Path}">
             <Image Width="16"
@@ -124,14 +182,16 @@
                        x:Name="FileNameText"
                        VerticalAlignment="Center"
                        Classes.startup="{Binding IsStartupProject}"
+                       Classes.startupFile="{Binding IsStartupFile}"
                        IsVisible="{Binding !IsRenaming}" />
             <TextBox Text="{Binding RenameText, Mode=TwoWay}"
                      x:Name="RenameEditor"
                      MinWidth="100"
                      Padding="2,0"
-                     AutomationProperties.Name="Rename workspace file"
+                     AutomationProperties.Name="Rename workspace item"
                      IsVisible="{Binding IsRenaming}"
                      KeyDown="OnRenameEditorKeyDown"
+                     Loaded="OnRenameEditorLoaded"
                      LostFocus="OnRenameEditorLostFocus"
                      PropertyChanged="OnRenameEditorPropertyChanged" />
             <TextBlock Text="!"

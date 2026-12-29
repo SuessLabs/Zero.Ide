@@ -1,9 +1,9 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Welcome;
 
-namespace Zero.Ide.Addins.ZeroCompiler;
+namespace Zero.Ide.Addins.Sample;
 
 /// <summary>Supplies the IDE with a custom Welcome Page.</summary>
 /// <remarks>Example of overriding the 'Welcom Page' with our own.</remarks>

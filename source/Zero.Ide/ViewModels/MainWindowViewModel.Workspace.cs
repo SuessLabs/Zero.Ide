@@ -9,8 +9,11 @@ using Avalonia.Platform.Storage;
 using Prism.Commands;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
+using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
+using Zero.Ide.Templates;
+using static Zero.Ide.Services.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
@@ -51,7 +54,15 @@ public partial class MainWindowViewModel
   /// <returns>A task that completes after renaming, cancellation, or reporting a failure.</returns>
   public async Task RenameWorkspaceFileAsync(WorkspaceNode node, string? requestedName = null)
   {
-    if (IsBusy || IsDebugging || node.IsDirectory || node.IsPlaceholder)
+    if (node.IsDirectory)
+    {
+      if (requestedName != null && requestedName != node.Name && SolutionExplorer.CanEditFolder(node))
+        await ExecuteCommandAsync(() => ChangeFolderAsync(node, requestedName));
+
+      return;
+    }
+
+    if (IsBusy || IsDebugging || node.IsPlaceholder)
       return;
 
     IsBusy = true;
@@ -71,38 +82,7 @@ public partial class MainWindowViewModel
 
       var oldPath = Path.GetFullPath(node.Path);
       var newPath = Path.Combine(Path.GetDirectoryName(oldPath)!, name);
-      var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-
-      EditorDocument? renamedDocument = null;
-      foreach (var document in Documents)
-      {
-        var path = document.File?.TryGetLocalPath();
-        if (string.Equals(path, oldPath, comparison))
-          renamedDocument = document;
-        else if (string.Equals(path, newPath, comparison))
-          throw new InvalidOperationException("The destination filename is already open in the editor.");
-      }
-
-      File.Move(oldPath, newPath); // Never overwrite another file.
-      if (renamedDocument is not null)
-      {
-        IStorageFile? renamedFile;
-        try
-        {
-          renamedFile = await _dialogs.GetLocalFileAsync(newPath)
-            ?? throw new IOException("The renamed file could not be opened. The rename will be reverted.");
-        }
-        catch
-        {
-          File.Move(newPath, oldPath);
-          throw;
-        }
-
-        renamedDocument.File = renamedFile;
-        renamedDocument.Editor.Rename(name);
-      }
-
-      node.UpdateFilePath(newPath);
+      await RelocateFileAsync(node, newPath);
       Status = $"Renamed to {name}";
     }
     catch (Exception ex)
@@ -113,6 +93,21 @@ public partial class MainWindowViewModel
     {
       IsBusy = false;
     }
+  }
+
+  /// <summary>Protects manifests in nested projects without scanning physical directories.</summary>
+  /// <param name="node">Solution, group or project in the current workspace.</param>
+  /// <param name="directory">Directory about to change.</param>
+  private static bool ContainsManifest(WorkspaceNode node, string directory)
+  {
+    if ((node.IsProject || node.IsSolution) && IsWithinDirectory(directory, node.Path))
+      return true;
+
+    foreach (var child in node.Children)
+      if (child.IsDirectory && !child.CanExpand && ContainsManifest(child, directory))
+        return true;
+
+    return false;
   }
 
   /// <summary>Matches declared files and include directories without expanding folders or reading manifests again.</summary>
@@ -134,17 +129,258 @@ public partial class MainWindowViewModel
     return false;
   }
 
-  /// <summary>Checks whether a local file belongs to a directory or one of its subdirectories.</summary>
-  /// <param name="directory">The candidate parent directory.</param>
-  /// <param name="path">The absolute path to the open file.</param>
-  /// <returns>Whether the file falls inside the directory.</returns>
-  private static bool IsWithinDirectory(string directory, string path)
+  /// <summary>Rejects links along either side of a physical folder move.</summary>
+  /// <param name="directory">Source folder or destination parent.</param>
+  /// <param name="root">Workspace boundary.</param>
+  private static void EnsureUnlinked(string directory, string root)
   {
-    var relative = Path.GetRelativePath(directory, path);
-    return
-      !Path.IsPathRooted(relative) &&
-      relative != ".." &&
-      !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    for (var current = new DirectoryInfo(directory); current != null && !SameSource(current.FullName, root); current = current.Parent)
+      if ((current.Attributes & FileAttributes.ReparsePoint) != 0)
+        throw new IOException("Cannot change a linked folder.");
+  }
+
+  /// <summary>Locates a displayed file without expanding unloaded directories.</summary>
+  /// <param name="parent">Directory or project to search.</param>
+  /// <param name="file">File row to locate.</param>
+  private static WorkspaceNode? FindParent(WorkspaceNode parent, WorkspaceNode file)
+  {
+    foreach (var child in parent.Children)
+    {
+      if (child == file)
+        return parent;
+
+      if (child.CanExpand && FindParent(child, file) is { } match)
+        return match;
+    }
+
+    return null;
+  }
+
+  /// <summary>Moves a directory without overwriting a destination, including case-only Windows renames.</summary>
+  /// <param name="source">Current directory.</param>
+  /// <param name="destination">New sibling directory.</param>
+  private static void MoveDirectory(string source, string destination)
+  {
+    if (!SameSource(source, destination))
+    {
+      Directory.Move(source, destination);
+      return;
+    }
+
+    var temporary = Path.Combine(Path.GetDirectoryName(source)!, Path.GetRandomFileName());
+    Directory.Move(source, temporary);
+    try
+    {
+      Directory.Move(temporary, destination);
+    }
+    catch
+    {
+      Directory.Move(temporary, source);
+      throw;
+    }
+  }
+
+  /// <summary>Updates loaded rows and lazy file lookups while preserving expansion and startup flags.</summary>
+  /// <param name="root">Owning project or loose workspace root.</param>
+  /// <param name="oldPath">Original directory.</param>
+  /// <param name="destination">Renamed directory, or null to remove its subtree.</param>
+  /// <param name="moving">Dragged row to retain when the path also appears under an include directory.</param>
+  private static void UpdateFolderTree(WorkspaceNode root, string oldPath, string? destination, WorkspaceNode? moving)
+  {
+    var affected = new HashSet<WorkspaceNode>();
+    Visit(root);
+    if (root.ProjectFiles is { } files)
+    {
+      foreach (var file in files.Values)
+        if (IsWithinDirectory(oldPath, file.Path))
+          affected.Add(file);
+
+      foreach (var node in affected)
+        if (node.ProjectOwner == root)
+          files.Remove(node.Path);
+    }
+
+    if (destination == null)
+      return;
+
+    foreach (var node in affected)
+    {
+      node.UpdateFilePath(Path.GetFullPath(Path.GetRelativePath(oldPath, node.Path), destination));
+      if (node.ProjectOwner == root)
+        root.ProjectFiles![node.Path] = node;
+    }
+
+    void Visit(WorkspaceNode parent)
+    {
+      for (var index = parent.Children.Count - 1; index >= 0; index--)
+      {
+        var child = parent.Children[index];
+        if (child.IsPlaceholder)
+          continue;
+
+        if (IsWithinDirectory(oldPath, child.Path))
+        {
+          if (destination == null || (moving != null && child != moving && SameSource(child.Path, oldPath)))
+          {
+            parent.Children.RemoveAt(index);
+            continue;
+          }
+
+          affected.Add(child);
+        }
+
+        if (child.CanExpand)
+          Visit(child);
+      }
+    }
+  }
+
+  /// <summary>Adds selected existing files to the currently selected project node in Solution Explorer.</summary>
+  /// <remarks>
+  ///   Returns without changes when no project node is selected, no files are chosen, or all selected
+  ///   files are already included in the target project. Updates status text and displays newly added files when
+  ///   additions occur.
+  /// </remarks>
+  /// <returns>A task that represents the asynchronous add operation.</returns>
+  private async Task AddExistingFilesAsync()
+  {
+    if (SolutionExplorer.SelectedNode is not { IsProject: true } target)
+      return;
+
+    var paths = await _dialogs.SelectProjectFilesAsync(
+      Path.GetDirectoryName(target.Path)!, Workspaces.ProjectFileExtensions(target.Path));
+    if (paths.Count == 0)
+      return;
+
+    var added = await Task.Run(() => Workspaces.AddExistingFiles(target.Path, paths));
+    ShowAddedFiles(target, added);
+  }
+
+  /// <summary>Moves, renames or stages deletion of a directory before committing its project and editor changes.</summary>
+  /// <param name="folder">Live physical folder in Solution Explorer.</param>
+  /// <param name="name">Confirmed inline name, or null to request permanent deletion.</param>
+  /// <param name="target">Destination parent for a drag, or null for a rename or deletion.</param>
+  private async Task ChangeFolderAsync(WorkspaceNode folder, string? name, WorkspaceNode? target = null)
+  {
+    if (!SolutionExplorer.CanEditFolder(folder))
+      return;
+
+    var owner = SolutionExplorer.FindProject(folder);
+    var root = owner ?? SolutionExplorer.Roots[0];
+    var oldPath = folder.Path;
+
+    if (SolutionExplorer.SolutionPath is not null && ContainsManifest(SolutionExplorer.Roots[0], oldPath))
+      throw new InvalidOperationException("The folder contains an open solution or project.");
+
+    var parent = Path.GetDirectoryName(oldPath)!;
+    var destination = name is null ? null :
+      Path.Combine(target?.DirectoryPath ?? parent, TemplatePath.Validate(name, singleName: true));
+
+    WorkspaceNode? previousParent = null;
+    if (target != null)
+    {
+      previousParent = FindParent(root, folder) ?? throw new IOException("The folder is no longer in the project tree.");
+      EnsureUnlinked(target.DirectoryPath, root.DirectoryPath);
+
+      if (Path.Exists(destination))
+        throw new IOException($"'{name}' already exists in the destination folder.");
+
+      // Finish any pending scan before moving, so it cannot replace the reparented row.
+      await target.LoadChildrenAsync();
+      if (SolutionExplorer.FindProject(target) != owner)
+        return;
+
+      if (target.ErrorMessage.Length != 0)
+        throw new IOException(target.ErrorMessage);
+    }
+
+    var open = new List<EditorDocument>();
+    foreach (var document in Documents)
+    {
+      if (document.File?.TryGetLocalPath() is not { } path)
+        continue;
+
+      if (IsWithinDirectory(oldPath, path))
+        open.Add(document);
+      else if (destination != null && IsWithinDirectory(destination, path))
+        throw new IOException("A file in the destination folder is already open.");
+    }
+
+    if (name is null)
+    {
+      if (owner?.ProjectFiles is { } files)
+        foreach (var file in files.Values)
+          if (file.IsProjectEntry && IsWithinDirectory(oldPath, file.Path))
+            throw new InvalidOperationException("The folder contains the required startup file.");
+
+      if (!await _dialogs.ConfirmDeleteFolderAsync(oldPath, open.Exists(d => d.Editor.IsModified)))
+        return;
+    }
+
+    if (!SolutionExplorer.CanEditFolder(folder))
+      return;
+
+    EnsureUnlinked(oldPath, root.DirectoryPath);
+
+    var movedPath = destination ?? Path.Combine(parent, $".zero-delete-{Guid.NewGuid():N}");
+    var replacements = new List<(EditorDocument Document, IStorageFile File)>();
+    ZeroProject? updated = null;
+    MoveDirectory(oldPath, movedPath);
+
+    try
+    {
+      if (destination != null)
+        foreach (var document in open)
+        {
+          var path = Path.GetFullPath(Path.GetRelativePath(oldPath, document.File!.TryGetLocalPath()!), destination);
+          var storage = await _dialogs.GetLocalFileAsync(path) ?? throw new IOException($"Cannot reopen '{path}'.");
+          replacements.Add((document, storage));
+        }
+
+      if (owner != null)
+        updated = Workspaces.UpdateFolderReferences(owner.Path, oldPath, destination);
+    }
+    catch
+    {
+      MoveDirectory(movedPath, oldPath);
+      throw;
+    }
+
+    foreach (var (document, file) in replacements)
+      document.File = file;
+
+    UpdateFolderTree(root, oldPath, destination, target == null ? null : folder);
+    if (owner?.IsStartupProject == true)
+      SetStartupProject(updated, manifestOpen: true);
+
+    if (name is null)
+    {
+      SolutionExplorer.SelectedNode = root;
+      foreach (var document in open)
+        RemoveDocument(document);
+
+      try
+      {
+        await Task.Run(() => Directory.Delete(movedPath, recursive: true));
+      }
+      catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+      {
+        throw new IOException($"The folder was removed from the workspace. Remaining files are in '{movedPath}'. {ex.Message}", ex);
+      }
+    }
+
+    if (target != null && previousParent != null)
+    {
+      previousParent.Children.Remove(folder);
+      target.Children.Add(folder);
+      target.IsExpanded = true;
+      SolutionExplorer.SelectedNode = folder;
+      Status = $"Moved {folder.Name} to {target.Name}";
+    }
+    else
+    {
+      Status = name == null ? $"Deleted {oldPath}" : $"Renamed to {name}";
+    }
   }
 
   /// <summary>Closes workspace tabs and returns to Welcome only after all save decisions succeed.</summary>
@@ -154,9 +390,91 @@ public partial class MainWindowViewModel
     if (!await TryCloseWorkspaceAsync(root))
       return;
 
+    DockFactory.HideSolutionExplorer();
     WelcomePageRequested?.Invoke();
     Status = $"Closed {root.Name}";
   }
+
+  /// <summary>Creates a named directory under the selected project or physical folder.</summary>
+  /// <param name="target">The parent of the temporary tree row.</param>
+  /// <param name="name">Directory name confirmed inline.</param>
+  private async Task CreateFolderAsync(WorkspaceNode target, string name)
+  {
+    var owner = SolutionExplorer.FindProject(target);
+    if (owner is null && !SolutionExplorer.IsFolderOpen)
+      return;
+
+    var path = ProjectWorkspaceLoader.CreateFolder(owner?.Path, target.DirectoryPath, name);
+    if (target.IsProject)
+      ProjectWorkspaceLoader.AddFolderNode(target, path);
+    else
+      await target.RefreshFolderAsync();
+
+    target.IsExpanded = true;
+    foreach (var child in target.Children)
+      if (SameSource(child.Path, path))
+        SolutionExplorer.SelectedNode = child;
+
+    Status = $"Created {name}";
+  }
+
+  /// <summary>Imports a drop into its owning project without changing the startup project or entry.</summary>
+  /// <param name="project">Project whose manifest receives the new references.</param>
+  /// <param name="target">Project root or physical directory under the pointer.</param>
+  /// <param name="paths">Local files to copy into the destination.</param>
+  private async Task DropProjectFilesAsync(WorkspaceNode project, WorkspaceNode target, IReadOnlyList<string> paths)
+  {
+    if (IsBusy || IsDebugging)
+      return;
+
+    IsBusy = true;
+    try
+    {
+      var directory = target.IsProject ? Path.GetDirectoryName(project.Path)! : target.Path;
+      var added = await Task.Run(() => Workspaces.AddExistingFiles(project.Path, paths, directory));
+      ShowAddedFiles(project, added);
+
+      if (!target.IsProject)
+        await target.RefreshFolderAsync();
+
+      SolutionExplorer.SelectedNode = target;
+    }
+    catch (Exception ex)
+    {
+      await _dialogs.ShowMessageAsync("Unable to add files", ex.Message);
+    }
+    finally
+    {
+      IsBusy = false;
+    }
+  }
+
+  /// <summary>Moves the dragged item into the hovered row and reveals its new location.</summary>
+  /// <param name="item">Live project file or folder row.</param>
+  /// <param name="target">Destination folder or project root.</param>
+  private Task MoveProjectItemAsync(WorkspaceNode item, WorkspaceNode target) => ExecuteCommandAsync(async () =>
+  {
+    if (item.IsDirectory)
+    {
+      await ChangeFolderAsync(item, item.Name, target);
+      return;
+    }
+
+    var file = item;
+    var owner = file.ProjectOwner!;
+    var parent = FindParent(owner, file) ?? throw new IOException("The source is no longer in the project tree.");
+    await RelocateFileAsync(file, Path.Combine(target.DirectoryPath, file.Name));
+    parent.Children.Remove(file);
+
+    if (target.IsProject)
+      target.Children.Add(file);
+    else
+      await target.RefreshFolderAsync();
+
+    target.IsExpanded = true;
+    SolutionExplorer.SelectedNode = file;
+    Status = $"Moved {file.Name} to {target.Name}";
+  });
 
   /// <summary>Opens a template draft or reflects a newly persisted file in the selected project and editor.</summary>
   private async Task NewFileAsync()
@@ -170,13 +488,7 @@ public partial class MainWindowViewModel
     if (result.Path is { } path)
     {
       if (target != null)
-      {
-        target.Children.Add(new WorkspaceNode(path, false));
-        target.IsExpanded = true;
-
-        if (target.IsStartupProject && _startupProject is { } startup)
-          SetStartupProject(startup with { Files = [.. startup.Files, path] }, manifestOpen: true);
-      }
+        ShowAddedFiles(target, [path]);
 
       var file = await _dialogs.GetLocalFileAsync(path)
         ?? throw new IOException($"Created '{path}' but could not open it.");
@@ -283,7 +595,7 @@ public partial class MainWindowViewModel
     SolutionExplorer.LoadFolder(path);
     SetStartupProject(null, manifestOpen: false);
 
-    DockFactory.ShowExplorer();
+    DockFactory.ShowSolutionExplorer(activate: false);
     RecentWorkspaces.Record(path, isFolder: true);
 
     _events?.Publish(new WorkspaceOpenedEvent(path));
@@ -339,6 +651,98 @@ public partial class MainWindowViewModel
     {
       return null;
     }
+  }
+
+  /// <summary>Moves a source and retargets its manifest and open editor, rolling back on failure.</summary>
+  /// <param name="node">File being renamed or moved.</param>
+  /// <param name="newPath">Absolute destination that must not already exist.</param>
+  private async Task RelocateFileAsync(WorkspaceNode node, string newPath)
+  {
+    var oldPath = node.Path;
+    EditorDocument? open = null;
+    foreach (var document in Documents)
+    {
+      if (document.File?.TryGetLocalPath() is not { } path)
+        continue;
+
+      if (SameSource(path, oldPath))
+        open = document;
+      else if (SameSource(path, newPath))
+        throw new InvalidOperationException("The destination filename is already open in the editor.");
+    }
+
+    File.Move(oldPath, newPath);
+    IStorageFile? storage = null;
+    ZeroProject? updated = null;
+
+    try
+    {
+      if (open is not null)
+        storage = await _dialogs.GetLocalFileAsync(newPath) ?? throw new IOException("Cannot open the moved file.");
+
+      if (node.ProjectOwner is { } project)
+        updated = Workspaces.RetargetFile(project.Path, oldPath, newPath);
+    }
+    catch
+    {
+      File.Move(newPath, oldPath);
+      throw;
+    }
+
+    if (open is not null)
+    {
+      open.File = storage;
+      open.Editor.Rename(Path.GetFileName(newPath));
+    }
+
+    node.UpdateFilePath(newPath);
+    if (node.ProjectOwner is { } owner)
+    {
+      owner.ProjectFiles!.Remove(oldPath);
+      owner.ProjectFiles[newPath] = node;
+
+      if (owner.IsStartupProject)
+        SetStartupProject(updated, manifestOpen: true);
+    }
+  }
+
+  /// <summary>Unlinks the selection, optionally deleting it and closing its editor after confirmation.</summary>
+  private async Task RemoveFromProjectAsync(bool deleteFromDisk)
+  {
+    if (deleteFromDisk && SolutionExplorer.SelectedNode is { IsDirectory: true } folder)
+    {
+      await ChangeFolderAsync(folder, null);
+      return;
+    }
+
+    if (SolutionExplorer.SelectedNode is not { ProjectOwner: { } owner, IsProjectEntry: false } file)
+      return;
+
+    var path = file.Path;
+    var open = new List<EditorDocument>();
+    if (deleteFromDisk)
+    {
+      foreach (var document in Documents)
+        if (document.File?.TryGetLocalPath() is { } local && SameSource(local, path))
+          open.Add(document);
+
+      if (!await _dialogs.ConfirmDeleteAsync(path, owner.Name, open.Exists(document => document.Editor.IsModified)))
+        return;
+    }
+
+    var project = await Task.Run(() => Workspaces.RemoveProjectFile(owner.Path, path, deleteFromDisk));
+
+    owner.ProjectFiles!.Remove(path);
+    FindParent(owner, file)?.Children.Remove(file);
+    SolutionExplorer.SelectedNode = owner;
+
+    if (owner.IsStartupProject)
+      SetStartupProject(project, manifestOpen: true);
+
+    foreach (var document in open)
+      RemoveDocument(document);
+
+    Status = deleteFromDisk ? $"Deleted {path}" : $"Removed {file.Name} from {owner.Name}";
   }
 
   /// <summary>Reveals a workspace file in the native file manager and reports launch failures through the editor dialog service.</summary>
@@ -422,7 +826,14 @@ public partial class MainWindowViewModel
     }
     else
     {
-      var project = await Task.Run(() => Workspaces.SaveProject(node.Path));
+      if (!await SavePendingProjectAsync(node.Path))
+        return;
+
+      // Rewriting a saved XML tab would invalidate its on-disk hash.
+      var project = FindSourceDocument(node.Path) is null
+        ? await Task.Run(() => Workspaces.SaveProject(node.Path))
+        : Workspaces.ReadProject(node.Path);
+
       if (!await SaveProjectSourcesAsync(project))
         return;
 
@@ -453,11 +864,49 @@ public partial class MainWindowViewModel
   private void SetStartupProject(ZeroProject? project, bool manifestOpen)
   {
     _startupProject = project;
+    BuildConfigurations = project is null ? BuildConstants.Configurations : new List<string>(project.Configurations.Keys);
+    if (!(project?.Configurations.ContainsKey(BuildConfiguration) ?? BuildConstants.IsSupportedConfiguration(BuildConfiguration)))
+      BuildConfiguration = BuildConstants.DebugConfiguration;
+
+    RaisePropertyChanged(nameof(BuildConfigurations));
+    RaisePropertyChanged(nameof(BuildConfiguration));
+    foreach (var document in Documents)
+      document.Editor.ProjectFormatting = FormattingFor(document.File?.TryGetLocalPath());
+
     _manifestOpen = manifestOpen;
     _intelliSenseEntry = null;
 
     RaisePropertyChanged(nameof(HasBuildTarget));
     RaiseStartGesturesChanged();
+  }
+
+  /// <summary>Changes the selected script without switching the solution's startup project.</summary>
+  private async Task SetWorkspaceStartupFileAsync(WorkspaceNode node)
+  {
+    if (IsBusy || IsDebugging || node.ProjectOwner is not { } owner || !node.CanBeStartupFile)
+      return;
+
+    IsBusy = true;
+    try
+    {
+      var project = await Task.Run(() => Workspaces.SaveStartupFile(owner.Path, node.Path));
+
+      foreach (var child in owner.ProjectFiles!.Values)
+        child.IsProjectEntry = ReferenceEquals(child, node);
+
+      if (owner.IsStartupProject)
+        SetStartupProject(project, manifestOpen: true);
+
+      Status = $"Startup file set to {node.Name}";
+    }
+    catch (Exception ex)
+    {
+      await _dialogs.ShowMessageAsync("Unable to set startup file", ex.Message);
+    }
+    finally
+    {
+      IsBusy = false;
+    }
   }
 
   /// <summary>Persists a project context-menu selection and updates the F5 target.</summary>
@@ -486,6 +935,31 @@ public partial class MainWindowViewModel
     }
   }
 
+  /// <summary> Adds file nodes for the specified paths to the target workspace node, expands the node, and updates the startup project file list when applicable.</summary>
+  /// <remarks>
+  ///   If the target is the startup project and startup project data is available, the startup project
+  ///   is updated with the added paths and reopened with the manifest.
+  /// </remarks>
+  /// <param name="target">The workspace node that receives the new file child nodes.</param>
+  /// <param name="paths">The file paths to add as child nodes.</param>
+  private void ShowAddedFiles(WorkspaceNode target, IReadOnlyList<string> paths)
+  {
+    if (paths.Count == 0)
+    {
+      Status = $"Selected files already belong to {target.Name}";
+      return;
+    }
+
+    foreach (var path in paths)
+      Workspaces.AddFileNode(target, path);
+
+    target.IsExpanded = true;
+    if (target.IsStartupProject && _startupProject is { } startup)
+      SetStartupProject(startup with { Files = [.. startup.Files, .. paths] }, manifestOpen: true);
+
+    Status = paths.Count == 1 ? $"Added {Path.GetFileName(paths[0])} to {target.Name}" : $"Added {paths.Count} files to {target.Name}";
+  }
+
   /// <summary>Shows a loaded or saved workspace and activates its startup target.</summary>
   /// <param name="path">The manifest path.</param>
   /// <param name="workspace">The resolved workspace model.</param>
@@ -494,7 +968,7 @@ public partial class MainWindowViewModel
     SolutionExplorer.LoadManifest(path, workspace.Root);
 
     SetStartupProject(workspace.StartupProject, manifestOpen: true);
-    DockFactory.ShowExplorer();
+    DockFactory.ShowSolutionExplorer();
     RecentWorkspaces.Record(path, isFolder: false);
 
     _events?.Publish(new WorkspaceOpenedEvent(Path.GetDirectoryName(path)!));
@@ -511,7 +985,7 @@ public partial class MainWindowViewModel
       if (document.File?.TryGetLocalPath() is { } path && ContainsWorkspaceFile(root, path))
         documents.Add(document);
 
-    if (!await ConfirmAndCloseDocumentsAsync(documents))
+    if (!await ConfirmAndCloseDocumentsAsync(documents, _properties.ToArray()))
       return false;
 
     SolutionExplorer.ClearWorkspace();

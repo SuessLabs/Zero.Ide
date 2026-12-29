@@ -10,7 +10,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Linq;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Options;
+using Zero.Ide.Extensibility.Welcome;
 
 namespace Zero.Ide.Addins.WelcomeNews;
 
@@ -49,6 +50,8 @@ public sealed class WelcomeNewsProvider : IOptionsPageProvider, IWelcomeNewsProv
   public string Key => "welcome-page";
 
   public string OptionsKey => Key;
+
+  public string ParentCategory => ToolsOptionsCategory.Environment;
 
   public string Title => "Welcome Page";
 

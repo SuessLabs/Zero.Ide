@@ -34,11 +34,11 @@
       <Setter Property="Height" Value="16" />
       <Setter Property="Stretch" Value="Uniform" />
       <Setter Property="Stroke" Value="{DynamicResource IdeTextBrush}" />
-      <Setter Property="StrokeThickness" Value="1.6" />
+      <Setter Property="StrokeThickness" Value="1.0" />
       <Setter Property="StrokeLineCap" Value="Round" />
       <Setter Property="StrokeJoin" Value="Round" />
     </Style>
-    <Style Selector="MenuItem:disabled Path.menu-icon">
+    <Style Selector="MenuItem:disabled Path.menu-icon, MenuItem:disabled PathIcon.menu-icon">
       <Setter Property="Opacity" Value="0.35" />
     </Style>
   </Window.Styles>
@@ -82,6 +82,21 @@
           </MenuItem.Icon>
         </MenuItem>
         <MenuItem Command="{Binding CmdOpenFolder}" Header="Open _Folder..." />
+
+        <Separator />
+
+        <MenuItem Command="{Binding CmdCloseDocument}"
+                  Header="_Close"
+                  InputGesture="Ctrl+W" />
+        <MenuItem Command="{Binding CmdCloseFolder}"
+                  Header="Close Folder"
+                  IsVisible="{Binding SolutionExplorer.IsFolderOpen}" />
+        <MenuItem Command="{Binding CmdCloseSolution}"
+                  Header="{Binding SolutionExplorer.CloseManifestHeader}"
+                  IsVisible="{Binding SolutionExplorer.CanCloseManifest}" />
+
+        <Separator />
+
         <MenuItem Command="{Binding CmdSave}"
                   Header="_Save"
                   InputGesture="Ctrl+S">
@@ -89,6 +104,7 @@
             <Path Classes="menu-icon" Data="{StaticResource IconSaveFile}" />
           </MenuItem.Icon>
         </MenuItem>
+
         <MenuItem Command="{Binding CmdSaveAs}"
                   Header="Save _As..."
                   InputGesture="Ctrl+Shift+S" />
@@ -104,15 +120,6 @@
         <MenuItem Command="{Binding CmdSaveSolutionAs}"
                   Header="{Binding SolutionExplorer.SaveSolutionAsHeader}"
                   IsVisible="{Binding SolutionExplorer.IsSolutionSelected}" />
-        <MenuItem Command="{Binding CmdCloseFolder}"
-                  Header="Close Folder"
-                  IsVisible="{Binding SolutionExplorer.IsFolderOpen}" />
-        <MenuItem Command="{Binding CmdCloseSolution}"
-                  Header="{Binding SolutionExplorer.CloseManifestHeader}"
-                  IsVisible="{Binding SolutionExplorer.CanCloseManifest}" />
-        <MenuItem Command="{Binding CmdCloseDocument}"
-                  Header="_Close"
-                  InputGesture="Ctrl+W" />
 
         <Separator />
 
@@ -121,6 +128,8 @@
 
       <!-- Edit Menu -->
       <MenuItem Header="_Edit" IsEnabled="{Binding !IsBusy}">
+        <MenuItem Command="{Binding CmdFormatDocument}" Header="Format Document" />
+        <Separator />
         <MenuItem Command="{Binding Editor.CmdUndo}"
                   Header="_Undo"
                   InputGesture="Ctrl+Z">
@@ -190,7 +199,16 @@
 
       <!-- Tools Menu -->
       <MenuItem x:Name="ToolsMenu" Header="_Tools">
-        <MenuItem Click="OnAddinManagerClickAsync" Header="_Add-in Manager" />
+        <MenuItem Click="OnAddinManagerClickAsync" Header="_Add-in Manager">
+          <MenuItem.Icon>
+            <Path Width="16"
+                  Height="16"
+                  Data="{StaticResource IconProjectPackage}"
+                  Stretch="None"
+                  Stroke="{DynamicResource IdeTextBrush}"
+                  StrokeThickness="1.3" />
+          </MenuItem.Icon>
+        </MenuItem>
         <Separator />
         <MenuItem Header="_Themes">
           <MenuItem Command="{Binding CmdThemeSystem}"
@@ -217,11 +235,26 @@
         </MenuItem>
         <MenuItem x:Name="ToolsOptionsItem"
                   Command="{Binding CmdOptions}"
-                  Header="_Options..." />
+                  Header="_Options...">
+          <MenuItem.Icon>
+            <PathIcon Width="16"
+                      Height="16"
+                      Classes="menu-icon"
+                      Data="{StaticResource IconSettings}"
+                      Foreground="{DynamicResource IdeTextBrush}" />
+          </MenuItem.Icon>
+        </MenuItem>
       </MenuItem>
 
       <!-- Help Menu -->
       <MenuItem Header="_Help">
+        <MenuItem Click="OnHelpLinkClickAsync"
+                  Header="_Zero IDE"
+                  Tag="https://suesslabs.github.io/Zero.Ide/" />
+        <MenuItem Click="OnHelpLinkClickAsync"
+                  Header="Zero _Language"
+                  Tag="https://suesslabs.github.io/ZeroCompiler/" />
+        <Separator />
         <MenuItem Command="{Binding CmdCheckForUpdates}" Header="Check for _Updates..." />
         <Separator />
         <MenuItem Command="{Binding CmdAbout}" Header="_About" />
@@ -362,7 +395,23 @@
             BorderThickness="0,1,0,0"
             Classes="status-bar"
             DockPanel.Dock="Bottom">
-      <TextBlock Text="{Binding Status}" FontSize="12" />
+      <Grid ColumnDefinitions="*,Auto">
+        <DockPanel Grid.Column="0" ClipToBounds="True">
+          <StackPanel x:Name="StatusBarLeft"
+                      DockPanel.Dock="Left"
+                      Orientation="Horizontal"
+                      Spacing="12" />
+          <TextBlock Text="{Binding Status}"
+                     VerticalAlignment="Center"
+                     FontSize="12"
+                     TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <StackPanel x:Name="StatusBarRight"
+                    Grid.Column="1"
+                    Margin="12,0,0,0"
+                    Orientation="Horizontal"
+                    Spacing="12" />
+      </Grid>
     </Border>
 
     <!-- Dock Core - Work Area -->

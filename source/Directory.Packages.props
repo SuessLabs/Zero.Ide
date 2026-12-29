@@ -5,9 +5,13 @@
   <!-- Prim Framework -->
   <ItemGroup>
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageVersion Include="Lite.Addins" Version="1.5.0.1" />
+    <PackageVersion Include="Lite.Addins.CecilReflector" Version="1.5.0.1" />
+    <PackageVersion Include="Lite.Addins.Setup" Version="1.5.0.1" />
     <PackageVersion Include="Lite.EventIpc" Version="1.3.2" />
     <PackageVersion Include="Lite.StateMachine" Version="2.5.2" />
     <PackageVersion Include="Lite.StateMachine.DotGraph" Version="2.5.2" />
+    <PackageVersion Include="LiteMigrator" Version="0.9.0" />
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="9.0.6" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="9.0.6" />
     <PackageVersion Include="Prism.Core" Version="9.0.537" />
@@ -28,10 +32,6 @@
     <PackageVersion Include="Prism.Events" Version="9.0.537" />
     <PackageVersion Include="Prism.Maui" Version="9.0.537" />
     <PackageVersion Include="System.CommandLine" Version="2.0.2" />
-  </ItemGroup>
-  <!-- 2nd Party packages -->
-  <ItemGroup>
-    <PackageVersion Include="LiteMigrator" Version="0.9.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.AppCenter.Analytics" Version="5.0.6" />

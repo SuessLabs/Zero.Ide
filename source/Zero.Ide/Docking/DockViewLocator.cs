@@ -10,16 +10,25 @@ using Zero.Ide.Views;
 namespace Zero.Ide.Docking;
 
 /// <summary>Recycles dock content only when the existing view matches the requested view model.</summary>
+/// <param name="addins">The optional add-in host supplied to new editor views.</param>
 public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTemplate
 {
+  /// <summary>Creates a view for a dock item and assigns its data context.</summary>
+  /// <param name="data">The document or tool model to display.</param>
+  /// <returns>The new view, or null for an unsupported model.</returns>
   public Control? Build(object? data) => Build(data, null);
 
+  /// <summary>Binds a compatible existing view or creates one for the requested dock item.</summary>
+  /// <param name="data">The document or tool model to display.</param>
+  /// <param name="existing">The previous view offered for reuse, if any.</param>
+  /// <returns>The bound view, or null for an unsupported model.</returns>
   public Control? Build(object? data, Control? existing)
   {
     // Dock can supply the previous tab's view, even when it belongs to a different template.
     Control? view = data switch
     {
       EditorDocument => existing as EditorView ?? new EditorView(addins),
+      ProjectPropertiesDocument => existing as ProjectPropertiesView ?? new ProjectPropertiesView(),
       DebuggerViewModel => existing as DebuggerView ?? new DebuggerView(),
       SolutionExplorerViewModel => existing as SolutionExplorerView ?? new SolutionExplorerView(),
       AddinTreePanel => existing as AddinTreePanelView ?? new AddinTreePanelView(),
@@ -34,6 +43,9 @@ public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTe
     return view;
   }
 
+  /// <summary>Checks whether this template supports the supplied dock item.</summary>
+  /// <param name="data">The candidate document or tool model.</param>
+  /// <returns>True if the locator can build a view for the model.</returns>
   public bool Match(object? data) =>
-    data is EditorDocument or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument or WelcomePageDocument;
+    data is EditorDocument or ProjectPropertiesDocument or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument or WelcomePageDocument;
 }

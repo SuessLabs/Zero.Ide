@@ -1,6 +1,6 @@
 # Zero IDE
 
-![logo](docs/images/zero-logo.png)
+![Zero IDE logo with Azure and Electric Violet badge](docs/images/zero-logo.png)
 
 [Zero IDE](https://github.com/SuessLabs/Zero.Ide) is an extensable IDE for the [Zero programming language](https://github.com/SuessLabs/ZeroCompiler). Featuring dockable windows, syntax highlighting, build/run/debug commands, and add-ins.
 
@@ -38,15 +38,15 @@ dotnet run --project source/Zero.Ide/Zero.Ide.csproj
 
 Open `source/Zero.Ide.slnx` in Visual Studio. After pulling a dependency update, run `git submodule update --init --recursive`.
 
-The bundled Zero provider references the compiler and debugger through the pinned `libs/ZeroCompiler` submodule. Lite.Addins is pinned independently at `libs/Lite.Addins`. Local overrides can set the MSBuild `ZeroCompilerSourceRoot` property to another compiler checkout's `source` directory.
+The bundled Zero provider references the compiler and debugger through the pinned `libs/ZeroCompiler` submodule. Local overrides can set the MSBuild `ZeroCompilerSourceRoot` property to another compiler checkout's `source` directory.
 
-During development, select the Zero CLI executable in Tools > Options > Compilers > Zero Compiler. `./publish.ps1 -Runtime win-x64` builds self-contained IDE and native CLI payloads and their Windows installers. `-StageOnly` creates payloads without installer tools. The portable release places `ide` and `bin` beside one another for automatic compiler discovery.
+See the [build guide](docs/ide/building.md) for configuration details.
 
 ## Automation
 
 Pull requests and pushes to `develop` and `master` build and run the IDE tests on Windows and Linux. Tests include the rendered headless UI, Git integration, compiler provider, and debugger behavior. PR version automation and installer update checks are also tested.
 
-After the Windows and Linux checks pass for a merged PR, the release workflow commits the new IDE version, creates an annotated `v<version>` tag, and publishes the Windows installers and portable archive. Merges into `develop` increment the fourth version component and publish a GitHub prerelease. Merges into `master` increment the third component, reset the fourth, and publish a stable release. Repeated runs reuse the PR's version commit and tag. Compiler and debugger versions come from the pinned compiler checkout.
+After the Windows and Linux checks pass for a merged PR, the release workflow commits the new IDE version, creates an annotated `v<version>` tag, and publishes the Windows installers and portable archive. Both branches increment `Build` in `vMajor.Minor.Revision.Build` from the highest known build number. Merges into `develop` publish a GitHub prerelease. Merges into `master` also increment `Revision` and publish a stable release. For example, a `develop` build of `v0.3.4.27` followed by a `master` merge produces `v0.3.5.28`. Repeated runs reuse the PR's version commit and tag. Compiler and debugger versions come from the pinned compiler checkout.
 
 The branch rules require pull requests on `develop` and `master`. Set the Actions secret `VERSION_TOKEN` to a repository-scoped credential with Contents write access whose identity can bypass that rule. GitHub Releases are published with the workflow's repository token. Versioning runs only on verified PR merges.
 

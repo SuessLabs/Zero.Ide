@@ -4,8 +4,17 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Avalonia.Controls;
 using Lite.Addins;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Build;
+using Zero.Ide.Extensibility.Commands;
+using Zero.Ide.Extensibility.Dialogs;
+using Zero.Ide.Extensibility.Editor;
+using Zero.Ide.Extensibility.Formatting;
+using Zero.Ide.Extensibility.Options;
+using Zero.Ide.Extensibility.Projects;
+using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;
 using Zero.Ide.Templates;
 
@@ -18,39 +27,18 @@ public sealed class AddinHost : IDisposable
 
   private const string AddinsPackagesFolder = "Packages";
 
-  private const string CommandsPath = "/Zero/Ide/Commands";
-
-  private const string CompilerProvidersPath = "/Zero/Ide/CompilerProviders";
-
-  private const string ProjectBindingsPath = "/Zero/Ide/ProjectBindings";
-
-  private const string EditorBundlesPath = "/Zero/Ide/Editor/Bundles";
-
-  private const string FileTemplatesPath = "/Zero/Ide/FileTemplates";
-
-  private const string OptionsAnchorId = "Zero.Ide.Tools.Options";
-
-  private const string OptionsPagesPath = "/Zero/Ide/OptionsPages";
-
-  private const string ProjectTemplatesPath = "/Zero/Ide/ProjectTemplates";
-
-  private const string TextEditorExtensionsPath = "/Zero/Ide/TextEditorExtensions";
-
-  private const string WelcomeNewsProvidersPath = "/Zero/Ide/WelcomePage/NewsProviders";
-
-  private const string WelcomePageProvidersPath = "/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider";
+  private const string OptionsAnchorId = IdeCommandId.ToolsOptions;
 
   private readonly Dictionary<ToolsCommandNode, IIdeCommand> _active = [];
-
   private readonly Dictionary<string, ICompilerProvider> _compilers = [];
-
   private readonly AddinEngine _engine = new();
+  private readonly Lazy<ProjectWorkspaceLoader> _workspaces;
 
   private bool _disposed;
-  private readonly Lazy<ProjectWorkspaceLoader> _workspaces;
-  private Dictionary<string, IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
-  private Dictionary<string, IEditorSyntaxBundle>? _editorSyntaxBundles;
+  private EditorProviders<IEditorIntelliSenseProvider>? _editorIntelliSenseProviders;
+  private EditorProviders<IEditorSyntaxBundle>? _editorSyntaxBundles;
   private Dictionary<string, FileTemplate[]>? _fileTemplates;
+  private MimeTypeRegistry? _mimeTypes;
   private bool _registryScanned;
 
   private string? _startupPath;
@@ -61,7 +49,7 @@ public sealed class AddinHost : IDisposable
     _workspaces = new Lazy<ProjectWorkspaceLoader>(() =>
     {
       EnsureDefaultRegistry();
-      return new ProjectWorkspaceLoader(new ProjectBindings(ReadContributions<IProjectBinding>(ProjectBindingsPath)));
+      return new ProjectWorkspaceLoader(new ProjectBindings(GetExtensionNodesFromPath<IProjectBinding>(AddinPath.IdeProjectBindings)), this);
     });
   }
 
@@ -71,12 +59,34 @@ public sealed class AddinHost : IDisposable
   /// <summary>Gets the cached project and compiler mappings for this registry.</summary>
   internal ProjectWorkspaceLoader Workspaces => _workspaces.Value;
 
+  public IReadOnlyList<IProjectPropertiesPageProvider> GetProjectPropertiesPages()
+  {
+    EnsureDefaultRegistry();
+    return GetExtensionNodesFromPath<IProjectPropertiesPageProvider>(AddinPath.IdeProjectProperties);
+  }
+
+  public ICodeFormatter? GetCodeFormatter(string extension)
+  {
+    EnsureDefaultRegistry();
+    foreach (var formatter in GetExtensionNodesFromPath<ICodeFormatter>(AddinPath.IdeCodeFormatters))
+      if (formatter.Supports(extension))
+        return formatter;
+
+    return null;
+  }
+
+  internal MimeTypeRegistry GetMimeTypes()
+  {
+    EnsureDefaultRegistry();
+    return _mimeTypes ??= new MimeTypeRegistry(_engine.GetExtensionNodes<MimeTypeNode>(AddinPath.IdeMimeTypes));
+  }
+
   /// <summary>Creates welcome content from the first available provider in extension order.</summary>
   public IdeWelcomePage? CreateWelcomePage()
   {
     EnsureDefaultRegistry();
 
-    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(WelcomePageProvidersPath, typeof(TypeExtensionNode)))
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(AddinPath.IdeWelcomePageProviders, typeof(TypeExtensionNode)))
     {
       try
       {
@@ -125,8 +135,8 @@ public sealed class AddinHost : IDisposable
     }
 
     _active.Clear();
-    _editorIntelliSenseProviders?.Clear();
-    _editorSyntaxBundles?.Clear();
+    _editorIntelliSenseProviders = null;
+    _editorSyntaxBundles = null;
 
     if (!_engine.IsInitialized)
       return;
@@ -149,7 +159,7 @@ public sealed class AddinHost : IDisposable
     if (_compilers.TryGetValue(id, out var compiler))
       return compiler;
 
-    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(CompilerProvidersPath, typeof(TypeExtensionNode)))
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(AddinPath.IdeCompilerProviders, typeof(TypeExtensionNode)))
     {
       if (node.Id == id)
         return _compilers[id] = (ICompilerProvider)node.CreateInstance();
@@ -161,24 +171,30 @@ public sealed class AddinHost : IDisposable
   /// <summary>Activates the compiler selected by the default project binding.</summary>
   public ICompilerProvider GetDefaultCompiler() => GetCompiler(Workspaces.Bindings.DefaultBinding.CompilerId);
 
-  /// <summary>Finds the IntelliSense provider registered for a file extension, including its leading dot.</summary>
-  public IEditorIntelliSenseProvider? GetEditorIntelliSenseProvider(string extension)
+  /// <summary>Loads the first available editor change baseline provider.</summary>
+  /// <returns>The provider that can create a baseline for the current editor content.</returns>
+  public IEditorChangeBaselineProvider? GetEditorChangeBaselineProvider()
   {
     EnsureDefaultRegistry();
-
-    _editorIntelliSenseProviders ??= ReadEditorExtensions<IEditorIntelliSenseProvider>(
-      TextEditorExtensionsPath, static provider => provider.FileExtensions);
-    return _editorIntelliSenseProviders.GetValueOrDefault(extension);
+    var providers = GetExtensionNodesFromPath<IEditorChangeBaselineProvider>(AddinPath.IdeEditorChangesBaseline);
+    return providers.Count > 0 ? providers[0] : null;
   }
+
+  /// <summary>Finds the IntelliSense provider registered for a file extension, including its leading dot.</summary>
+  public IEditorIntelliSenseProvider? GetEditorIntelliSenseProvider(string extension) =>
+    GetEditorIntelliSenseProviders().ByExtension.GetValueOrDefault(extension);
+
+  /// <summary>Finds the IntelliSense provider for a filename using its MIME type and extension.</summary>
+  public IEditorIntelliSenseProvider? GetEditorIntelliSenseProviderForFile(string fileName) =>
+    FindEditorProviderForFile(GetEditorIntelliSenseProviders(), fileName);
 
   /// <summary>Finds the syntax bundle registered for a file extension, including its leading dot.</summary>
-  public IEditorSyntaxBundle? GetEditorSyntaxBundle(string extension)
-  {
-    EnsureDefaultRegistry();
+  public IEditorSyntaxBundle? GetEditorSyntaxBundle(string extension) =>
+    GetEditorSyntaxBundles().ByExtension.GetValueOrDefault(extension);
 
-    _editorSyntaxBundles ??= ReadEditorExtensions<IEditorSyntaxBundle>(EditorBundlesPath, static bundle => bundle.FileExtensions);
-    return _editorSyntaxBundles.GetValueOrDefault(extension);
-  }
+  /// <summary>Finds the syntax bundle for a filename using its MIME type and extension.</summary>
+  public IEditorSyntaxBundle? GetEditorSyntaxBundleForFile(string fileName) =>
+    FindEditorProviderForFile(GetEditorSyntaxBundles(), fileName);
 
   /// <summary>Lists named file outputs available for standalone or project creation.</summary>
   public IReadOnlyList<FileTemplate> GetFileTemplates()
@@ -197,7 +213,7 @@ public sealed class AddinHost : IDisposable
   public IReadOnlyList<IOptionsPageProvider> GetOptionsPages()
   {
     EnsureDefaultRegistry();
-    return ReadContributions<IOptionsPageProvider>(OptionsPagesPath);
+    return GetExtensionNodesFromPath<IOptionsPageProvider>(AddinPath.IdeOptionsPages);
   }
 
   /// <summary>Resolves registered templates on demand, isolating malformed add-ins from other choices.</summary>
@@ -208,7 +224,7 @@ public sealed class AddinHost : IDisposable
 
     var files = ReadFileTemplates();
     var projects = new List<ProjectTemplate>();
-    ReadTemplates(ProjectTemplatesPath, node => projects.Add(ProjectTemplate.Read(node, files, Workspaces)));
+    ReadTemplates(AddinPath.IdeProjectTemplates, node => projects.Add(ProjectTemplate.Read(node, files, Workspaces)));
     return projects;
   }
 
@@ -216,7 +232,7 @@ public sealed class AddinHost : IDisposable
   public IWelcomeNewsProvider? GetWelcomeNewsProvider()
   {
     EnsureDefaultRegistry();
-    var providers = ReadContributions<IWelcomeNewsProvider>(WelcomeNewsProvidersPath);
+    var providers = GetExtensionNodesFromPath<IWelcomeNewsProvider>(AddinPath.IdeWelcomeNewsProviders);
     return providers.Count > 0 ? providers[0] : null;
   }
 
@@ -232,6 +248,64 @@ public sealed class AddinHost : IDisposable
         _startupPath!,
         registry.DefaultAddinsFolder,
         registry.RegistryPath));
+  }
+
+  /// <summary>Initializes the control before positioning its menu. The add-in owns activation.</summary>
+  internal static void ConfigureStatusBarItem(Control item, string path, IIdeExtensionContext? context)
+  {
+    if (item is IIdeContextAware aware)
+      aware.Initialize(context ?? throw new InvalidOperationException("Status bar item requires IDE services."));
+
+    if (item.ContextMenu is { } menu)
+    {
+      menu.PlacementTarget = item;
+      menu.Placement = path == AddinPath.IdeStatusBarLeft
+        ? PlacementMode.TopEdgeAlignedLeft
+        : PlacementMode.TopEdgeAlignedRight;
+    }
+  }
+
+  /// <summary>Creates status bar controls for one window on the UI thread.</summary>
+  /// <param name="path">The path to the status bar items.</param>
+  /// <param name="settings">The window's settings service for controls that consume add-in options.</param>
+  /// <param name="context">Window services for controls implementing IIdeContextAware.</param>
+  /// <returns>A list of status bar controls.</returns>
+  internal IReadOnlyList<Control> CreateStatusBarItems(
+    string path, ISettingsService? settings = null, IIdeExtensionContext? context = null)
+  {
+    EnsureDefaultRegistry();
+    var items = GetExtensionNodesFromPath<Control>(path, item => ConfigureStatusBarItem(item, path, context));
+
+    if (settings is null)
+      return items;
+
+    foreach (var item in items)
+    {
+      if (item is not IAddinOptionsConsumer consumer)
+        continue;
+
+      item.AttachedToVisualTree += (_, _) =>
+      {
+        settings.SettingsChanged += Reload;
+        Reload(settings, EventArgs.Empty);
+      };
+
+      item.DetachedFromVisualTree += (_, _) => settings.SettingsChanged -= Reload;
+
+      void Reload(object? sender, EventArgs args)
+      {
+        try
+        {
+          consumer.ApplyOptions(settings.ReadAddinOptions(consumer.OptionsKey));
+        }
+        catch (Exception ex)
+        {
+          System.Diagnostics.Trace.TraceError($"Could not update options for {item.GetType().Name}: {ex}");
+        }
+      }
+    }
+
+    return items;
   }
 
   /// <summary>Initializes the application registry before reading any extension point.</summary>
@@ -264,6 +338,34 @@ public sealed class AddinHost : IDisposable
     command.Execute(context);
   }
 
+  /// <summary>Creates a list of add-in extension instances from the specified extension path that are assignable to the requested type.</summary>
+  /// <remarks>Extension nodes that fail during instantiation are skipped, and each failure is written to the trace error output.</remarks>
+  /// <typeparam name="T">The contribution type to load from extension nodes.</typeparam>
+  /// <param name="path">The extension path used to discover contribution nodes.</param>
+  /// <param name="initialize">Optional initialization isolated by the same error handling as construction.</param>
+  /// <returns>A list containing successfully created instances of type <c>T</c>.</returns>
+  private List<T> GetExtensionNodesFromPath<T>(string path, Action<T>? initialize = null)
+  {
+    var providers = new List<T>();
+    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
+    {
+      try
+      {
+        if (node.CreateInstance() is T provider)
+        {
+          initialize?.Invoke(provider);
+          providers.Add(provider);
+        }
+      }
+      catch (Exception ex)
+      {
+        System.Diagnostics.Trace.TraceError($"Could not load add-in extension '{node.Id}': {ex}");
+      }
+    }
+
+    return providers;
+  }
+
   /// <summary>Scans the initialized registry once per application session.</summary>
   /// <param name="registryPath">The writable registry directory.</param>
   /// <param name="startupPath">The directory with the IDE root manifest.</param>
@@ -290,7 +392,7 @@ public sealed class AddinHost : IDisposable
   private IReadOnlyList<AddinCommand> ReadCommands()
   {
     var commands = new List<AddinCommand>();
-    var nodes = _engine.GetExtensionNodes(CommandsPath);
+    var nodes = _engine.GetExtensionNodes(AddinPath.IdeCommands);
     var optionsAnchor = nodes[OptionsAnchorId];
     var beforeOptions = optionsAnchor is not null;
 
@@ -299,42 +401,60 @@ public sealed class AddinHost : IDisposable
       if (ReferenceEquals(node, optionsAnchor))
         beforeOptions = false;
       else if (node is ToolsCommandNode command)
-        commands.Add(new AddinCommand(command.Label, context => Execute(command, context)) { BeforeOptions = beforeOptions });
+        commands.Add(new AddinCommand(command.Id, command.Label, context => Execute(command, context)) { BeforeOptions = beforeOptions });
     }
 
     return commands;
   }
 
-  private List<T> ReadContributions<T>(string path)
+  private T? FindEditorProviderForFile<T>(EditorProviders<T> providers, string fileName) where T : class
   {
-    var providers = new List<T>();
-    foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
+    if (providers.ByMimeType.Count > 0)
     {
-      try
+      var mimeTypes = GetMimeTypes();
+      if (mimeTypes.FindForFile(fileName) is { } mimeType)
       {
-        if (node.CreateInstance() is T provider)
-          providers.Add(provider);
-      }
-      catch (Exception ex)
-      {
-        System.Diagnostics.Trace.TraceError($"Could not load add-in extension '{node.Id}': {ex}");
+        foreach (var id in mimeTypes.GetInheritanceChain(mimeType.Id))
+          if (providers.ByMimeType.TryGetValue(id, out var provider))
+            return provider;
       }
     }
 
-    return providers;
+    var extension = Path.GetExtension(fileName);
+    return extension.Length > 0 ? providers.ByExtension.GetValueOrDefault(extension) : null;
   }
 
-  private Dictionary<string, T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)
-              where T : class
+  private EditorProviders<IEditorIntelliSenseProvider> GetEditorIntelliSenseProviders()
   {
-    var extensions = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
+    EnsureDefaultRegistry();
+    return _editorIntelliSenseProviders ??= ReadEditorExtensions<IEditorIntelliSenseProvider>(
+      AddinPath.IdeTextEditorExtensions, static provider => provider.FileExtensions);
+  }
+
+  private EditorProviders<IEditorSyntaxBundle> GetEditorSyntaxBundles()
+  {
+    EnsureDefaultRegistry();
+    return _editorSyntaxBundles ??= ReadEditorExtensions<IEditorSyntaxBundle>(
+      AddinPath.IdeEditorBundles, static bundle => bundle.FileExtensions);
+  }
+
+  private EditorProviders<T> ReadEditorExtensions<T>(string path, Func<T, IReadOnlyList<string>> getFileExtensions)
+    where T : class
+  {
+    var providers = new EditorProviders<T>();
     foreach (TypeExtensionNode node in _engine.GetExtensionNodes(path, typeof(TypeExtensionNode)))
     {
       try
       {
-        if (node.CreateInstance() is T extension)
-          foreach (var fileExtension in getFileExtensions(extension))
-            extensions.TryAdd(fileExtension, extension);
+        if (node.CreateInstance() is not T provider)
+          continue;
+
+        foreach (var fileExtension in getFileExtensions(provider))
+          providers.ByExtension.TryAdd(fileExtension, provider);
+
+        if (node is EditorProviderNode editorNode)
+          foreach (var mimeType in editorNode.MimeTypes.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            providers.ByMimeType.TryAdd(mimeType, provider);
       }
       catch (Exception ex)
       {
@@ -342,7 +462,14 @@ public sealed class AddinHost : IDisposable
       }
     }
 
-    return extensions;
+    return providers;
+  }
+
+  private sealed class EditorProviders<T> where T : class
+  {
+    internal Dictionary<string, T> ByExtension { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    internal Dictionary<string, T> ByMimeType { get; } = new(StringComparer.OrdinalIgnoreCase);
   }
 
   /// <summary>Shares the file definitions used by both dialogs for the lifetime of the registry.</summary>
@@ -352,7 +479,7 @@ public sealed class AddinHost : IDisposable
     if (_fileTemplates is null)
     {
       var files = new Dictionary<string, FileTemplate[]>(StringComparer.Ordinal);
-      ReadTemplates(FileTemplatesPath, node => files.Add(node.Id, FileTemplate.Read(node)));
+      ReadTemplates(AddinPath.IdeFileTemplates, node => files.Add(node.Id, FileTemplate.Read(node)));
       _fileTemplates = files;
     }
 
@@ -384,9 +511,10 @@ public sealed class AddinHost : IDisposable
 }
 
 /// <summary>Contains the metadata and activation callback for a discovered Tools menu command.</summary>
+/// <param name="Id">The command ID from the add-in manifest.</param>
 /// <param name="Label">The text displayed in the Tools menu.</param>
 /// <param name="Execute">The callback that activates or reuses the command and invokes it.</param>
-public sealed record AddinCommand(string Label, Action<IIdeExtensionContext> Execute)
+public sealed record AddinCommand(string Id, string Label, Action<IIdeExtensionContext> Execute)
 {
   /// <summary>Gets whether Lite.Addins placed this command before the Tools Options anchor.</summary>
   public bool BeforeOptions { get; init; }

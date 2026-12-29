@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="Commands.txt" />
+    <EmbeddedResource Include="Nsis.xshd" />
+    <EmbeddedResource Include="Nsl.xshd" />
+    <InternalsVisibleTo Include="Zero.Ide.Tests" />
+    <ProjectReference Include="../../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Templates/**/*.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -8,8 +8,13 @@ function Assert-Equal($Actual, $Expected) {
 }
 
 Assert-Equal (Get-NextVersion -Current '0.2.2.6' -Branch develop) '0.2.2.7'
-Assert-Equal (Get-NextVersion -Current '0.2.2.6' -Branch master) '0.2.3.0'
+Assert-Equal (Get-NextVersion -Current '0.2.2.6' -Branch master) '0.2.3.7'
 Assert-Equal (Get-NextVersion -Current '0.2.2.1' -Branch develop -Baselines @('0.2.2.9')) '0.2.2.10'
+
+# Revision and Build can have different high-water marks after a historical reset.
+Assert-Equal (Get-NextVersion -Current '0.3.4.0' -Branch develop -Baselines @('0.3.3.24')) '0.3.4.25'
+Assert-Equal (Get-NextVersion -Current '0.3.3.24' -Branch master -Baselines @('0.3.4.0')) '0.3.5.25'
+Assert-Equal (Get-NextVersion -Current '0.4.0.0' -Branch develop -Baselines @('0.3.4.26')) '0.4.0.27'
 
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('zero-ide-version-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $fixture | Out-Null
@@ -45,12 +50,12 @@ try {
   Assert-Equal $legacy.commit $development.commit
   Assert-Equal ((Invoke-VersionGit $remote @('rev-parse', 'v0.2.2.7^{commit}')).Output) $development.commit
   $release = Update-ZeroVersion -Branch master -PullRequest 2 -Directory $checkout
-  Assert-Equal $release.version '0.2.3.0'
-  Assert-Equal ((Invoke-VersionGit $checkout @('rev-parse', 'v0.2.3.0^{commit}')).Output) $release.commit
+  Assert-Equal $release.version '0.2.3.8'
+  Assert-Equal ((Invoke-VersionGit $checkout @('rev-parse', 'v0.2.3.8^{commit}')).Output) $release.commit
   $repeated = Update-ZeroVersion -Branch master -PullRequest 2 -Directory $checkout
   Assert-Equal $repeated.commit $release.commit
   $development = Update-ZeroVersion -Branch develop -PullRequest 3 -Directory $checkout
-  Assert-Equal $development.version '0.2.3.1'
+  Assert-Equal $development.version '0.2.3.9'
   Write-Host 'IDE version tests passed, including local remote pushes, tags, retries, and release baselines.'
 }
 finally {

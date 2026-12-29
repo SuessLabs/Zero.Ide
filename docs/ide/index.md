@@ -12,7 +12,7 @@ Use a Windows x64 computer for this walkthrough and source debugging.
 2. Run the Windows x64 Zero IDE setup, which installs the IDE and the bundled
    compiler under a shared root. For a portable installation, extract the full
    archive and keep the `ide` and `bin` directories beside each other.
-3. Launch `ide/Zero.Ide.exe`. If needed, open **Tools > Options > Compilers > Zero Compiler**
+3. Launch `ide/Zero.Ide.exe`. If needed, open **Tools > Options > Languages > Zero Compiler**
    to select `bin/zero.exe`. The IDE discovers the sibling compiler when the
    compiler setting is blank.
 
@@ -30,7 +30,7 @@ and packaging instructions.
 
 To add a file, right-click the project in Solution Explorer and choose **Add New File...**. Pick a template, enter a filename and click **Create**. The project keeps its current startup entry.
 
-See [Project and file template add-ins](ide-addins--project-templates.md) to contribute a template.
+See [Custom projects, templates, and language add-ins](ide-addins--custom-project-and-templates.md) to contribute a template.
 
 ## Start with a single assembly file
 
@@ -42,7 +42,8 @@ See [Project and file template add-ins](ide-addins--project-templates.md) to con
    console output visible after it exits, run the generated executable from
    an open terminal.
 
-Build artifacts are written under `.zeroide/<Debug|Release>/<source-file>/`
+Use [Project Properties](ide-addins--project-config.md) to define named builds.
+Zero Assembly writes artifacts under `.zeroide/<configuration>/<source-file>/`
 beside the source file. For a Debug build of this example, open
 `.zeroide/Debug/hello.zasm/hello.exe` from the terminal.
 If the compiler reports a missing header, check the selected compiler path and
@@ -56,7 +57,7 @@ to the breakpoint. Use the docked debugger panel to inspect registers while
 execution is paused. Press `F10` to step over the current instruction or call,
 and `Shift+F5` to stop the session.
 
-Debug startup uses the Debug configuration. Save changes to included headers
+Standalone debugging uses Debug. Projects keep the selected configuration and generate a debug map. Save changes to included headers
 before starting. Source editors are read-only during the session. See the
 [debugger guide](https://suesslabs.github.io/ZeroCompiler/debugger/) for
 source maps and current debugger capabilities.

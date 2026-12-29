@@ -17,7 +17,7 @@ using Prism.Dialogs;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.WelcomeNews;
 using Zero.Ide.Docking;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 using Zero.Ide.ViewModels.Options;
@@ -72,6 +72,9 @@ public sealed class WelcomeNewsTests
 
         options.OnDialogOpened(parameters);
         Assert.AreEqual("Welcome Page", options.PageTitle);
+
+        var environment = options.Categories.Single(c => c.Title == "Environment");
+        Assert.AreSame(environment.Children.Single(c => c.Title == "Welcome Page"), options.SelectedCategory);
 
         var page = (AddinOptionsViewModel)options.SelectedCategory!.Page;
         Assert.AreEqual("https://www.hackthebox.com/blog/tag/news/rss.xml", page.Fields[2].Definition.Hint);

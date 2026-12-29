@@ -8,7 +8,7 @@
       <StackPanel Spacing="12">
         <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
         <TextBox Text="{Binding FileName, Mode=TwoWay}"
-                 AutomationProperties.Name="New filename"
+                 AutomationProperties.Name="{Binding Message}"
                  IsVisible="{Binding IsRename}" />
       </StackPanel>
     </ScrollViewer>
@@ -18,11 +18,15 @@
                 HorizontalAlignment="Right"
                 Orientation="Horizontal"
                 Spacing="8">
-      <Button Content="Rename"
+      <Button Content="OK"
               MinWidth="80"
               Command="{Binding CmdOk}"
               IsDefault="{Binding IsRename}"
               IsVisible="{Binding IsRename}" />
+      <Button Content="Delete"
+              MinWidth="80"
+              Command="{Binding CmdSave}"
+              IsVisible="{Binding IsDeleteConfirmation}" />
       <Button Content="Update"
               MinWidth="80"
               Command="{Binding CmdSave}"
@@ -40,6 +44,7 @@
               MinWidth="80"
               Command="{Binding CmdCancel}"
               IsCancel="{Binding IsConfirmation}"
+              IsDefault="{Binding IsDeleteConfirmation}"
               IsVisible="{Binding IsConfirmation}" />
       <Button Content="OK"
               MinWidth="80"

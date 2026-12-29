@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Solution StartupProject="windows/ZeroIde-Installer.nsisproj">
+  <Project Path="windows/ZeroIde-Installer.nsisproj" />
+</Solution>

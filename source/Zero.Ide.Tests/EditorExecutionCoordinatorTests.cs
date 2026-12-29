@@ -7,10 +7,10 @@ using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using Moq;
-using Zero.Ide.Models;
+using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Services;
 
-using Zero.Ide.Addins.ZeroCompiler;
+using Zero.Ide.Addins.ZeroLanguage;
 
 namespace Zero.Ide.Tests;
 

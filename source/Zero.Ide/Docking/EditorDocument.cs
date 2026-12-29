@@ -3,16 +3,21 @@
 
 using System;
 using System.ComponentModel;
+using System.Text;
 using Avalonia.Platform.Storage;
 using Dock.Model.Mvvm.Controls;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Docking;
 
+/// <summary>Tracks a docked editor's file, title, and unsaved changes.</summary>
 public sealed class EditorDocument : Document, IDisposable
 {
+  private IStorageFile? _file;
   public const string ModifiedSuffix = "*";
 
+  /// <summary>Creates a document tab and subscribes to changes in its editor.</summary>
+  /// <param name="editor">The editor owned by the new tab.</param>
   public EditorDocument(EditorViewModel editor)
   {
     Id = Guid.NewGuid().ToString("N");
@@ -30,20 +35,37 @@ public sealed class EditorDocument : Document, IDisposable
 
   public EditorViewModel Editor { get; }
 
-  public IStorageFile? File { get; set; }
+  public IStorageFile? File
+  {
+    get => _file;
+    set
+    {
+      _file = value;
+      Editor.LocalFilePath = value?.TryGetLocalPath();
+    }
+  }
 
+  internal Encoding FileEncoding { get; set; } = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
+  internal byte[]? SavedContentsHash { get; set; }
+
+  /// <summary>Unsubscribes from editor notifications and disposes the editor.</summary>
   public void Dispose()
   {
     Editor.PropertyChanged -= OnEditorChanged;
     Editor.Dispose();
   }
 
+  /// <summary>Refreshes the tab title when the file name or modification state changes.</summary>
+  /// <param name="sender">The editor that raised the notification.</param>
+  /// <param name="e">The notification identifying the changed property.</param>
   private void OnEditorChanged(object? sender, PropertyChangedEventArgs e)
   {
     if (e.PropertyName is nameof(EditorViewModel.FileName) or nameof(EditorViewModel.IsModified))
       UpdateTitle();
   }
 
+  /// <summary>Copies the editor's file name and modification state to the tab.</summary>
   private void UpdateTitle()
   {
     IsModified = Editor.IsModified;

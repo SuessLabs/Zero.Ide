@@ -21,7 +21,35 @@ another compiler checkout, set the MSBuild `ZeroCompilerSourceRoot` property
 to that checkout's `source` directory.
 
 When running the IDE during development, select your Zero CLI executable in
-**Tools > Options > Compilers > Zero Compiler**.
+**Tools > Options > Languages > Zero Compiler**.
+
+## Build for Publishing
+
+`./publish.ps1 -Runtime win-x64` builds self-contained IDE and native CLI payloads
+and their Windows installers. `-StageOnly` creates payloads without installer tools.
+The portable release places `ide` and `bin` beside one another for automatic compiler discovery.
+
+## Choose a build configuration
+
+| Configuration | Lite.Addins dependency | Command |
+| --- | --- | --- |
+| Debug | NuGet.org packages | `./build.ps1 -Configuration Debug` |
+| DebugAddins | Local projects under `libs/Lite.Addins/source` | `./build.ps1 -Configuration DebugAddins` |
+| Release | NuGet.org packages | `./build.ps1 -Configuration Release` |
+
+Debug and Release use Lite.Addins packages from NuGet.org. To step through the
+local Lite.Addins projects, install the .NET 11 SDK alongside .NET 10 and select
+**DebugAddins** in Visual Studio or run `./build.ps1 -Configuration DebugAddins`.
+
+`DebugAddins` uses debug symbols and Avalonia diagnostics, just like `Debug`.
+Install the .NET 11 SDK alongside .NET 10 for this configuration because the
+local `Lite.Addins` projects also target .NET 11. Zero IDE still targets .NET 10.
+The solution maps the dependency projects to their Debug configurations.
+
+When switching configurations, allow NuGet to restore the matching dependency
+graph. Package versions are managed in `source/Directory.Packages.props`.
+To run the locally built IDE after building DebugAddins, use
+`dotnet run --project source/Zero.Ide/Zero.Ide.csproj -c DebugAddins --no-build`.
 
 ## Package the IDE
 

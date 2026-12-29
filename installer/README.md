@@ -111,8 +111,9 @@ Uninstall the IDE first, then CLI. IDE uninstall leaves CLI intact. CLI uninstal
 is blocked while the IDE is registered. Uninstall removes only files listed in
 the built payload, preserving extra user files. Do not edit installed samples;
 copy them to a writable workspace. Settings remain in the user's application-data
-directory. Upgrades can leave obsolete files from previous versions; uninstall
-before upgrading if dependency filenames change.
+directory. Windows IDE upgrades remove the retired NSIS and Zero language
+manifests and assemblies to prevent duplicate add-in registration. Other obsolete
+files can remain. Uninstall before upgrading if other dependency filenames change.
 
 ```powershell
 # Silent setup; /D must be last and is intentionally unquoted in NSIS syntax.

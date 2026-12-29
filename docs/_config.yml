@@ -2,7 +2,7 @@ title: Zero IDE
 description: Editing, building, and debugging Zero Assembly
 theme: jekyll-theme-slate
 lang: en-US
-logo: /images/zero-logo.png
+logo: /images/zero-ide-logo.svg
 repository: SuessLabs/Zero.Ide
 show_downloads: false
 url: https://suesslabs.github.io

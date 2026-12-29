@@ -6,15 +6,16 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using Dock.Model.Controls;
 using Dock.Model.Core;
 using Moq;
 using Prism.Commands;
+using Zero.Ide.Docking;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
+using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Tests;
@@ -41,10 +42,10 @@ public class DockingTests
   }
 
   [TestMethod]
-  public async Task BuildUsesCapturedActiveTabEvenIfSelectionChangesWhileSavingAsync()
+  public async Task BuildUsesCapturedActiveTabEvenIfSelectionChangesWhileSavingAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var first = new TestFile("first.zasm", "first");
-    var second = new TestFile("second.zasm", "second");
+    using var first = new TestFile("first.zasm", "first");
+    using var second = new TestFile("second.zasm", "second");
 
     var dialogs = CreateDialogs();
     dialogs.Setup(d => d.OpenFilesAsync()).ReturnsAsync([first.File.Object, second.File.Object]);
@@ -67,10 +68,13 @@ public class DockingTests
     shell.DockFactory.Activate(firstTab);
     firstTab.Editor.Text = "unsaved first";
 
-    first.File
-      .Setup(f => f.OpenWriteAsync())
-      .Callback(() => shell.DockFactory.Activate(secondTab))
-      .ReturnsAsync(() => first.NewWriteStream());
+    var firstPath = first.File.Object.Path;
+    first.File.SetupGet(f => f.Path).Returns(() =>
+    {
+      if (shell.IsBusy && ReferenceEquals(shell.ActiveDocument, firstTab))
+        shell.DockFactory.Activate(secondTab);
+      return firstPath;
+    });
 
     await RunAsync(shell, shell.CmdBuild);
     Assert.AreSame(secondTab, shell.ActiveDocument);
@@ -79,10 +83,10 @@ public class DockingTests
     Assert.AreEqual("unsaved first", first.WrittenText);
     Assert.AreEqual("second", secondTab.Editor.Text);
     Assert.IsFalse(firstTab.Editor.IsModified);
-  }
+  });
 
   [TestMethod]
-  public async Task CancelledSaveOrWriteFailureKeepsTabOpenAsync()
+  public async Task CancelledSaveOrWriteFailureKeepsTabOpenAsync() => await HeadlessTest.RunAsync(async () =>
   {
     var dialogs = CreateDialogs();
 
@@ -100,10 +104,8 @@ public class DockingTests
     var document = shell.ActiveDocument!;
     Assert.IsFalse(await shell.CloseDocumentAsync(document));
 
-    var file = new TestFile("failed.zasm");
-    file.File
-      .Setup(f => f.OpenWriteAsync())
-      .ThrowsAsync(new IOException("Disk full"));
+    using var file = new TestFile("failed.zasm");
+    file.SetReadOnly(true);
 
     dialogs
       .Setup(d => d.SaveFileAsync(It.IsAny<string>()))
@@ -113,7 +115,7 @@ public class DockingTests
     Assert.Contains(document, shell.Documents);
     Assert.IsTrue(document.Editor.IsModified);
     Assert.IsFalse(shell.IsBusy);
-  }
+  });
 
   [TestMethod]
   public async Task ClosedEditorsUnsubscribeFromSharedSettingsAsync()
@@ -143,9 +145,9 @@ public class DockingTests
   [DataRow(SaveChangesChoice.Cancel, false)]
   [DataRow(SaveChangesChoice.Discard, true)]
   [DataRow(SaveChangesChoice.Save, true)]
-  public async Task ClosingDirtyTabHonorsAllPromptChoicesAsync(SaveChangesChoice choice, bool expected)
+  public async Task ClosingDirtyTabHonorsAllPromptChoicesAsync(SaveChangesChoice choice, bool expected) => await HeadlessTest.RunAsync(async () =>
   {
-    var file = new TestFile("saved.zasm");
+    using var file = new TestFile("saved.zasm");
     var dialogs = CreateDialogs();
 
     dialogs.Setup(d => d.ConfirmSaveAsync("Untitled"))
@@ -173,7 +175,7 @@ public class DockingTests
       await RunAsync(shell, shell.CmdNew);
       Assert.IsTrue(shell.HasActiveDocument);
     }
-  }
+  });
 
   /// <summary>Checks that only workspace tabs close, and only after all prompts have succeeded.</summary>
   /// <param name="solution">Whether the project is nested in a solution or opened directly.</param>
@@ -206,12 +208,7 @@ public class DockingTests
 
       File.WriteAllText(Path.Combine(fixture.FullName, "Other.zproj"), """<Project><Entry Path="other.zasm" /></Project>""");
 
-      TestFile FileAt(string relative)
-      {
-        var file = new TestFile(Path.GetFileName(relative));
-        file.File.SetupGet(f => f.Path).Returns(new Uri(Path.Combine(fixture.FullName, relative)));
-        return file;
-      }
+      TestFile FileAt(string relative) => new(Path.Combine(fixture.FullName, relative));
 
       var main = FileAt("main.zasm");
       var helper = FileAt("linked/helper.zasm");
@@ -246,28 +243,32 @@ public class DockingTests
 
       Assert.AreSequenceEqual(tabs, shell.Documents.ToArray());
       Assert.IsTrue(tabs[1].IsModified);
+      Assert.Contains(shell.SolutionExplorer, Descendants(shell.Layout));
       Assert.AreEqual(0, welcomeRequests);
       Assert.IsTrue(shell.HasBuildTarget);
 
       dialogs.Setup(d => d.ConfirmSaveAsync("helper.zasm")).ReturnsAsync(SaveChangesChoice.Save);
-      helper.File.Setup(f => f.OpenWriteAsync()).ThrowsAsync(new IOException("Disk full"));
+      helper.SetReadOnly(true);
       await RunAsync(shell, shell.CmdCloseSolution);
 
       Assert.AreSequenceEqual(tabs, shell.Documents.ToArray());
       Assert.AreEqual(0, welcomeRequests);
+      Assert.Contains(shell.SolutionExplorer, Descendants(shell.Layout));
 
-      dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), "Disk full"), Times.Once);
+      dialogs.Verify(d => d.ShowMessageAsync(It.IsAny<string>(), It.Is<string>(m => m.Contains("read-only"))), Times.Once);
 
-      helper.File.Setup(f => f.OpenWriteAsync()).ReturnsAsync(() => helper.NewWriteStream());
+      helper.SetReadOnly(false);
       await RunAsync(shell, shell.CmdCloseSolution);
 
       Assert.AreEqual("save me", helper.WrittenText);
-      Assert.IsEmpty(main.Writes);
+      Assert.AreEqual(string.Empty, main.WrittenText);
       Assert.IsEmpty(shell.SolutionExplorer.Roots);
       Assert.AreEqual(1, welcomeRequests);
+      Assert.DoesNotContain(shell.SolutionExplorer, Descendants(shell.Layout));
+      Assert.DoesNotContain(item => item.Id == "ExplorerDock", Descendants(shell.Layout));
       Assert.AreSequenceEqual(solution
-        ? new[] { untitled, tabs[6] }
-        : new[] { untitled, tabs[4], tabs[5], tabs[6] },
+        ? [untitled, tabs[6]]
+        : [untitled, tabs[4], tabs[5], tabs[6]],
         shell.Documents.ToArray());
 
       dialogs.Verify(d => d.ConfirmSaveAsync(It.IsAny<string>()), Times.Exactly(6));
@@ -291,6 +292,8 @@ public class DockingTests
     Assert.HasCount(1, shell.Documents);
 
     var remaining = shell.ActiveDocument;
+    Assert.DoesNotContain(item => item.Id == "ExplorerDock", Descendants(shell.Layout));
+    await RunAsync(shell, shell.CmdShowSolutionExplorer);
 
     for (var index = 0; index < 3; index++)
     {
@@ -303,6 +306,43 @@ public class DockingTests
       Assert.AreEqual(Alignment.Left, ((IToolDock)shell.SolutionExplorer.Owner!).Alignment);
     }
   }
+
+  /// <summary>Opening an add-in or canceling New Project leaves Explorer hidden until a project is created.</summary>
+  [TestMethod]
+  public async Task ExplorerWaitsForProjectCreationAsync() => await HeadlessTest.RunAsync(async () =>
+  {
+    var fixture = Directory.CreateTempSubdirectory();
+    try
+    {
+      var path = Path.Combine(fixture.FullName, "App.zproj");
+      File.WriteAllText(path, """<Project><Entry Path="main.zasm"/></Project>""");
+      var dialogs = CreateDialogs();
+      dialogs.SetupSequence(d => d.ShowNewProjectAsync()).ReturnsAsync((string?)null).ReturnsAsync(path);
+      using var shell = CreateShell(dialogs);
+      var panel = new AddinTextPanel { Id = "Sample", Title = "Sample" };
+      shell.DockFactory.ShowAddinPanel(panel);
+      await RunAsync(shell, shell.CmdNewProject);
+      Assert.IsNull(shell.SolutionExplorer.Owner);
+      Assert.Contains(panel, Descendants(shell.Layout));
+
+      await RunAsync(shell, shell.CmdNewProject);
+      Assert.AreSame(panel.Owner, shell.SolutionExplorer.Owner);
+      Assert.AreSame(shell.SolutionExplorer, ((IToolDock)panel.Owner!).ActiveDockable);
+      Assert.ContainsSingle(item => item.Id == "ExplorerDock", Descendants(shell.Layout));
+
+      await RunAsync(shell, shell.CmdCloseSolution);
+      Assert.DoesNotContain(shell.SolutionExplorer, Descendants(shell.Layout));
+      Assert.AreSame(panel, ((IToolDock)panel.Owner!).ActiveDockable);
+
+      await shell.OpenWorkspaceFileAsync(path);
+      Assert.AreSame(panel.Owner, shell.SolutionExplorer.Owner);
+      Assert.ContainsSingle(item => item == shell.SolutionExplorer, Descendants(shell.Layout));
+    }
+    finally
+    {
+      fixture.Delete(true);
+    }
+  });
 
   [TestMethod]
   public async Task GroupCloseCancellationAndApplicationExitCheckEveryDirtyDocumentAsync()
@@ -351,14 +391,9 @@ public class DockingTests
       else if (!closeFolder)
         File.WriteAllText(destination, target == "next.zero" ? "<Solution />" : """<Project><Entry Path="next.zasm" /></Project>""");
 
-      var edited = new TestFile("nested.zasm");
-      edited.File.SetupGet(f => f.Path).Returns(new Uri(Path.Combine(folder, "src", "nested.zasm")));
-
-      var clean = new TestFile("clean.zh");
-      clean.File.SetupGet(f => f.Path).Returns(new Uri(Path.Combine(folder, "clean.zh")));
-
-      var unrelated = new TestFile("draft.zasm");
-      unrelated.File.SetupGet(f => f.Path).Returns(new Uri(Path.Combine(fixture.FullName, "app-backup", "draft.zasm")));
+      var edited = new TestFile(Path.Combine(folder, "src", "nested.zasm"));
+      var clean = new TestFile(Path.Combine(folder, "clean.zh"));
+      var unrelated = new TestFile(Path.Combine(fixture.FullName, "app-backup", "draft.zasm"));
 
       var dialogs = CreateDialogs();
       dialogs.Setup(d => d.OpenFilesAsync()).ReturnsAsync([unrelated.File.Object, clean.File.Object, edited.File.Object]);
@@ -393,12 +428,12 @@ public class DockingTests
       Assert.AreSequenceEqual(tabs, shell.Documents.ToArray());
 
       dialogs.Setup(d => d.ConfirmSaveAsync("nested.zasm")).ReturnsAsync(SaveChangesChoice.Save);
-      edited.File.Setup(f => f.OpenWriteAsync()).ThrowsAsync(new IOException("Disk full"));
+      edited.SetReadOnly(true);
       await SwitchAsync();
       Assert.AreSame(root, shell.SolutionExplorer.Roots.Single());
       Assert.AreSequenceEqual(tabs, shell.Documents.ToArray());
 
-      edited.File.Setup(f => f.OpenWriteAsync()).ReturnsAsync(() => edited.NewWriteStream());
+      edited.SetReadOnly(false);
       await SwitchAsync();
       Assert.AreEqual("nested change", edited.WrittenText);
       Assert.AreSequenceEqual(tabs[..2], shell.Documents.ToArray());
@@ -414,6 +449,7 @@ public class DockingTests
 
       Assert.AreEqual(isFolder, shell.CmdCloseFolder.CanExecute());
       Assert.AreEqual(closeFolder ? 1 : 0, welcomeRequests);
+      Assert.AreEqual(!closeFolder, Descendants(shell.Layout).Contains(shell.SolutionExplorer));
       dialogs.Verify(d => d.ConfirmSaveAsync(It.IsAny<string>()), Times.Exactly(3));
     }
     finally
@@ -423,11 +459,11 @@ public class DockingTests
   });
 
   [TestMethod]
-  public async Task NewDocumentKeepsDirtyExistingTabAndSaveAllSavesEachBufferAsync()
+  public async Task NewDocumentKeepsDirtyExistingTabAndSaveAllSavesEachBufferAsync() => await HeadlessTest.RunAsync(async () =>
   {
     var dialogs = CreateDialogs();
-    var first = new TestFile("first.zasm");
-    var second = new TestFile("second.zasm");
+    using var first = new TestFile("first.zasm");
+    using var second = new TestFile("second.zasm");
 
     dialogs.SetupSequence(d => d.SaveFileAsync(It.IsAny<string>()))
            .ReturnsAsync(first.File.Object).ReturnsAsync(second.File.Object);
@@ -451,7 +487,7 @@ public class DockingTests
     Assert.IsTrue(shell.Documents.All(document => !document.Editor.IsModified));
 
     dialogs.Verify(d => d.ConfirmSaveAsync(It.IsAny<string>()), Times.Never);
-  }
+  });
 
   /// <summary>Checks that a folder replaces a manifest only after its edited tabs can close.</summary>
   /// <param name="fromSolution">Whether the active root is a solution instead of a standalone project.</param>
@@ -471,8 +507,7 @@ public class DockingTests
         ? """<Solution><File Path="main.zasm" /></Solution>"""
         : """<Project><Entry Path="main.zasm" /></Project>""");
       var folder = Path.Combine(fixture.FullName, "next");
-      var source = new TestFile("main.zasm");
-      source.File.SetupGet(f => f.Path).Returns(new Uri(Path.Combine(fixture.FullName, "main.zasm")));
+      var source = new TestFile(Path.Combine(fixture.FullName, "main.zasm"));
       var dialogs = CreateDialogs();
       dialogs.Setup(d => d.OpenFilesAsync()).ReturnsAsync([source.File.Object]);
       dialogs.Setup(d => d.OpenFolderAsync()).ReturnsAsync(folder);
@@ -504,16 +539,16 @@ public class DockingTests
       Assert.IsTrue(tab.IsModified);
 
       dialogs.Setup(d => d.ConfirmSaveAsync("main.zasm")).ReturnsAsync(SaveChangesChoice.Save);
-      source.File.Setup(f => f.OpenWriteAsync()).ThrowsAsync(new IOException("Disk full"));
+      source.SetReadOnly(true);
       await OpenFolderAsync();
       Assert.AreSame(root, explorer.Roots.Single());
       Assert.AreSame(tab, shell.ActiveDocument);
       Assert.AreEqual(manifest, shell.RecentWorkspaces.Items[0].Path);
 
-      source.File.Setup(f => f.OpenWriteAsync()).ReturnsAsync(() => source.NewWriteStream());
+      source.SetReadOnly(false);
       await OpenFolderAsync();
       Assert.AreEqual("save before opening folder", source.WrittenText);
-      Assert.IsFalse(shell.Documents.Contains(tab));
+      Assert.DoesNotContain(tab, shell.Documents);
       Assert.AreEqual(folder, explorer.Roots.Single().Path);
       Assert.AreEqual(new RecentWorkspace(folder, true), shell.RecentWorkspaces.Items[0]);
       Assert.AreEqual(0, welcomeRequests);
@@ -525,10 +560,10 @@ public class DockingTests
   });
 
   [TestMethod]
-  public async Task OpeningMultipleFilesCreatesIndependentTabsAndDeduplicatesPathsAsync()
+  public async Task OpeningMultipleFilesCreatesIndependentTabsAndDeduplicatesPathsAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var first = new TestFile("first.zasm", "mov eax, 1");
-    var second = new TestFile("second.ZSRC", "source text");
+    using var first = new TestFile("first.zasm", "mov eax, 1");
+    using var second = new TestFile("second.ZSRC", "source text");
     var dialogs = CreateDialogs();
 
     dialogs.Setup(d => d.OpenFilesAsync())
@@ -563,13 +598,13 @@ public class DockingTests
     firstTab.Editor.Document.UndoStack.Undo();
     Assert.AreEqual("first.zasm", firstTab.Title);
     Assert.AreEqual("mov eax, 1", firstTab.Editor.Text);
-  }
+  });
 
   [TestMethod]
-  public async Task SaveAllCancellationKeepsRemainingDocumentsDirtyAsync()
+  public async Task SaveAllCancellationKeepsRemainingDocumentsDirtyAsync() => await HeadlessTest.RunAsync(async () =>
   {
     var dialogs = CreateDialogs();
-    var file = new TestFile("first.zasm");
+    using var file = new TestFile("first.zasm");
 
     dialogs.SetupSequence(d => d.SaveFileAsync(It.IsAny<string>()))
            .ReturnsAsync(file.File.Object)
@@ -593,7 +628,7 @@ public class DockingTests
     Assert.AreSame(documents[2], shell.ActiveDocument);
 
     dialogs.Verify(d => d.SaveFileAsync(It.IsAny<string>()), Times.Exactly(2));
-  }
+  });
 
   [TestMethod]
   public async Task SaveAllSkipsUnchangedTabsIncludingInitialPlaceholderAsync()
@@ -605,9 +640,9 @@ public class DockingTests
   }
 
   [TestMethod]
-  public async Task SaveAsCannotOverwriteAnotherOpenTabAsync()
+  public async Task SaveAsCannotOverwriteAnotherOpenTabAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var file = new TestFile("first.zasm", "first on disk");
+    using var file = new TestFile("first.zasm", "first on disk");
     var dialogs = CreateDialogs();
 
     dialogs.Setup(d => d.OpenFilesAsync())
@@ -623,16 +658,16 @@ public class DockingTests
     shell.Editor.Text = "different content";
     await RunAsync(shell, shell.CmdSaveAs);
 
-    Assert.IsEmpty(file.Writes);
+    Assert.AreEqual("first on disk", file.WrittenText);
     Assert.IsTrue(shell.Editor.IsModified);
     dialogs.Verify(d => d.ShowMessageAsync("Operation failed", It.Is<string>(message => message.Contains("already open"))), Times.Once);
-  }
+  });
 
   [TestMethod]
-  public async Task SaveWritesOnlyActiveDocumentAsync()
+  public async Task SaveWritesOnlyActiveDocumentAsync() => await HeadlessTest.RunAsync(async () =>
   {
-    var first = new TestFile("first.zasm", "original first");
-    var second = new TestFile("second.zasm", "original second");
+    using var first = new TestFile("first.zasm", "original first");
+    using var second = new TestFile("second.zasm", "original second");
     var dialogs = CreateDialogs();
 
     dialogs.Setup(d => d.OpenFilesAsync())
@@ -651,10 +686,10 @@ public class DockingTests
     await RunAsync(shell, shell.CmdSave);
 
     Assert.AreEqual("edited first", first.WrittenText);
-    Assert.IsEmpty(second.Writes);
+    Assert.AreEqual("original second", second.WrittenText);
     Assert.IsFalse(firstTab.Editor.IsModified);
     Assert.IsTrue(secondTab.Editor.IsModified);
-  }
+  });
 
   /// <summary>Checks that workspace switches honor save decisions without requesting Welcome.</summary>
   /// <param name="fromSolution">Whether to switch from a solution to a project or the reverse.</param>
@@ -673,9 +708,7 @@ public class DockingTests
 
       var current = fromSolution ? solution : project;
       var destination = fromSolution ? project : solution;
-      var source = new TestFile(fromSolution ? "notes.txt" : "main.zasm");
-
-      source.File.SetupGet(f => f.Path).Returns(new Uri(Path.Combine(fixture.FullName, source.File.Object.Name)));
+      var source = new TestFile(Path.Combine(fixture.FullName, fromSolution ? "notes.txt" : "main.zasm"));
 
       var dialogs = CreateDialogs();
       dialogs.Setup(d => d.OpenFilesAsync()).ReturnsAsync([source.File.Object]);
@@ -684,7 +717,11 @@ public class DockingTests
 
       var welcomeRequests = 0;
       shell.WelcomePageRequested += () => welcomeRequests++;
+      Assert.IsNull(shell.SolutionExplorer.Owner);
+
       await shell.OpenWorkspaceFileAsync(current);
+      Assert.ContainsSingle(item => item == shell.SolutionExplorer, Descendants(shell.Layout));
+
       await RunAsync(shell, shell.CmdOpen);
 
       var tab = shell.ActiveDocument!;
@@ -700,9 +737,9 @@ public class DockingTests
 
       shell.SolutionExplorer.SelectedNode = root.Children.Single();
 
-      var next = new TestFile(Path.GetFileName(destination));
-      next.File.SetupGet(f => f.Path).Returns(new Uri(destination));
-      dialogs.Setup(d => d.OpenFilesAsync()).ReturnsAsync([next.File.Object, new TestFile("later.txt").File.Object]);
+      var next = LocalTestFile.Create(destination);
+      using var later = new TestFile("later.txt");
+      dialogs.Setup(d => d.OpenFilesAsync()).ReturnsAsync([next.Object, later.File.Object]);
       dialogs.Setup(d => d.ConfirmSaveAsync(source.File.Object.Name)).ReturnsAsync(SaveChangesChoice.Cancel);
       await RunAsync(shell, shell.CmdOpen);
 
@@ -712,16 +749,16 @@ public class DockingTests
       Assert.HasCount(2, shell.Documents);
 
       dialogs.Setup(d => d.ConfirmSaveAsync(source.File.Object.Name)).ReturnsAsync(SaveChangesChoice.Save);
-      source.File.Setup(f => f.OpenWriteAsync()).ThrowsAsync(new IOException("Disk full"));
+      source.SetReadOnly(true);
       await shell.OpenWorkspaceFileAsync(destination);
       Assert.AreSame(root, shell.SolutionExplorer.Roots.Single());
       Assert.AreSame(tab, shell.ActiveDocument);
 
-      source.File.Setup(f => f.OpenWriteAsync()).ReturnsAsync(() => source.NewWriteStream());
+      source.SetReadOnly(false);
       await shell.OpenWorkspaceFileAsync(destination);
       Assert.AreEqual("save before switching", source.WrittenText);
       Assert.AreEqual(destination, shell.SolutionExplorer.Roots.Single().Path);
-      Assert.IsFalse(shell.Documents.Contains(tab));
+      Assert.DoesNotContain(tab, shell.Documents);
       Assert.AreEqual(0, welcomeRequests);
     }
     finally
@@ -814,27 +851,31 @@ public class DockingTests
     }
   }
 
-  private sealed class TestFile
+  private sealed class TestFile : IDisposable
   {
-    public TestFile(string name, string text = "")
+    private readonly TemporaryDirectory? _directory;
+    private readonly string _path;
+
+    public TestFile(string path, string text = "")
     {
-      File.SetupGet(file => file.Name).Returns(name);
-      File.SetupGet(file => file.Path).Returns(new Uri(Path.Combine(Path.GetTempPath(), "Zero.Ide.Dock.Tests", name)));
-      File.Setup(file => file.OpenReadAsync()).ReturnsAsync(() => new MemoryStream(Encoding.UTF8.GetBytes(text)));
-      File.Setup(file => file.OpenWriteAsync()).ReturnsAsync(() => NewWriteStream());
+      if (!Path.IsPathFullyQualified(path))
+      {
+        _directory = new TemporaryDirectory();
+        path = Path.Combine(_directory.Path, path);
+      }
+
+      _path = path;
+      Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+      System.IO.File.WriteAllText(path, text);
+      File = LocalTestFile.Create(path);
     }
 
-    public Mock<IStorageFile> File { get; } = new();
+    public Mock<IStorageFile> File { get; }
 
-    public List<MemoryStream> Writes { get; } = [];
+    public string WrittenText => System.IO.File.ReadAllText(_path);
 
-    public string WrittenText => Encoding.UTF8.GetString(Writes.Last().ToArray());
+    public void Dispose() => _directory?.Dispose();
 
-    public MemoryStream NewWriteStream()
-    {
-      var stream = new MemoryStream();
-      Writes.Add(stream);
-      return stream;
-    }
+    public void SetReadOnly(bool readOnly) => new FileInfo(_path).IsReadOnly = readOnly;
   }
 }

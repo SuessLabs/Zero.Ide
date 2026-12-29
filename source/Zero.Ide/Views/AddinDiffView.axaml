@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dock="using:Zero.Ide.Docking"
-             xmlns:sdk="using:Zero.Ide.Extensibility"
+             xmlns:sdk="using:Zero.Ide.Extensibility.Workbench"
              x:Class="Zero.Ide.Views.AddinDiffView"
              x:DataType="dock:AddinDiffDocument">
   <Grid RowDefinitions="Auto,*" Background="{DynamicResource IdeEditorBrush}">

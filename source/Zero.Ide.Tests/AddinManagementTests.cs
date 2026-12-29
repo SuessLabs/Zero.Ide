@@ -70,6 +70,13 @@ public class AddinManagementTests
 
           Assert.HasCount(3, sections.Items);
           Assert.IsTrue(list.Items.OfType<AddinManagerEntry>().Any(entry => entry.Name == "Git"));
+          var installed = list.Items.OfType<AddinManagerEntry>();
+          var zero = installed.Single(entry => Addin.GetIdName(entry.Id) == "Zero.Ide.Addins.ZeroLanguage");
+          var nsis = installed.Single(entry => Addin.GetIdName(entry.Id) == "Zero.Ide.Addins.NsisLanguage");
+          Assert.AreEqual("Zero Language", zero.Name);
+          Assert.AreEqual("NSIS Language", nsis.Name);
+          Assert.IsFalse(zero.CanToggle);
+          Assert.IsFalse(zero.CanUninstall);
           search.Text = "Git";
 
           for (var attempt = 0; attempt < 100 && list.ItemCount != 1; attempt++)
