@@ -20,7 +20,9 @@ using Zero.Ide.Docking;
 using Zero.Ide.Services;
 using Zero.Ide.Themes;
 using Zero.Ide.ViewModels;
-using Zero.Ide.Views;
+using Zero.Ide.ViewModels.Editor;
+using Zero.Ide.Views.Debugging;
+using Zero.Ide.Views.Editor;
 
 namespace Zero.Ide.Tests;
 

@@ -19,7 +19,10 @@ using Prism.Dialogs;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
-using Zero.Ide.Views;
+using Zero.Ide.ViewModels.Editor;
+using Zero.Ide.ViewModels.Workspace;
+using Zero.Ide.Views.Editor;
+using Zero.Ide.Views.Workspace;
 
 namespace Zero.Ide.Tests;
 

@@ -4,8 +4,14 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Zero.Ide.Addins;
-using Zero.Ide.ViewModels;
-using Zero.Ide.Views;
+using Zero.Ide.ViewModels.Debugging;
+using Zero.Ide.ViewModels.Workspace;
+using Zero.Ide.Views.Addins;
+using Zero.Ide.Views.Debugging;
+using Zero.Ide.Views.Editor;
+using Zero.Ide.Views.ProjectProperties;
+using Zero.Ide.Views.Welcome;
+using Zero.Ide.Views.Workspace;
 
 namespace Zero.Ide.Docking;
 

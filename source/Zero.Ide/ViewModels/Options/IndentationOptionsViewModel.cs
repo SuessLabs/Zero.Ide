@@ -9,12 +9,14 @@ public sealed class IndentationOptionsViewModel : ViewModelBase
   private bool _convertTabsToSpaces;
   private int _indentationSize;
 
+  /// <summary>Gets or sets whether indentation uses spaces in place of tabs.</summary>
   public bool ConvertTabsToSpaces
   {
     get => _convertTabsToSpaces;
     set => SetProperty(ref _convertTabsToSpaces, value);
   }
 
+  /// <summary>Gets or sets the number of columns per indentation level.</summary>
   public int IndentationSize
   {
     get => _indentationSize;

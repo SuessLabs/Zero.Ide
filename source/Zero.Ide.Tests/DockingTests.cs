@@ -17,6 +17,7 @@ using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Tests;
 

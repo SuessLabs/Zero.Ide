@@ -28,6 +28,11 @@ using Zero.Ide.Services;
 using Zero.Ide.Templates;
 using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Dialogs;
+using Zero.Ide.ViewModels.Editor;
+using Zero.Ide.Views.Addins;
+using Zero.Ide.Views.Dialogs;
+using Zero.Ide.Views.Welcome;
 using Pomodoro = Zero.Ide.Addins.Pomodoro;
 
 namespace Zero.Ide.Tests.AddinIntegration;
@@ -96,7 +101,7 @@ public class AddinIntegrationTests
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        var view = window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single();
+        var view = window.GetVisualDescendants().OfType<AddinTextPanelView>().Single();
         var panel = (AddinTextPanel)view.DataContext!;
         Assert.Contains("Build a source file", panel.Text);
 
@@ -105,7 +110,7 @@ public class AddinIntegrationTests
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        Assert.AreSame(panel, window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().DataContext);
+        Assert.AreSame(panel, window.GetVisualDescendants().OfType<AddinTextPanelView>().Single().DataContext);
 
         var updated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         ((INotifyPropertyChanged)panel).PropertyChanged += (_, args) =>
@@ -127,7 +132,7 @@ public class AddinIntegrationTests
 
         await updated.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Contains("Succeeded", ((SelectableTextBlock)window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().Content!).Text ?? string.Empty);
+        Assert.Contains("Succeeded", ((SelectableTextBlock)window.GetVisualDescendants().OfType<AddinTextPanelView>().Single().Content!).Text ?? string.Empty);
         Assert.Contains("Compiler output", panel.Text);
       }
       finally
@@ -227,7 +232,7 @@ public class AddinIntegrationTests
     await HeadlessTest.RunAsync(async () =>
     {
       var model = new NewFileDialogViewModel(host);
-      var window = new Views.NewFileDialogWindow { Content = new Views.NewFileDialogView { DataContext = model } };
+      var window = new NewFileDialogWindow { Content = new NewFileDialogView { DataContext = model } };
       IDialogResult? result = null;
       DialogUtilities.InitializeListener(model, (IDialogResult value) => result = value);
       try
@@ -374,8 +379,8 @@ public class AddinIntegrationTests
     await HeadlessTest.RunAsync(async () =>
     {
       var model = new NewProjectDialogViewModel(host) { Category = console.Category, Location = directory.Path };
-      var view = new Views.NewProjectDialogView { DataContext = model };
-      var window = new Views.NewProjectDialogWindow { Content = view };
+      var view = new NewProjectDialogView { DataContext = model };
+      var window = new NewProjectDialogWindow { Content = view };
 
       try
       {
@@ -635,7 +640,7 @@ public class AddinIntegrationTests
 
         // Test the welcome page menu item and its contents,
         var menu = window.FindControl<MenuItem>("WelcomePageMenuItem")!;
-        Assert.AreEqual(useAddin, window.GetVisualDescendants().OfType<Views.WelcomePageView>().Any());
+        Assert.AreEqual(useAddin, window.GetVisualDescendants().OfType<WelcomePageView>().Any());
 
         if (useAddin)
           Assert.IsEmpty(shell.Documents);
@@ -644,7 +649,7 @@ public class AddinIntegrationTests
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
-        var view = window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
+        var view = window.GetVisualDescendants().OfType<WelcomePageView>().Single();
         Assert.Contains(block => block.Text == heading, view.GetVisualDescendants().OfType<TextBlock>());
         Assert.Contains(block => block.Text == "No news is good news...", view.GetVisualDescendants().OfType<TextBlock>());
 
@@ -676,17 +681,17 @@ public class AddinIntegrationTests
         dialogs.Verify(d => d.ShowNewProjectAsync(), Times.Once);
         Assert.AreEqual(solutionPath, shell.SolutionExplorer.Roots[0].Path);
 
-        async Task<Views.WelcomePageView> CloseAndReturnToWelcomeAsync()
+        async Task<WelcomePageView> CloseAndReturnToWelcomeAsync()
         {
           Dispatcher.UIThread.RunJobs();
           window.UpdateLayout();
-          Assert.IsEmpty(window.GetVisualDescendants().OfType<Views.WelcomePageView>());
+          Assert.IsEmpty(window.GetVisualDescendants().OfType<WelcomePageView>());
           Assert.IsTrue(shell.CmdCloseSolution.CanExecute());
 
           await RunCommandAsync(shell.CmdCloseSolution.Execute);
           Dispatcher.UIThread.RunJobs();
           window.UpdateLayout();
-          return window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
+          return window.GetVisualDescendants().OfType<WelcomePageView>().Single();
         }
 
         view = await CloseAndReturnToWelcomeAsync();
@@ -732,7 +737,7 @@ public class AddinIntegrationTests
         shell.CmdCloseDocument.Execute();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
-        Assert.IsEmpty(window.GetVisualDescendants().OfType<Views.WelcomePageView>());
+        Assert.IsEmpty(window.GetVisualDescendants().OfType<WelcomePageView>());
         Assert.IsNotNull(shell.ActiveDocument);
       }
       finally

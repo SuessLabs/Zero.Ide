@@ -13,16 +13,24 @@ using Zero.Ide.Services;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Coordinates project settings tabs, XML editors and document formatting.</summary>
 public partial class MainWindowViewModel
 {
   private readonly List<ProjectPropertiesDocument> _properties = [];
 
+  /// <summary>Gets whether the active tab supports saving.</summary>
   public bool CanSaveActive => HasActiveDocument || ActiveProperties != null;
 
+  /// <summary>Gets the command that formats the active text using its language provider.</summary>
   public DelegateCommand CmdFormatDocument { get; }
 
+  /// <summary>Gets the selected project properties tab, if any.</summary>
   internal ProjectPropertiesDocument? ActiveProperties => _activeReadOnlyDocument as ProjectPropertiesDocument;
 
+  /// <summary>Searches the workspace subtree for a project by manifest path.</summary>
+  /// <param name="node">The workspace node to inspect.</param>
+  /// <param name="path">The project manifest path to match.</param>
+  /// <returns>The matching project node, or null if no project matches.</returns>
   private static WorkspaceNode? FindProjectNode(WorkspaceNode node, string path)
   {
     if (node.IsProject)
@@ -35,6 +43,9 @@ public partial class MainWindowViewModel
     return null;
   }
 
+  /// <summary>Resolves pending edits in the specified properties tabs.</summary>
+  /// <param name="tabs">The properties tabs to check for unsaved edits.</param>
+  /// <returns>A task returning true if every properties tab can close.</returns>
   private async Task<bool> ConfirmPropertiesAsync(IReadOnlyList<ProjectPropertiesDocument> tabs)
   {
     foreach (var tab in tabs)
@@ -52,6 +63,8 @@ public partial class MainWindowViewModel
     return true;
   }
 
+  /// <summary>Formats the active buffer using the project formatting preferences.</summary>
+  /// <returns>A task that completes when the formatting request finishes.</returns>
   private Task FormatDocumentAsync()
   {
     var formatter = Workspaces.Addins.GetCodeFormatter(Path.GetExtension(Editor.FileName))
@@ -75,6 +88,9 @@ public partial class MainWindowViewModel
     return Task.CompletedTask;
   }
 
+  /// <summary>Looks up formatting preferences for the project containing the file.</summary>
+  /// <param name="path">The path to inspect.</param>
+  /// <returns>The project formatting options, or null if unavailable.</returns>
   private CodeFormattingOptions? FormattingFor(string? path)
   {
     if (path == null || SolutionExplorer.Roots.Count == 0 || !SolutionExplorer.CanCloseManifest)
@@ -95,6 +111,8 @@ public partial class MainWindowViewModel
     }
   }
 
+  /// <summary>Opens or activates the selected project's properties tab.</summary>
+  /// <returns>A task that completes when the properties request is handled.</returns>
   private Task OpenPropertiesAsync()
   {
     if (SolutionExplorer.SelectedNode is { IsProject: true } node)
@@ -133,6 +151,8 @@ public partial class MainWindowViewModel
     SolutionExplorer.SelectedNode = FindProjectNode(workspace.Root, path) ?? workspace.Root;
   }
 
+  /// <summary>Routes Save to the active project properties tab or text editor.</summary>
+  /// <returns>A task that completes when the active save request finishes.</returns>
   private async Task SaveActiveAsync()
   {
     if (ActiveProperties is { } tab)

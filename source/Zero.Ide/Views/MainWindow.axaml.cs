@@ -11,11 +11,13 @@ using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Views;
 
+/// <summary>Hosts the IDE menus, toolbars, status bar and docking layout.</summary>
 public partial class MainWindow : Window
 {
   private bool _allowClose;
   private bool _confirmingClose;
 
+  /// <summary>Initializes the IDE shell and its event handlers.</summary>
   public MainWindow()
   {
     InitializeComponent();
@@ -28,6 +30,8 @@ public partial class MainWindow : Window
   /// <summary>Gets or sets the file path supplied at application startup.</summary>
   internal string? StartupFilePath { get; set; }
 
+  /// <summary>Releases window resources after the shell closes.</summary>
+  /// <param name="e">The event data.</param>
   protected override void OnClosed(EventArgs e)
   {
     StatusBarLeft.Children.Clear();
@@ -71,6 +75,9 @@ public partial class MainWindow : Window
     }, DispatcherPriority.Background);
   }
 
+  /// <summary>Checks for unsaved work before allowing the shell to close.</summary>
+  /// <param name="sender">The event source.</param>
+  /// <param name="e">The window closing event data.</param>
   private async void OnClosingAsync(object? sender, WindowClosingEventArgs e)
   {
     if (_allowClose || DataContext is not MainWindowViewModel viewModel)
@@ -97,6 +104,9 @@ public partial class MainWindow : Window
     }
   }
 
+  /// <summary>Opens the selected help link.</summary>
+  /// <param name="sender">The event source.</param>
+  /// <param name="e">The routed event data.</param>
   private async void OnHelpLinkClickAsync(object? sender, RoutedEventArgs e)
   {
     if (sender is not MenuItem { Tag: string address })

@@ -12,8 +12,12 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using Prism.Dialogs;
 using Zero.Ide.Addins;
-using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Dialogs;
+using Zero.Ide.ViewModels.Options;
 using Zero.Ide.Views;
+using Zero.Ide.Views.Dialogs;
+using Zero.Ide.Views.Editor;
+using Zero.Ide.Views.Options;
 
 namespace Zero.Ide.Services;
 

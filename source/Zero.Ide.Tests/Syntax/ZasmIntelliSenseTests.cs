@@ -24,8 +24,8 @@ using Zero.Ide.Docking;
 using Zero.Ide.Extensibility.Editor;
 using Zero.Ide.Highlighting;
 using Zero.Ide.IntelliSense;
-using Zero.Ide.ViewModels;
-using Zero.Ide.Views;
+using Zero.Ide.ViewModels.Editor;
+using Zero.Ide.Views.Editor;
 
 namespace Zero.Ide.Tests.Syntax;
 

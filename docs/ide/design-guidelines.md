@@ -56,6 +56,6 @@ including the fallback list. Use the theme's secondary text brush for hints.
   `IdeBorderBrush` so focus, hover, and selection work across the
   [application themes](design-colors.md#application-themes).
 
-The [Options dialog](https://github.com/SuessLabs/Zero.Ide/blob/HEAD/source/Zero.Ide/Views/OptionsDialogView.axaml)
+The [Options dialog](https://github.com/SuessLabs/Zero.Ide/blob/HEAD/source/Zero.Ide/Views/Options/OptionsDialogView.axaml)
 and its [Appearance panel](https://github.com/SuessLabs/Zero.Ide/blob/HEAD/source/Zero.Ide/Views/Options/AppearanceOptionsView.axaml)
 show these patterns in use.

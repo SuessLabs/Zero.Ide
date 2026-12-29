@@ -11,8 +11,8 @@ using Dock.Model.Mvvm.Controls;
 using Prism.Commands;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Dialogs;
+using Zero.Ide.ProjectProperties.Pages;
 using Zero.Ide.Services;
-using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Docking;
 
@@ -261,9 +261,9 @@ internal sealed class ProjectPropertiesDocument : Document
   {
     var pages = new List<IProjectPropertiesPageProvider>();
     if (name is null)
-      pages.AddRange([new PackagePage(), new PackagesPage(), new FormattingPage(), new HeaderPage(), new ConfigurationsPage(this)]);
+      pages.AddRange([new PackageMetadataPage(), new DependenciesPage(), new CodeFormattingPage(), new StandardHeaderPage(), new BuildConfigurationsPage(this)]);
     else
-      pages.Add(new RunPropertiesPage());
+      pages.Add(new RunSettingsPage());
 
     pages.AddRange(_loader.Addins.GetProjectPropertiesPages());
     var nodes = name is null ? _common : [];

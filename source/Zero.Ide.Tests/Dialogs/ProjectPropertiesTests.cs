@@ -25,7 +25,9 @@ using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
-using Zero.Ide.Views;
+using Zero.Ide.ViewModels.Editor;
+using Zero.Ide.Views.ProjectProperties;
+using Zero.Ide.Views.Workspace;
 
 namespace Zero.Ide.Tests.Dialogs;
 
@@ -33,6 +35,44 @@ namespace Zero.Ide.Tests.Dialogs;
 public class ProjectPropertiesTests
 {
   public TestContext TestContext { get; set; }
+
+  /// <summary>Checks the shared properties tree and configuration scope for both language bindings.</summary>
+  /// <param name="name">The project file name that selects the binding.</param>
+  /// <param name="entry">The binding-specific startup element.</param>
+  /// <returns>A task that completes after the registered pages have been checked.</returns>
+  [TestMethod]
+  [DataRow("Demo.zproj", "<Entry Path=\"main.zasm\"/>")]
+  [DataRow("Setup.nsisproj", "<Startup>setup.nsi</Startup>")]
+  public async Task SharedPagesKeepTheirCategoriesAndConfigurationScopeAsync(string name, string entry) =>
+    await HeadlessTest.RunAsync(async () =>
+    {
+      using var folder = new TemporaryDirectory();
+      var path = Path.Combine(folder.Path, name);
+      File.WriteAllText(path, $"<Project>{entry}</Project>");
+      using var shell = CreateShell(folder);
+      await shell.OpenWorkspaceFileAsync(path);
+      await ExecuteAsync(shell, shell.SolutionExplorer.CmdProjectProperties!);
+      var tab = shell.ActiveProperties;
+      Assert.IsNotNull(tab, shell.Status);
+
+      foreach (var (category, title, scoped) in new[]
+      {
+        ("Application", "Package", false),
+        ("Packages", "Dependencies", false),
+        ("Source Code", "Code Formatting", false),
+        ("Source Code", "Standard Header", false),
+        ("Build", "Configurations", false),
+        ("Build", "General", true),
+      })
+      {
+        var node = tab.Categories.Single(c => c.Title == category).Children.Single(c => c.Title == title);
+        Assert.AreEqual(scoped, node.Page!.IsConfigurationSpecific, $"{category} / {title}");
+        tab.Selected = node;
+        Assert.IsNotNull(tab.CurrentView, $"{category} / {title}");
+      }
+
+      Assert.IsFalse(tab.IsModified);
+    });
 
   [TestMethod]
   public async Task DebugKeepsNamedConfigurationAndRequestsSymbolsForThisBuildOnlyAsync()

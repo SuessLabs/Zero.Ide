@@ -16,7 +16,9 @@ using Prism.Mvvm;
 using Zero.Ide.Addins;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Editor;
 using Zero.Ide.Views;
+using Zero.Ide.Views.Addins;
 
 namespace Zero.Ide.Tests;
 

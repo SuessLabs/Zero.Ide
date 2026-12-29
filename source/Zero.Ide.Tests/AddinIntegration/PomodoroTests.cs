@@ -16,9 +16,8 @@ using Prism.Dialogs;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.Pomodoro;
 using Zero.Ide.Services;
-using Zero.Ide.ViewModels;
 using Zero.Ide.ViewModels.Options;
-using Zero.Ide.Views;
+using Zero.Ide.Views.Options;
 
 namespace Zero.Ide.Tests.AddinIntegration;
 

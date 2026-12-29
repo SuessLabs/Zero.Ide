@@ -1,0 +1,171 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:options="using:Zero.Ide.ViewModels.Options"
+             xmlns:pages="using:Zero.Ide.Views.Options"
+             x:Class="Zero.Ide.Views.Options.OptionsDialogView"
+             x:DataType="options:OptionsDialogViewModel">
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="options:GeneralOptionsViewModel">
+      <pages:GeneralOptionsView />
+    </DataTemplate>
+
+    <DataTemplate DataType="options:OptionsOverviewViewModel">
+      <pages:OptionsOverviewView />
+    </DataTemplate>
+
+    <DataTemplate DataType="options:AppearanceOptionsViewModel">
+      <pages:AppearanceOptionsView />
+    </DataTemplate>
+
+    <DataTemplate DataType="options:CodeCleanupOptionsViewModel">
+      <pages:CodeCleanupOptionsView />
+    </DataTemplate>
+
+    <DataTemplate DataType="options:IndentationOptionsViewModel">
+      <pages:IndentationOptionsView />
+    </DataTemplate>
+
+    <DataTemplate DataType="options:AddinOptionsViewModel">
+      <StackPanel>
+        <TextBlock Text="{Binding Description}"
+                   Margin="0,0,0,16"
+                   IsVisible="{Binding HasDescription}"
+                   TextWrapping="Wrap" />
+        <ItemsControl ItemsSource="{Binding Fields}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="options:AddinOptionField">
+              <StackPanel Margin="0,0,0,12"
+                          IsEnabled="{Binding Definition.IsEnabled}"
+                          Spacing="4">
+                <CheckBox Content="{Binding Definition.Label}"
+                          IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                          IsVisible="{Binding Definition.IsCheckBox}" />
+                <StackPanel IsVisible="{Binding !Definition.IsCheckBox}" Spacing="5">
+                  <TextBlock Text="{Binding Definition.Label}" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBox Text="{Binding Value, Mode=TwoWay}" AutomationProperties.Name="{Binding Definition.Label}" />
+                    <Button Content="..."
+                            Grid.Column="1"
+                            Margin="6,0,0,0"
+                            Click="BrowseAsync"
+                            IsVisible="{Binding CanBrowse}" />
+                  </Grid>
+                  <Button Content="Download"
+                          Click="DownloadAsync"
+                          IsVisible="{Binding !!Definition.DownloadUri}" />
+                </StackPanel>
+                <TextBlock Text="{Binding Definition.Hint}"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid Margin="0,4,0,0"
+              ColumnDefinitions="Auto,*"
+              ColumnSpacing="10"
+              IsVisible="{Binding CanReset}">
+          <Button Content="Reset" Command="{Binding CmdReset}" />
+          <TextBlock Text="{Binding ResetCaption}"
+                     Grid.Column="1"
+                     VerticalAlignment="Center"
+                     TextWrapping="Wrap" />
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto">
+    <StackPanel Spacing="6">
+      <TextBlock Text="Options"
+                 FontSize="24"
+                 FontWeight="SemiBold" />
+      <TextBlock Text="Configure the environment, languages, and editor." Opacity="0.7" />
+    </StackPanel>
+
+    <Border Grid.Row="1"
+            Margin="0,20,0,0"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+            BorderThickness="1"
+            CornerRadius="3">
+      <Grid ColumnDefinitions="180,*">
+
+        <!-- Option Categories -->
+        <Border BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,1,0">
+          <TreeView Background="Transparent"
+                    ItemsSource="{Binding Categories}"
+                    SelectedItem="{Binding SelectedCategory, Mode=TwoWay}">
+            <TreeView.Styles>
+              <Style Selector="TreeViewItem">
+                <Setter Property="IsExpanded" Value="True" />
+              </Style>
+            </TreeView.Styles>
+            <TreeView.ItemTemplate>
+              <TreeDataTemplate DataType="options:OptionsCategory" ItemsSource="{Binding Children}">
+                <TextBlock Text="{Binding Title}" />
+              </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+          </TreeView>
+        </Border>
+
+        <!-- Option Pages -->
+        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="24,20" Spacing="20">
+            <TextBlock Text="{Binding PageTitle}"
+                       FontSize="19"
+                       FontWeight="SemiBold" />
+
+            <pages:OptionsPageHost Page="{Binding SelectedCategory.Page}" />
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="2"
+                Margin="0,10,0,0"
+                Spacing="4">
+      <TextBlock Text="{Binding ErrorMessage}"
+                 Foreground="IndianRed"
+                 TextWrapping="Wrap" />
+      <TextBlock Text="{Binding StatusMessage}" Opacity="0.7" />
+    </StackPanel>
+
+    <Grid Grid.Row="3"
+          Margin="0,12,0,0"
+          ColumnDefinitions="*,Auto">
+      <StackPanel Margin="0,0,16,0"
+                  VerticalAlignment="Center"
+                  Spacing="3">
+        <TextBlock Text="Settings file (.ini)"
+                   FontSize="11"
+                   Opacity="0.7" />
+
+        <TextBlock Text="{Binding SettingsFilePath}"
+                   FontSize="11"
+                   Opacity="0.7"
+                   TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="{Binding SettingsFilePath}" />
+      </StackPanel>
+
+      <StackPanel Grid.Column="1"
+                  VerticalAlignment="Bottom"
+                  Orientation="Horizontal"
+                  Spacing="8">
+
+        <Button Content="OK"
+                MinWidth="80"
+                Command="{Binding CmdOk}"
+                IsDefault="True" />
+
+        <Button Content="Cancel"
+                MinWidth="80"
+                Command="{Binding CmdCancel}"
+                IsCancel="True" />
+
+        <Button Content="Apply"
+                MinWidth="80"
+                Command="{Binding CmdApply}" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</UserControl>
