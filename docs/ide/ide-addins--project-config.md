@@ -2,9 +2,16 @@
 
 ## Solution Explorer
 
-* **Double-click** a `.zproj` or `.nsisproj` name in Solution Explorer to edit the project XML with syntax highlighting. The current solution stays open. Use the arrow beside the project to expand or collapse its files.
+* **Right-click** the project and choose **Open in File Explorer** to locate the project file on disk.
+* **Double-click** a `.zproj` or `.nsisproj` name in Solution Explorer to edit the project XML with syntax highlighting.
 
 Right-click a project in Solution Explorer and choose **Project Properties**. Each project has one document tab. Dock it beside a source editor or float it while testing a build. Use the category tree on the left and drag the divider to resize it.
+
+### Saving with both tabs open
+
+Saving either tab refreshes the other tab when it has no unsaved changes. Saving XML for a loaded project also validates the manifest and updates Solution Explorer and the available build configurations. The properties tab keeps its selected page and configuration when they still exist.
+
+If _both tabs_ have unsaved edits, **Save** and **Save All** leave both drafts and the project file intact. To keep both sets of changes, copy the XML draft elsewhere, close its tab and discard that draft, then save Project Properties. Reopen the XML and apply the remaining edits to the updated file.
 
 ## Recommended layout
 
@@ -83,7 +90,7 @@ Reference `Zero.Ide.Extensibility` and Avalonia. In the add-in manifest, give ea
 using System;
 using Avalonia.Controls;
 using Avalonia.Data;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Dialogs;
 
 namespace Example;
 
@@ -129,7 +136,7 @@ For AXAML, replace the body of `CreatePage()` with `return new ListingView { Dat
 
 ## Code formatters
 
-Register a public `ICodeFormatter` class independently of the properties page.
+Register a public `ICodeFormatter` class independently of the properties page. See the [code formatter guide](ide-addins--code-formatters.md) for the SDK reference, defaults, and Zero Assembly and NSIS examples.
 
 ```xml
 <Extension path="/Zero/Ide/CodeFormatters">
@@ -139,7 +146,7 @@ Register a public `ICodeFormatter` class independently of the properties page.
 
 ```csharp
 using System;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Formatting;
 
 namespace Example;
 
@@ -150,4 +157,4 @@ public sealed class ExampleFormatter : WhitespaceFormatter
 }
 ```
 
-**Edit > Format Document** uses the first matching provider. Implement `string Format(string text, CodeFormattingOptions options)` directly on an `ICodeFormatter` for language-specific transformations. The supplied whitespace formatter normalizes leading indentation, optionally trims trailing spaces and tabs, and supports Preserve, LF or CRLF. It preserves tabs inside operands and whether the file ends in a newline. The column guide is visual. The formatter does not wrap instructions. Save the edited source separately.
+**Edit > Format Document** uses the first matching provider. The supplied whitespace formatter normalizes leading indentation, optionally trims trailing spaces and tabs, and supports Preserve, LF, CRLF, and CR. Save the edited source separately.

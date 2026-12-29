@@ -1,7 +1,7 @@
 # Zero IDE Welcome Page add-in
 
 Register an `IWelcomePageProvider` at
-`/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider` to supply the
+`/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.Welcome.IWelcomePageProvider` to supply the
 Welcome Page heading and introduction. Zero IDE uses the first provider that
 supplies a page and falls back to its built-in welcome content. The IDE supplies
 the tab and the New File, Open File, and Open Folder actions.
@@ -16,7 +16,7 @@ To enable the example in the bundled Zero Language add-in, add the following con
 used by the compiler and editor providers. The Sample add-in has a separate opt-in example in `Sample.addin.xml`.
 
 ```xml
-<Extension path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
+<Extension path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.Welcome.IWelcomePageProvider">
   <Type id="Zero.Ide.WelcomePage.Zasm"
         class="Zero.Ide.Addins.ZeroLanguage.ZasmWelcomePageProvider" />
 </Extension>
@@ -25,7 +25,7 @@ used by the compiler and editor providers. The Sample add-in has a separate opt-
 The provider uses the `Zero.Ide.Extensibility` SDK.
 
 ```csharp
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Welcome;
 
 namespace Zero.Ide.Addins.ZeroLanguage;
 

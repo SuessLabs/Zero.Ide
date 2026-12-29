@@ -12,6 +12,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Options;
 
 namespace Zero.Ide.Addins.Git;
 

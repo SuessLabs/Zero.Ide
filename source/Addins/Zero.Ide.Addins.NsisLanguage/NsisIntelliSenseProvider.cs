@@ -3,7 +3,7 @@
 
 using System;
 using System.Collections.Generic;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Editor;
 
 namespace Zero.Ide.Addins.NsisLanguage;
 

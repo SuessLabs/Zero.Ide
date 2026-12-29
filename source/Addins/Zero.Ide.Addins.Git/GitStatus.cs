@@ -8,7 +8,6 @@ using System.Diagnostics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Zero.Ide.Extensibility;
 
 namespace Zero.Ide.Addins.Git;
 

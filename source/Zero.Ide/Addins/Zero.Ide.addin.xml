@@ -105,7 +105,7 @@
   </Extension>
 
   <!-- Content providers for the Welcome Page. -->
-  <ExtensionPoint path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
+  <ExtensionPoint path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.Welcome.IWelcomePageProvider">
     <ExtensionNode name="Type" />
   </ExtensionPoint>
 

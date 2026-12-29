@@ -7,8 +7,8 @@ using System.Xml.Linq;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Zero.Ide.Docking;
-using Zero.Ide.Extensibility;
 using Zero.Ide.Extensibility.Dialogs;
+using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Services;
 
 namespace Zero.Ide.ViewModels;
@@ -58,10 +58,12 @@ internal sealed class FormattingPage : ProjectFormPage
     foreach (var field in Fields.Values)
       changed |= field.IsChanged;
 
-    if (Context.Project.Element("Formatting") is null && !changed)
+    if (Context.Project.Element(CodeFormattingOptions.FormattingElement) is null && !changed)
       return;
 
-    var element = Context.Project.Element("Formatting") ?? new XElement("Formatting");
+    var element = Context.Project.Element(CodeFormattingOptions.FormattingElement)
+      ?? new XElement(CodeFormattingOptions.FormattingElement);
+
     WriteFields(element);
     if (element.Parent is null)
       Context.Project.Add(element);
@@ -69,23 +71,50 @@ internal sealed class FormattingPage : ProjectFormPage
 
   public override void Initialize()
   {
-    var style = CodeFormattingOptions.Read(Context.Project.Element("Formatting"));
-    Field("ColumnWidth", "Column guide", style.ColumnWidth.ToString());
-    Field("TabWidth", "Tab width", style.TabWidth.ToString());
-    Field("IndentWidth", "Indent width", style.IndentWidth.ToString());
-    Choice("LineEndings", "Line endings", style.LineEndings, "Preserve", "LF", "CRLF");
-    Switch("Spaces", "Convert indentation tabs to spaces", style.Spaces);
-    Switch("Trim", "Remove trailing whitespace", style.Trim);
+    var style = CodeFormattingOptions.Read(Context.Project.Element(CodeFormattingOptions.FormattingElement));
+    Field(CodeFormattingOptions.ColumnWidthAttribute, "Column guide", style.ColumnWidth.ToString());
+    Field(CodeFormattingOptions.TabWidthAttribute, "Tab width", style.TabWidth.ToString());
+    Field(CodeFormattingOptions.IndentWidthAttribute, "Indent width", style.IndentWidth.ToString());
+    Choice(CodeFormattingOptions.LineEndingsAttribute, "Line endings", style.LineEndings,
+      CodeFormattingOptions.LineEndingsPreserve, CodeFormattingOptions.LineEndingsLF, CodeFormattingOptions.LineEndingsCRLF, CodeFormattingOptions.LineEndingsCR);
+    Switch(CodeFormattingOptions.SpacesAttribute, "Convert indentation tabs to spaces", style.Spaces);
+    Switch(CodeFormattingOptions.TrimAttribute, "Remove trailing whitespace", style.Trim);
     Note("Use Edit → Format Document to apply whitespace and line-ending changes.");
   }
 
+  /// <summary>Validates code-formatting option values for column width, tab width, indent width, and line endings.</summary>
+  /// <remarks>
+  ///   Accepted ranges are 20–1000 for column width and 1–16 for tab and indent widths.
+  ///   Accepted line ending values are Preserve, LF, CRLF, and CR.
+  /// </remarks>
+  /// <returns>
+  ///   <see langword="true"/> when all width values are within their allowed ranges and the line ending
+  ///   option is valid; otherwise, <see langword="false"/>.
+  /// </returns>
   public override bool ValidateChanges()
   {
-    foreach (var key in new[] { "ColumnWidth", "TabWidth", "IndentWidth" })
-      if (!int.TryParse(Value(key), out var width) || (key == "ColumnWidth" ? width is < 20 or > 1000 : width is < 1 or > 16))
-        return Invalid("Choose a column width of 20–1000 and tab and indent widths of 1–16.");
+    foreach (var key in new[]
+    {
+      CodeFormattingOptions.ColumnWidthAttribute,
+      CodeFormattingOptions.TabWidthAttribute,
+      CodeFormattingOptions.IndentWidthAttribute,
+    })
+    {
+      if (!int.TryParse(Value(key), out var width) ||
+          (key == CodeFormattingOptions.ColumnWidthAttribute
+            ? width is < CodeFormattingOptions.ColumnWidthMin or > CodeFormattingOptions.ColumnWidthMax
+            : width is < CodeFormattingOptions.TabWidthMin or > CodeFormattingOptions.TabWidthMax))
+        return Invalid(
+          $"Choose a column width of {CodeFormattingOptions.ColumnWidthMin}–{CodeFormattingOptions.ColumnWidthMax} " +
+          $"and tab and indent widths of {CodeFormattingOptions.TabWidthMin}–{CodeFormattingOptions.TabWidthMax}.");
+    }
 
-    return Value("LineEndings") is "Preserve" or "LF" or "CRLF" || Invalid("Use Preserve, LF or CRLF.");
+    return Value("LineEndings") is
+      CodeFormattingOptions.LineEndingsPreserve or
+      CodeFormattingOptions.LineEndingsLF or
+      CodeFormattingOptions.LineEndingsCRLF or
+      CodeFormattingOptions.LineEndingsCR ||
+      Invalid("Use Preserve, LF, CRLF or CR.");
   }
 }
 

@@ -8,7 +8,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Zero.Ide.Docking;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Welcome;
 
 namespace Zero.Ide.Views;
 

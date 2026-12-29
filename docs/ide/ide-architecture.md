@@ -21,6 +21,9 @@ the projects and extension points are a work-in-progress.
 
 ## Milestones
 
+* [X] Milestone 1
+* [ ] Milestone 2
+
 ### Milestone 1
 
 The IDE implements the SDK, add-in discovery, Tools commands, the docked build
@@ -37,6 +40,30 @@ The future milestone aims for the following features, but have not been placed y
 
 * Load 3rd-Party project/solution files
   * [SLNX](https://learn.microsoft.com/en-us/visualstudio/extensibility/internals/solution-dot-slnx-file?view=visualstudio)
+
+## IDE Extensibility Structure
+
+The [Zero.Ide.Extensibility SDK](../../source/Zero.Ide.Extensibility/readme.md#sdk-namespaces) groups public add-in contracts by feature within one assembly. The root namespace exposes `IIdeExtensionContext` and `IIdeContextAware`.
+
+```text
+                  Zero.Ide.Extensibility
+                     Public Add-in SDK
+                            ▲
+                            │
+          ┌─────────────────┼─────────────────┐
+          │                 │                 │
+       Zero.Ide       Built-in Add-ins   Third-party Add-ins
+          │                 │
+          │          ┌──────┴──────┐
+          │          │             │
+          │     ZeroLanguage  NsisLanguage
+          │
+     Add-in Host
+     IDE Services
+     Docking
+     ViewModels
+     Views
+```
 
 ## Project structure
 

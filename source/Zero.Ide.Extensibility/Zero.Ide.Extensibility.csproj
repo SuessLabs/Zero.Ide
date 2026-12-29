@@ -1,5 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Zero.Ide.Extensibility</PackageId>
+    <Title>Zero IDE Add-in SDK</Title>
+    <Description>Public contracts and helpers for building Zero IDE add-ins, including editor features, commands, project bindings, compiler providers, and property pages.</Description>
+    <PackageTags>ZeroIDE;SDK;addins;extensibility;Avalonia;editor</PackageTags>
+    <PackageProjectUrl>https://github.com/SuessLabs/Zero.Ide</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/SuessLabs/Zero.Ide.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
   <ItemGroup>
+    <None Update="readme.md" Pack="true" PackagePath="$(PackageReadmeFile)" />
     <PackageReference Include="Avalonia" />
   </ItemGroup>
 </Project>

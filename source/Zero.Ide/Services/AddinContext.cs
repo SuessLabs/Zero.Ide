@@ -8,6 +8,9 @@ using Avalonia.Threading;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Build;
+using Zero.Ide.Extensibility.Commands;
+using Zero.Ide.Extensibility.Workbench;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Services;

@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Prism.Commands;
 using Zero.Ide.Addins;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Commands;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Services;
@@ -25,39 +26,39 @@ internal sealed class IdeCommandService(MainWindowViewModel shell) : IIdeCommand
   /// </remarks>
   private readonly Dictionary<string, ICommand> _commands = new(StringComparer.Ordinal)
   {
-    [IdeCommandId.New] = shell.CmdNew,
-    [IdeCommandId.NewProject] = shell.CmdNewProject,
-    [IdeCommandId.Open] = shell.CmdOpen,
-    [IdeCommandId.OpenFolder] = shell.CmdOpenFolder,
-    [IdeCommandId.Save] = shell.CmdSave,
-    [IdeCommandId.SaveAs] = shell.CmdSaveAs,
-    [IdeCommandId.SaveAll] = shell.CmdSaveAll,
-    [IdeCommandId.CloseDocument] = shell.CmdCloseDocument,
-    [IdeCommandId.CloseFolder] = shell.CmdCloseFolder,
-    [IdeCommandId.CloseSolution] = shell.CmdCloseSolution,
-    [IdeCommandId.SaveFolderAsSolution] = shell.CmdSaveFolderAsSolution,
-    [IdeCommandId.SaveSelectedManifest] = shell.CmdSaveSelectedManifest,
-    [IdeCommandId.SaveSolutionAs] = shell.CmdSaveSolutionAs,
-    [IdeCommandId.Exit] = shell.CmdExit,
-    [IdeCommandId.BuildOutput] = shell.CmdBuildOutput,
-    [IdeCommandId.ShowSolutionExplorer] = shell.CmdShowSolutionExplorer,
+    [IdeCommandId.FileNew] = shell.CmdNew,
+    [IdeCommandId.FileNewProject] = shell.CmdNewProject,
+    [IdeCommandId.FileOpen] = shell.CmdOpen,
+    [IdeCommandId.FileOpenFolder] = shell.CmdOpenFolder,
+    [IdeCommandId.FileSave] = shell.CmdSave,
+    [IdeCommandId.FileSaveAs] = shell.CmdSaveAs,
+    [IdeCommandId.FileSaveAll] = shell.CmdSaveAll,
+    [IdeCommandId.FileCloseDocument] = shell.CmdCloseDocument,
+    [IdeCommandId.FileCloseFolder] = shell.CmdCloseFolder,
+    [IdeCommandId.FileCloseSolution] = shell.CmdCloseSolution,
+    [IdeCommandId.FileSaveFolderAsSolution] = shell.CmdSaveFolderAsSolution,
+    [IdeCommandId.FileSaveSelectedManifest] = shell.CmdSaveSelectedManifest,
+    [IdeCommandId.FileSaveSolutionAs] = shell.CmdSaveSolutionAs,
+    [IdeCommandId.FileExit] = shell.CmdExit,
+    [IdeCommandId.ViewBuildOutput] = shell.CmdBuildOutput,
+    [IdeCommandId.ViewShowSolutionExplorer] = shell.CmdShowSolutionExplorer,
     [IdeCommandId.Build] = shell.CmdBuild,
-    [IdeCommandId.Rebuild] = shell.CmdRebuild,
-    [IdeCommandId.Clean] = shell.CmdClean,
+    [IdeCommandId.BuildRebuild] = shell.CmdRebuild,
+    [IdeCommandId.BuildClean] = shell.CmdClean,
     [IdeCommandId.BuildAndRun] = shell.CmdBuildAndRun,
-    [IdeCommandId.Start] = shell.CmdStart,
+    [IdeCommandId.DebugStart] = shell.CmdStart,
     [IdeCommandId.DebugContinue] = shell.CmdDebugContinue,
     [IdeCommandId.DebugPlayPause] = shell.CmdDebugPlayPause,
     [IdeCommandId.DebugStepOver] = shell.CmdDebugStepOver,
     [IdeCommandId.DebugStop] = shell.CmdDebugStop,
-    [IdeCommandId.ToggleBreakpoint] = shell.CmdToggleBreakpoint,
-    [IdeCommandId.Options] = shell.CmdOptions,
-    [IdeCommandId.ThemeCoolSlate] = shell.CmdThemeCoolSlate,
-    [IdeCommandId.ThemeDark] = shell.CmdThemeDark,
-    [IdeCommandId.ThemeLight] = shell.CmdThemeLight,
-    [IdeCommandId.ThemeSystem] = shell.CmdThemeSystem,
-    [IdeCommandId.About] = shell.CmdAbout,
-    [IdeCommandId.CheckForUpdates] = shell.CmdCheckForUpdates,
+    [IdeCommandId.DebugToggleBreakpoint] = shell.CmdToggleBreakpoint,
+    [IdeCommandId.ToolsOptions] = shell.CmdOptions,
+    [IdeCommandId.ToolsThemeCoolSlate] = shell.CmdThemeCoolSlate,
+    [IdeCommandId.ToolsThemeDark] = shell.CmdThemeDark,
+    [IdeCommandId.ToolsThemeLight] = shell.CmdThemeLight,
+    [IdeCommandId.ToolsThemeSystem] = shell.CmdThemeSystem,
+    [IdeCommandId.HelpAbout] = shell.CmdAbout,
+    [IdeCommandId.HelpCheckForUpdates] = shell.CmdCheckForUpdates,
   };
 
   /// <summary>Checks whether a command can run with the supplied parameter.</summary>

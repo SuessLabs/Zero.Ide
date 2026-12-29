@@ -17,7 +17,7 @@
 
   <!-- Uncomment the extension below to override the default Welcome Page. -->
   <!--
-  <Extension path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider">
+  <Extension path="/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.Welcome.IWelcomePageProvider">
     <Type id="Zero.Ide.WelcomePage.Zasm" class="Zero.Ide.Addins.Sample.WelcomePageProvider" />
   </Extension>
   -->

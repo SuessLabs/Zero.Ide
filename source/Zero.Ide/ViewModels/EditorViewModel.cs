@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using AvaloniaEdit.Document;
 using Prism.Commands;
+using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 
@@ -79,8 +80,8 @@ public class EditorViewModel : ViewModelBase, IDisposable
     }
   }
 
-  private Extensibility.CodeFormattingOptions? _projectFormatting;
-  internal Extensibility.CodeFormattingOptions? ProjectFormatting
+  private CodeFormattingOptions? _projectFormatting;
+  internal CodeFormattingOptions? ProjectFormatting
   {
     get => _projectFormatting;
     set

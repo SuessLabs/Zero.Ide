@@ -3,7 +3,7 @@
 
 using System.IO;
 using System.Linq;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Editor;
 using Zero.Ide.IntelliSense;
 
 namespace Zero.Ide.Tests.Syntax;

@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Projects;
 
 namespace Zero.Ide.Services;
 

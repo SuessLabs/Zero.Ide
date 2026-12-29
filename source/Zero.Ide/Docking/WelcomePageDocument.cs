@@ -7,7 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Dock.Model.Mvvm.Controls;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Commands;
+using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 
@@ -36,7 +37,7 @@ internal sealed class WelcomePageDocument(MainWindowViewModel shell, IdeWelcomeP
 
   public ICommand? NewsSettings { get; } = newsProvider is null
     ? null
-    : shell.Commands.Find(IdeCommandId.Options);
+    : shell.Commands.Find(IdeCommandId.ToolsOptions);
 
   public string? NewsSettingsKey => newsProvider?.OptionsKey;
 

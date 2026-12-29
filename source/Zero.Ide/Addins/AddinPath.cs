@@ -20,5 +20,5 @@ public class AddinPath
   public const string IdeStatusBarRight = "/Zero/Ide/StatusBar/Right";
   public const string IdeTextEditorExtensions = "/Zero/Ide/TextEditorExtensions";
   public const string IdeWelcomeNewsProviders = "/Zero/Ide/WelcomePage/NewsProviders";
-  public const string IdeWelcomePageProviders = "/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider";
+  public const string IdeWelcomePageProviders = "/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.Welcome.IWelcomePageProvider";
 }

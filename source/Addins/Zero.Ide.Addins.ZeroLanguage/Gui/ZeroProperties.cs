@@ -5,9 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml.Linq;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Dialogs;
-using Zero.Ide.Models;
+using Zero.Ide.Extensibility.Formatting;
+using Zero.Ide.Extensibility.Projects;
 
 namespace Zero.Ide.Addins.ZeroLanguage.Gui;
 

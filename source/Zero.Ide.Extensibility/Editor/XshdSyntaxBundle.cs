@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Zero.Ide.Extensibility;
+namespace Zero.Ide.Extensibility.Editor;
 
 /// <summary>Loads an embedded XSHD grammar and prepares a separate definition for each editor theme.</summary>
 /// <param name="resourceName">Resource name relative to the concrete bundle's namespace.</param>
@@ -18,7 +18,9 @@ public abstract class XshdSyntaxBundle(string resourceName, params string[] file
   /// <inheritdoc />
   public IReadOnlyList<string> FileExtensions { get; } = Array.AsReadOnly(fileExtensions);
 
-  /// <inheritdoc />
+  /// <summary>Opens a fresh copy of the embedded grammar with theme-specific colors.</summary>
+  /// <param name="darkTheme">True for a dark editor background, false for a light background.</param>
+  /// <returns>A reader over the prepared syntax definition. The caller must dispose it.</returns>
   public XmlReader OpenSyntax(bool darkTheme)
   {
     var type = GetType();

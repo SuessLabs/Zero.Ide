@@ -34,6 +34,8 @@ When renaming an add-in, update project references, manifest imports and class n
 
 ## IDE Extension Points
 
+See the [SDK namespace index](../../source/Zero.Ide.Extensibility/readme.md#sdk-namespaces) for the C# contracts behind each extension. When upgrading, [update imports and rebuild your add-in](../../source/Zero.Ide.Extensibility/readme.md#migrating-an-existing-add-in).
+
 | Extension path                | Nodes               | Description |
 | ----------------------------- | ------------------- | --------------- |
 | `/Zero/Ide/Commands`          | `Command`           | [Shared IDE commands](ide-addins--commands.md) and Tools menu placement. |
@@ -42,13 +44,13 @@ When renaming an add-in, update project references, manifest imports and class n
 | `/Zero/Ide/ToolWindows`       |                     | Docked panels such as Git or diagnostics. |
 | `/Zero/Ide/Documents`         |                     | Editors and viewers for additional file types. |
 | `/Zero/Ide/ProjectBindings`   | `ProjectBinding`    | [Project formats, editor file types, compiler routing and launch capabilities](ide-addins--project-bindings.md) through `IProjectBinding`. |
-| `/Zero/Ide/CompilerProviders` | `CompilerProvider`  | Custom compiler provider (_i.e. Zero, GCC, etc._). Compilation and artifact cleanup through `ICompilerProvider`. |
+| `/Zero/Ide/CompilerProviders` | `CompilerProvider`  | [Compilation and artifact cleanup](ide-addins--compiler-providers.md) through `ICompilerProvider`. |
 | `/Zero/Ide/TextEditorExtensions` | `Class`          | Editor completion and hover help through `IEditorIntelliSenseProvider`. |
 | `/Zero/Ide/Editor/Bundles`    | `Bundle`            | Syntax highlighting through `IEditorSyntaxBundle`. |
-| `/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider` | `Type` | Welcome Page content through `IWelcomePageProvider`. |
+| `/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.Welcome.IWelcomePageProvider` | `Type` | Welcome Page content through `IWelcomePageProvider`. |
 | `/Zero/Ide/OptionsPages`      | `OptionsPage`       | Pages beneath Tools > Options through `IOptionsPageProvider`. |
 | `/Zero/Ide/ProjectProperties` | `Page` | [Docked project pages](ide-addins--project-config.md) through `IProjectPropertiesPageProvider`. |
-| `/Zero/Ide/CodeFormatters` | `CodeFormatter` | [Format Document providers](ide-addins--project-config.md#code-formatters) through `ICodeFormatter`. |
+| `/Zero/Ide/CodeFormatters` | `CodeFormatter` | [Format Document providers](ide-addins--code-formatters.md) through `ICodeFormatter`. |
 | `/Zero/Ide/WelcomePage/NewsProviders` | `Provider`  | News headlines supplied through `IWelcomeNewsProvider`. |
 | `/Zero/Ide/StatusBar/Left`    | `Item`              | Avalonia controls alongside IDE activity messages. |
 | `/Zero/Ide/StatusBar/Right`   | `Item`              | Right-aligned Avalonia controls such as Pomodoro. |
@@ -61,7 +63,7 @@ Register Tools menu actions at `/Zero/Ide/Commands`. See [Shared IDE commands](i
 
 See the [project binding guide](ide-addins--project-bindings.md) for the full `IProjectBinding` reference, registration rules, and a custom binding example.
 
-A compiled add-in implements `IProjectBinding` from `Zero.Ide.Extensibility` and registers it under `/Zero/Ide/ProjectBindings`. A binding describes one project format and selects a compiler by its registered ID. The IDE owns the `.zero` solution format, XML loading, relative path resolution and shared `File` membership.
+A compiled add-in implements `IProjectBinding` from `Zero.Ide.Extensibility.Projects` and registers it under `/Zero/Ide/ProjectBindings`. A binding describes one project format and selects a compiler by its registered ID. The IDE owns the `.zero` solution format, XML loading, relative path resolution and shared `File` membership.
 
 The Zero Language manifest pairs these contributions.
 
@@ -92,6 +94,8 @@ The IDE indexes bindings once per registry. Suffix matching ignores case. Each p
 
 ## Compiler providers
 
+See the [compiler provider guide](ide-addins--compiler-providers.md) for the interface contract and Zero Assembly and NSIS examples.
+
 `ICompilerService` resolves the binding for the saved entry file before building or cleaning. Unsupported inputs are rejected before a compiler runs. The state machine saves documents, publishes status events and selects the launcher. A compiler add-in implements `ICompilerProvider` for compilation and artifact cleanup, including the project overload for builds with project options.
 
 ## Tools > Options Pages
@@ -106,7 +110,7 @@ Register an `IOptionsPageProvider` under `/Zero/Ide/OptionsPages` and match its 
 
 ### Option Categories
 
-Use `ToolsOptionsCategory` from `Zero.Ide.Extensibility` for a standard parent. For example, language add-ins can contribute settings for a compiler, interpreter, or scripting tool.
+Use `ToolsOptionsCategory` from `Zero.Ide.Extensibility.Options` for a standard parent. For example, language add-ins can contribute settings for a compiler, interpreter, or scripting tool.
 
 ```csharp
 public string ParentCategory => ToolsOptionsCategory.Languages;
@@ -154,7 +158,7 @@ The editor loads the syntax bundle's definition for the current theme.
 
 See [Syntax highlighting for language add-ins](ide-addins--custom-project-and-templates.md#syntax-highlighting-for-language-add-ins) for the XSHD namespace, a sample grammar, and the official schema and loader references.
 
-Derive a highlighting provider from `Zero.Ide.Extensibility.XshdSyntaxBundle`. Keep the grammar in the add-in and include it as an embedded resource in its project.
+Derive a highlighting provider from `Zero.Ide.Extensibility.Editor.XshdSyntaxBundle`. Keep the grammar in the add-in and include it as an embedded resource in its project.
 
 ```xml
 <ItemGroup>
@@ -176,7 +180,7 @@ Place `Example.xshd` at the project root and use the project root namespace for 
 
 ```csharp
 using System.Xml.Linq;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Editor;
 
 namespace Zero.Ide.Addins.ExampleLanguage;
 

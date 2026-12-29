@@ -3,7 +3,7 @@
 
 using System;
 using System.Threading.Tasks;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Build;
 
 namespace Zero.Ide.Services;
 

@@ -11,7 +11,7 @@ using Moq;
 using Prism.Commands;
 using Zero.Dbg;
 using Zero.Ide.Events;
-using Zero.Ide.Models;
+using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
 

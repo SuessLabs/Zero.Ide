@@ -7,7 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Build;
 
 namespace Zero.Ide.Addins.NsisLanguage;
 

@@ -7,7 +7,7 @@ using System.Xml.Linq;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Highlighting;
 using Zero.Ide.Addins;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Editor;
 using Zero.Ide.Highlighting;
 
 namespace Zero.Ide.Tests.Syntax;

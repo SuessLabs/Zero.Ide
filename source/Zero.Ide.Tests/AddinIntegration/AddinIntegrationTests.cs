@@ -22,6 +22,8 @@ using Zero.Ide.Addins;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Commands;
+using Zero.Ide.Extensibility.Welcome;
 using Zero.Ide.Services;
 using Zero.Ide.Templates;
 using Zero.Ide.Tests.Helpers;
@@ -36,6 +38,31 @@ namespace Zero.Ide.Tests.AddinIntegration;
 public class AddinIntegrationTests
 {
   public TestContext TestContext { get; set; }
+
+  /// <summary>Checks that the host discovers the sample provider through the SDK interface's full type name.</summary>
+  [TestMethod]
+  public void WelcomePageProviderUsesSdkTypePath()
+  {
+    using var fixture = new TemporaryDirectory();
+    var packages = Directory.CreateDirectory(Path.Combine(fixture.Path, "packages"));
+    var path = $"/Zero/Ide/TypeExtensions/{typeof(IWelcomePageProvider).FullName}";
+    Assert.AreEqual(AddinPath.IdeWelcomePageProviders, path);
+    File.WriteAllText(Path.Combine(packages.FullName, "Welcome.addin.xml"), $"""
+      <Addin id="Zero.Ide.Tests.Welcome" version="1.0">
+        <Dependencies>
+          <Addin id="Zero.Ide" version="1.0" />
+          <Addin id="Zero.Ide.Addins.Sample" version="1.0" />
+        </Dependencies>
+        <Extension path="{path}">
+          <Type id="Example.Welcome" class="Zero.Ide.Addins.Sample.WelcomePageProvider" />
+        </Extension>
+      </Addin>
+      """);
+
+    using var host = new AddinHost();
+    host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, packages.FullName);
+    Assert.AreEqual("Welcome Page overridden with the Sample Add-in", host.CreateWelcomePage()?.Heading);
+  }
 
   /// <summary>Loads the sample through the real registry and checks the rendered dock panel after a Lite.EventIPC notification.</summary>
   [TestMethod]
@@ -524,8 +551,8 @@ public class AddinIntegrationTests
     var commands = context.Commands;
     Assert.AreSame(shell.Commands, commands);
 
-    Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.Save));
-    Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.Start));
+    Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.FileSave));
+    Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.DebugStart));
     Assert.IsFalse(commands.Execute("Missing.Command"));
     Assert.IsFalse(commands.CanExecute(IdeCommandId.DebugStop));
     Assert.IsFalse(commands.Execute(IdeCommandId.DebugStop));
@@ -536,9 +563,9 @@ public class AddinIntegrationTests
     item.Activate();
     dialogs.Verify(d => d.ShowOptionsAsync(), Times.Once);
 
-    var duplicate = new AddinCommand(IdeCommandId.Options, "Duplicate", _ => Assert.Fail());
+    var duplicate = new AddinCommand(IdeCommandId.ToolsOptions, "Duplicate", _ => Assert.Fail());
     Assert.IsNull(shell.Commands.Register(duplicate, context));
-    Assert.IsTrue(commands.Execute(IdeCommandId.Options));
+    Assert.IsTrue(commands.Execute(IdeCommandId.ToolsOptions));
     dialogs.Verify(d => d.ShowOptionsAsync(), Times.Exactly(2));
   });
 
@@ -632,7 +659,7 @@ public class AddinIntegrationTests
           var options = flyout.Items.OfType<MenuItem>().Single();
 
           Assert.AreEqual("Options...", options.Header);
-          Assert.AreSame(shell.Commands.Find(IdeCommandId.Options), options.Command);
+          Assert.AreSame(shell.Commands.Find(IdeCommandId.ToolsOptions), options.Command);
           Assert.AreEqual("welcome-page", options.CommandParameter);
 
           options.Command!.Execute(options.CommandParameter);
@@ -734,7 +761,7 @@ public class AddinIntegrationTests
   {
     public void Activate() => OnClick();
 
-    public void Initialize(IIdeExtensionContext context) => Command = context.Commands.Find(IdeCommandId.Options);
+    public void Initialize(IIdeExtensionContext context) => Command = context.Commands.Find(IdeCommandId.ToolsOptions);
   }
 
   private sealed class PanelButton : Button, IIdeContextAware

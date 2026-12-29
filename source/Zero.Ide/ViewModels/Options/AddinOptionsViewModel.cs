@@ -3,7 +3,7 @@
 
 using System.Collections.Generic;
 using Prism.Commands;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Options;
 
 namespace Zero.Ide.ViewModels.Options;
 

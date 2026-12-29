@@ -5,8 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml.Linq;
-using Zero.Ide.Extensibility;
-using Zero.Ide.Models;
+using Zero.Ide.Extensibility.Build;
 
 namespace Zero.Ide.Services;
 

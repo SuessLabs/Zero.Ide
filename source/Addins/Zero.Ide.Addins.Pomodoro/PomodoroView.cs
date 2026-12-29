@@ -14,7 +14,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Options;
 
 namespace Zero.Ide.Addins.Pomodoro;
 

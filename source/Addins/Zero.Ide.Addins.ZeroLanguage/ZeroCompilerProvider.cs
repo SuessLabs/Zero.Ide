@@ -8,8 +8,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Zero.Compilation;
 using Zero.Dbg;
-using Zero.Ide.Extensibility;
-using Zero.Ide.Models;
+using Zero.Ide.Extensibility.Build;
 
 namespace Zero.Ide.Addins.ZeroLanguage;
 

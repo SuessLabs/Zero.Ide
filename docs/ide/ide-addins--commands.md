@@ -19,7 +19,7 @@ The optional parameter defaults to `null`. A successful dispatch can start async
 
 ## Call an existing command
 
-Reference `Zero.Ide.Extensibility` and import `Zero.Ide.Extensibility`. Both `IIdeCommand.Execute` and `IIdeContextAware.Initialize` receive the window's context.
+Reference `Zero.Ide.Extensibility` and import `Zero.Ide.Extensibility` for the context and `Zero.Ide.Extensibility.Commands` for command contracts and IDs. Both `IIdeCommand.Execute` and `IIdeContextAware.Initialize` receive the window's context.
 
 ```csharp
 // Follow the same project and debugger rules as F5.
@@ -41,6 +41,7 @@ This example opens a docked panel. Compile the class into `Example.Tools.dll`.
 
 ```csharp
 using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Commands;
 
 namespace Example.Tools;
 

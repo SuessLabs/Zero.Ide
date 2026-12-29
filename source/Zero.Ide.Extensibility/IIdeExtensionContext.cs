@@ -2,6 +2,9 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using Zero.Ide.Extensibility.Build;
+using Zero.Ide.Extensibility.Commands;
+using Zero.Ide.Extensibility.Workbench;
 
 namespace Zero.Ide.Extensibility;
 
@@ -36,6 +39,7 @@ public interface IIdeExtensionContext
   IIdeTreePanel ShowTreePanel(string id, string title);
 
   /// <summary>Observes changes to <see cref="ActiveProjectDirectory"/> on the UI thread.</summary>
+  /// <param name="handler">Callback invoked when the active project directory changes.</param>
   /// <returns>A subscription to dispose when the consumer detaches.</returns>
   IDisposable SubscribeToActiveProjectChanges(Action handler) => SubscribeToWorkspaceChanges(handler);
 

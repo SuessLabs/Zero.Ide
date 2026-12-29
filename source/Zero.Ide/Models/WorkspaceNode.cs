@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Tasks;
+using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Models;
@@ -109,7 +110,7 @@ public sealed class WorkspaceNode : ViewModelBase
 
   /// <summary>Gets whether this group represents a Zero project.</summary>
   internal bool IsProject { get; set; }
-  internal Extensibility.CodeFormattingOptions? Formatting { get; set; }
+  internal CodeFormattingOptions? Formatting { get; set; }
 
   /// <summary>Gets whether this group represents the open solution.</summary>
   internal bool IsSolution { get; set; }
