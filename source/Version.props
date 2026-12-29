@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <IdeVersion Condition="'$(IdeVersion)' == ''">0.6.0.51</IdeVersion>
+    <IdeVersion Condition="'$(IdeVersion)' == ''">0.6.0.52</IdeVersion>
     <VersionPrefix Condition="'$(VersionPrefix)' == ''">$(IdeVersion)</VersionPrefix>
   </PropertyGroup>
 </Project>
