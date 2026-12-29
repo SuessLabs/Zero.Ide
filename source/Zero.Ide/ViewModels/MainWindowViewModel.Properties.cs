@@ -5,10 +5,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
-using Avalonia.Platform.Storage;
 using Prism.Commands;
 using Zero.Ide.Docking;
-using Zero.Ide.Extensibility;
+using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 
@@ -59,12 +58,13 @@ public partial class MainWindowViewModel
       ?? throw new InvalidOperationException("No formatter is registered for this file type.");
 
     var settings = Editor.Settings;
+
     var options = Editor.ProjectFormatting
       ?? new CodeFormattingOptions(
         ColumnWidth: 100,
         TabWidth: settings.IndentationSize,
         IndentWidth: settings.IndentationSize,
-        LineEndings: "Preserve",
+        LineEndings: CodeFormattingOptions.DefaultLineEndingsPreserve,
         Spaces: settings.ConvertTabsToSpaces,
         Trim: settings.TrimTrailingWhitespaceOnSave);
 

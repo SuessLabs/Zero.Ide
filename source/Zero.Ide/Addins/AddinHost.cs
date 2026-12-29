@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Lite.Addins;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Extensibility.Dialogs;
+using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Services;
 using Zero.Ide.Templates;
 

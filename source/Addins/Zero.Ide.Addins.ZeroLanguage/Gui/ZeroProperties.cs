@@ -7,6 +7,7 @@ using System.IO;
 using System.Xml.Linq;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Extensibility.Dialogs;
+using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Models;
 
 namespace Zero.Ide.Addins.ZeroLanguage.Gui;

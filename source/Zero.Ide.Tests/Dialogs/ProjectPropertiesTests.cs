@@ -20,6 +20,7 @@ using Zero.Ide.Addins;
 using Zero.Ide.Docking;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Extensibility.Dialogs;
+using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.Tests.Helpers;

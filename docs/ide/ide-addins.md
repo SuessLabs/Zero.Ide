@@ -42,7 +42,7 @@ When renaming an add-in, update project references, manifest imports and class n
 | `/Zero/Ide/ToolWindows`       |                     | Docked panels such as Git or diagnostics. |
 | `/Zero/Ide/Documents`         |                     | Editors and viewers for additional file types. |
 | `/Zero/Ide/ProjectBindings`   | `ProjectBinding`    | [Project formats, editor file types, compiler routing and launch capabilities](ide-addins--project-bindings.md) through `IProjectBinding`. |
-| `/Zero/Ide/CompilerProviders` | `CompilerProvider`  | Custom compiler provider (_i.e. Zero, GCC, etc._). Compilation and artifact cleanup through `ICompilerProvider`. |
+| `/Zero/Ide/CompilerProviders` | `CompilerProvider`  | [Compilation and artifact cleanup](ide-addins--compiler-providers.md) through `ICompilerProvider`. |
 | `/Zero/Ide/TextEditorExtensions` | `Class`          | Editor completion and hover help through `IEditorIntelliSenseProvider`. |
 | `/Zero/Ide/Editor/Bundles`    | `Bundle`            | Syntax highlighting through `IEditorSyntaxBundle`. |
 | `/Zero/Ide/TypeExtensions/Zero.Ide.Extensibility.IWelcomePageProvider` | `Type` | Welcome Page content through `IWelcomePageProvider`. |
@@ -91,6 +91,8 @@ To register another language, implement these members in the add-in.
 The IDE indexes bindings once per registry. Suffix matching ignores case. Each project extension and build input must have a unique owner. A conflicting binding is logged and skipped. Restart after changing a registration.
 
 ## Compiler providers
+
+See the [compiler provider guide](ide-addins--compiler-providers.md) for the interface contract and Zero Assembly and NSIS examples.
 
 `ICompilerService` resolves the binding for the saved entry file before building or cleaning. Unsupported inputs are rejected before a compiler runs. The state machine saves documents, publishes status events and selects the launcher. A compiler add-in implements `ICompilerProvider` for compilation and artifact cleanup, including the project overload for builds with project options.
 
