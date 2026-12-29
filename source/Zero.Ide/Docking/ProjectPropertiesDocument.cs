@@ -239,6 +239,9 @@ internal sealed class ProjectPropertiesDocument : Document
   private static XElement WithoutMembership(XElement root)
   {
     var copy = new XElement(root);
+    foreach (var item in new List<XElement>(ProjectItems.Removals(copy)))
+      ProjectItems.RemoveRule(item);
+
     foreach (var node in new List<XNode>(copy.Nodes()))
       if (node is XElement item && (item.Name == "File" || item.Name == "Folder") ||
           node is XText text && string.IsNullOrWhiteSpace(text.Value))

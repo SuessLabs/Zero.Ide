@@ -16,7 +16,7 @@ namespace Zero.Ide.Addins.ZeroLanguage;
 public sealed class ZeroCompilerProvider : ICompilerProvider
 {
   private const string LegacyBinaryExtension = ".bin";
-  private const string OutputDirectoryName = ".zeroide";
+  public const string OutputDirectoryName = ".zeroide";
   private const string StagingExtension = ".building";
 
   /// <inheritdoc />

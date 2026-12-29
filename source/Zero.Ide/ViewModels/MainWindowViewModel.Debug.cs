@@ -74,6 +74,7 @@ public partial class MainWindowViewModel
       return;
 
     _disposed = true;
+    SolutionExplorer.StopMonitoring();
     _debugStateSubscription?.Dispose();
     _buildStatusSubscription?.Dispose();
     _programStateSubscription?.Dispose();

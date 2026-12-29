@@ -12,42 +12,6 @@ namespace Zero.Ide.Services.Workspace;
 /// <summary>Persists solution and project changes, including file membership and startup selections.</summary>
 internal sealed partial class ProjectWorkspaceLoader
 {
-  /// <summary>Creates a physical directory and persists its project-relative path even when empty.</summary>
-  /// <param name="projectPath">Owning manifest, or null in a folder workspace.</param>
-  /// <param name="directory">Selected parent directory.</param>
-  /// <param name="name">Single directory name entered by the user.</param>
-  /// <returns>The path of the newly created directory.</returns>
-  internal static string CreateFolder(string? projectPath, string directory, string name)
-  {
-    var path = Path.Combine(directory, TemplatePath.Validate(name, singleName: true));
-    if (!Directory.Exists(directory) || Path.Exists(path))
-      throw new IOException("The parent folder is missing or the new name is already in use.");
-
-    Directory.CreateDirectory(path);
-    try
-    {
-      if (projectPath is not null)
-      {
-        var relative = TemplatePath.Validate(RelativePath(projectPath, path));
-        var root = ReadRoot(projectPath, XmlRootProject);
-
-        foreach (var folder in root.Elements(XmlRootFolder))
-          if (PathComparer.Equals(path, ResolvePath(Path.GetDirectoryName(projectPath)!, Required(folder, XmlAttrPath))))
-            return path;
-
-        AppendProjectFile(root, relative, XmlRootFolder);
-        WriteManifest(projectPath, root);
-      }
-
-      return path;
-    }
-    catch
-    {
-      Directory.Delete(path);
-      throw;
-    }
-  }
-
   /// <summary>Checks whether a local file belongs to a directory or one of its subdirectories.</summary>
   /// <param name="directory">The candidate parent directory.</param>
   /// <param name="path">The absolute path to the open file.</param>
@@ -64,7 +28,7 @@ internal sealed partial class ProjectWorkspaceLoader
   /// <summary>Reads the root of a project manifest from disk.</summary>
   /// <param name="path">Path to the project manifest.</param>
   /// <returns>The validated Project element.</returns>
-  internal static XElement ReadProjectRoot(string path) => ReadRoot(path, XmlRootProject);
+  internal static XElement ReadProjectRoot(string path) => ReadRoot(path, ProjectElement);
 
   /// <summary>Validates a batch, optionally copies it and saves the new references together.</summary>
   /// <param name="projectPath">Manifest of the project receiving the files.</param>
@@ -74,9 +38,10 @@ internal sealed partial class ProjectWorkspaceLoader
   internal IReadOnlyList<string> AddExistingFiles(string projectPath, IReadOnlyList<string> paths, string? copyTo = null)
   {
     var extensions = new HashSet<string>(ProjectFileExtensions(projectPath), StringComparer.OrdinalIgnoreCase);
-    var root = ReadRoot(projectPath, XmlRootProject);
+    var root = ReadRoot(projectPath, ProjectElement);
     var project = ReadProject(projectPath, root);
-    var known = new HashSet<string>(project.Files, PathComparer) { project.EntryPath };
+    var known = new HashSet<string>(project.DeclaredFiles, PathComparer) { project.EntryPath };
+    var changed = false;
     var added = new List<string>();
     var copies = new Dictionary<string, string>(PathComparer);
 
@@ -106,7 +71,10 @@ internal sealed partial class ProjectWorkspaceLoader
       if (!known.Add(path))
         continue;
 
-      AppendProjectFile(root, RelativePath(projectPath, path));
+      if (File.Exists(path) && project.Items.Includes(path))
+        continue;
+
+      changed |= IncludeFile(projectPath, root, path);
       added.Add(path);
     }
 
@@ -121,7 +89,7 @@ internal sealed partial class ProjectWorkspaceLoader
         input.CopyTo(output);
       }
 
-      if (added.Count > 0)
+      if (changed)
         WriteManifest(projectPath, root);
 
       return added;
@@ -134,7 +102,7 @@ internal sealed partial class ProjectWorkspaceLoader
     }
   }
 
-  /// <summary>Creates a sibling file and records it in the project without replacing existing files or the startup entry.</summary>
+  /// <summary>Creates a visible project file without replacing existing files or the startup entry.</summary>
   /// <param name="projectPath">Local project manifest selected in Solution Explorer.</param>
   /// <param name="name">Filename including its extension, without directory components.</param>
   /// <param name="content">Expanded template text.</param>
@@ -146,13 +114,14 @@ internal sealed partial class ProjectWorkspaceLoader
       throw new InvalidDataException("Choose a source or text file for this project.");
 
     var path = Path.Combine(Path.GetDirectoryName(projectPath)!, name);
-    var root = ReadRoot(projectPath, XmlRootProject);
+    var root = ReadRoot(projectPath, ProjectElement);
     var project = ReadProject(projectPath, root);
 
-    if (PathComparer.Equals(project.EntryPath, path) || new HashSet<string>(project.Files, PathComparer).Contains(path))
+    if (PathComparer.Equals(project.EntryPath, path) || project.DeclaredFiles.Contains(path) ||
+        (File.Exists(path) && project.Items.Includes(path)))
       throw new IOException($"'{name}' is already part of the project.");
 
-    AppendProjectFile(root, name);
+    var changed = IncludeFile(projectPath, root, path);
 
     var created = false;
     try
@@ -161,13 +130,14 @@ internal sealed partial class ProjectWorkspaceLoader
       {
         created = true;
         using var writer = new StreamWriter(stream);
-        var header = root.Element("StandardHeader")?.Value;
+        var header = root.Element(StandardHeaderElement)?.Value;
         if (!string.IsNullOrEmpty(header) && Bindings.FileType(Path.GetExtension(path)) is not null)
           writer.WriteLine(header.Replace("{FileName}", name, StringComparison.Ordinal));
         writer.Write(content);
       }
 
-      WriteManifest(projectPath, root);
+      if (changed)
+        WriteManifest(projectPath, root);
       return path;
     }
     catch
@@ -176,6 +146,49 @@ internal sealed partial class ProjectWorkspaceLoader
         File.Delete(path);
       throw;
     }
+  }
+
+  /// <summary>Creates a visible project folder without adding an XML declaration.</summary>
+  /// <param name="projectPath">Owning manifest, or null in a folder workspace.</param>
+  /// <param name="directory">Selected parent directory.</param>
+  /// <param name="name">Single directory name entered by the user.</param>
+  /// <returns>The path of the newly created directory.</returns>
+  internal string CreateFolder(string? projectPath, string directory, string name)
+  {
+    var path = Path.Combine(directory, TemplatePath.Validate(name, singleName: true));
+    if (!Directory.Exists(directory) || Path.Exists(path))
+      throw new IOException("The parent folder is missing or the new name is already in use.");
+
+    if (projectPath != null)
+    {
+      var root = ReadProjectRoot(projectPath);
+      if (new ProjectItems(projectPath, root, IsManifest).Excludes(path))
+        throw new InvalidDataException("The new folder is excluded by a project Remove rule.");
+    }
+
+    Directory.CreateDirectory(path);
+    return path;
+  }
+
+  /// <summary>Excludes a local directory and its descendants while preserving their contents.</summary>
+  /// <param name="projectPath">Manifest receiving the exclusion.</param>
+  /// <param name="path">Absolute directory selected in Solution Explorer.</param>
+  /// <returns>The project with the folder exclusion applied.</returns>
+  internal ZeroProject ExcludeFolder(string projectPath, string path)
+  {
+    var root = ReadProjectRoot(projectPath);
+    var project = ReadProject(projectPath, root);
+    var directory = Path.GetDirectoryName(projectPath)!;
+    if (!IsWithinDirectory(directory, path) || SameSource(directory, path) || !Directory.Exists(path))
+      throw new InvalidDataException("Select a folder inside the project.");
+
+    if (IsWithinDirectory(path, project.EntryPath))
+      throw new InvalidOperationException("The folder contains the required startup file.");
+
+    ProjectItems.Exclude(root, RelativePath(projectPath, path), folder: true);
+    var updated = ReadProject(projectPath, root);
+    WriteManifest(projectPath, root);
+    return updated;
   }
 
   /// <summary>Gets the source and auxiliary extensions accepted by the selected project.</summary>
@@ -206,7 +219,7 @@ internal sealed partial class ProjectWorkspaceLoader
     if (deleteFromDisk && IsManifest(sourcePath))
       throw new InvalidDataException("Cannot delete a project or solution as a source file.");
 
-    var root = ReadRoot(projectPath, XmlRootProject);
+    var root = ReadRoot(projectPath, ProjectElement);
     var project = ReadProject(projectPath, root);
 
     if (PathComparer.Equals(project.EntryPath, sourcePath))
@@ -214,9 +227,9 @@ internal sealed partial class ProjectWorkspaceLoader
 
     var directory = Path.GetDirectoryName(projectPath)!;
     var removed = false;
-    foreach (var file in new List<XElement>(root.Elements(XmlRootFile)))
+    foreach (var file in new List<XElement>(root.Elements(FileElement)))
     {
-      if (!PathComparer.Equals(ResolvePath(directory, Required(file, XmlAttrPath)), sourcePath))
+      if (!PathComparer.Equals(ResolvePath(directory, Required(file, PathAttribute)), sourcePath))
         continue;
 
       if (file.PreviousNode is XText indent && string.IsNullOrWhiteSpace(indent.Value))
@@ -226,8 +239,18 @@ internal sealed partial class ProjectWorkspaceLoader
       removed = true;
     }
 
-    if (!removed)
-      throw new InvalidDataException("The selected file is no longer listed in this project.");
+    var local = project.Items.Includes(sourcePath);
+    if (!removed && (!local || !File.Exists(sourcePath)))
+      throw new InvalidDataException("The selected file is no longer part of this project.");
+
+    if (!deleteFromDisk && local)
+      ProjectItems.Exclude(root, RelativePath(projectPath, sourcePath), folder: false);
+
+    if (deleteFromDisk && !removed)
+    {
+      File.Delete(sourcePath);
+      return project;
+    }
 
     var updated = ReadProject(projectPath, root);
     if (!deleteFromDisk)
@@ -278,7 +301,7 @@ internal sealed partial class ProjectWorkspaceLoader
   /// <returns>The updated project with the new source path.</returns>
   internal ZeroProject RetargetFile(string projectPath, string oldPath, string newPath)
   {
-    var root = ReadRoot(projectPath, XmlRootProject);
+    var root = ReadRoot(projectPath, ProjectElement);
     var project = ReadProject(projectPath, root);
     var directory = Path.GetDirectoryName(projectPath)!;
     var relative = RelativePath(projectPath, newPath);
@@ -289,7 +312,7 @@ internal sealed partial class ProjectWorkspaceLoader
       var binding = Bindings.Project(Path.GetExtension(projectPath))!;
       var entry = root.Element(binding.EntryElement)!;
 
-      if (entry.Attribute(XmlAttrPath) is { } attribute)
+      if (entry.Attribute(PathAttribute) is { } attribute)
         attribute.Value = relative;
       else
         entry.Value = relative;
@@ -297,20 +320,28 @@ internal sealed partial class ProjectWorkspaceLoader
     else if (PathComparer.Equals(project.EntryPath, newPath))
       throw new IOException("The destination is already the project entry.");
 
-    foreach (var file in root.Elements(XmlRootFile))
+    foreach (var file in root.Elements(FileElement))
     {
-      var path = ResolvePath(directory, Required(file, XmlAttrPath));
+      var path = ResolvePath(directory, Required(file, PathAttribute));
       if (PathComparer.Equals(path, oldPath))
       {
-        file.SetAttributeValue(XmlAttrPath, relative);
+        file.SetAttributeValue(PathAttribute, relative);
         found = true;
       }
       else if (PathComparer.Equals(path, newPath))
         throw new IOException("The destination is already listed in this project.");
     }
 
+    if (project.Items.Excludes(newPath))
+      throw new InvalidDataException("The destination is excluded by a project Remove rule.");
+
     if (!found)
-      throw new InvalidDataException("The source is no longer listed in this project.");
+    {
+      if (!project.Items.Includes(oldPath) || !project.Items.Includes(newPath))
+        throw new InvalidDataException("The source is no longer part of this project.");
+
+      return project;
+    }
 
     var updated = ReadProject(projectPath, root);
     WriteManifest(projectPath, root);
@@ -323,7 +354,7 @@ internal sealed partial class ProjectWorkspaceLoader
   /// <returns>The generated solution workspace.</returns>
   internal ProjectWorkspace SaveFolderAsSolution(string folder, string destination)
   {
-    var root = new XElement(XmlRootSolution);
+    var root = new XElement(SolutionElement);
     List<string> projects = [];
     List<string> sources = [];
 
@@ -332,10 +363,10 @@ internal sealed partial class ProjectWorkspaceLoader
     sources.Sort(PathComparer);
 
     foreach (var project in projects)
-      root.Add(new XElement(XmlRootProject, new XAttribute(XmlAttrPath, RelativePath(destination, project))));
+      root.Add(new XElement(ProjectElement, new XAttribute(PathAttribute, RelativePath(destination, project))));
 
     foreach (var source in sources)
-      root.Add(new XElement(XmlRootFile, new XAttribute(XmlAttrPath, RelativePath(destination, source))));
+      root.Add(new XElement(FileElement, new XAttribute(PathAttribute, RelativePath(destination, source))));
 
     var workspace = LoadSolution(destination, root);
     WriteManifest(destination, root);
@@ -378,7 +409,7 @@ internal sealed partial class ProjectWorkspaceLoader
   /// <returns>The saved project's build settings.</returns>
   internal ZeroProject SaveProject(string path)
   {
-    var root = ReadRoot(path, XmlRootProject);
+    var root = ReadRoot(path, ProjectElement);
     var project = ReadProject(path, root);
     WriteManifest(path, root);
     return project;
@@ -409,17 +440,17 @@ internal sealed partial class ProjectWorkspaceLoader
   /// <returns>The saved solution workspace.</returns>
   internal ProjectWorkspace SaveSolution(string path, string destination)
   {
-    var root = ReadRoot(path, XmlRootSolution);
+    var root = ReadRoot(path, SolutionElement);
     if (!PathComparer.Equals(Path.GetDirectoryName(path), Path.GetDirectoryName(destination)))
     {
       var directory = Path.GetDirectoryName(path)!;
       foreach (var item in SolutionReferences(root))
-        item.SetAttributeValue(XmlAttrPath, RelativePath(destination, ResolvePath(directory, Required(item, XmlAttrPath))));
+        item.SetAttributeValue(PathAttribute, RelativePath(destination, ResolvePath(directory, Required(item, PathAttribute))));
 
-      if (root.Attribute(XmlAttrStartupProject) is not null)
+      if (root.Attribute(StartupProjectAttribute) is not null)
       {
-        var startup = ResolvePath(directory, Required(root, XmlAttrStartupProject));
-        root.SetAttributeValue(XmlAttrStartupProject, RelativePath(destination, startup));
+        var startup = ResolvePath(directory, Required(root, StartupProjectAttribute));
+        root.SetAttributeValue(StartupProjectAttribute, RelativePath(destination, startup));
       }
     }
 
@@ -438,7 +469,7 @@ internal sealed partial class ProjectWorkspaceLoader
     if (binding is null || !binding.CanSetStartupFile(sourcePath))
       throw new InvalidDataException("Choose a supported startup file for this project.");
 
-    var root = ReadRoot(projectPath, XmlRootProject);
+    var root = ReadRoot(projectPath, ProjectElement);
     var project = ReadProject(projectPath, root);
     if (PathComparer.Equals(project.EntryPath, sourcePath))
       return project;
@@ -446,20 +477,20 @@ internal sealed partial class ProjectWorkspaceLoader
     var directory = Path.GetDirectoryName(projectPath)!;
     var listed = new HashSet<string>(PathComparer);
 
-    foreach (var file in root.Elements(XmlRootFile))
-      listed.Add(ResolvePath(directory, Required(file, XmlAttrPath)));
+    foreach (var file in root.Elements(FileElement))
+      listed.Add(ResolvePath(directory, Required(file, PathAttribute)));
 
-    if (!listed.Contains(sourcePath))
+    if (!listed.Contains(sourcePath) && (!project.Items.Includes(sourcePath) || !File.Exists(sourcePath)))
       throw new InvalidDataException("The selected startup file is no longer listed in this project.");
 
     // Some manifests list the original script only in the entry declaration.
-    if (!listed.Contains(project.EntryPath))
+    if (!listed.Contains(project.EntryPath) && (!project.Items.Includes(project.EntryPath) || !File.Exists(project.EntryPath)))
       AppendProjectFile(root, RelativePath(projectPath, project.EntryPath));
 
     var entry = root.Element(binding.EntryElement)!;
     var relative = RelativePath(projectPath, sourcePath);
 
-    if (entry.Attribute(XmlAttrPath) is { } attribute)
+    if (entry.Attribute(PathAttribute) is { } attribute)
       attribute.Value = relative;
     else
       entry.Value = relative;
@@ -475,16 +506,16 @@ internal sealed partial class ProjectWorkspaceLoader
   /// <returns>The project selected for F5.</returns>
   internal ZeroProject SaveStartupProject(string solutionPath, string projectPath)
   {
-    var root = ReadRoot(solutionPath, XmlRootSolution);
+    var root = ReadRoot(solutionPath, SolutionElement);
     var directory = Path.GetDirectoryName(solutionPath)!;
 
     foreach (var item in SolutionReferences(root))
     {
-      if (item.Name != XmlRootProject || !PathComparer.Equals(projectPath, ResolvePath(directory, Required(item, XmlAttrPath))))
+      if (item.Name != ProjectElement || !PathComparer.Equals(projectPath, ResolvePath(directory, Required(item, PathAttribute))))
         continue;
 
       var project = ReadProject(projectPath);
-      root.SetAttributeValue(XmlAttrStartupProject, RelativePath(solutionPath, projectPath));
+      root.SetAttributeValue(StartupProjectAttribute, RelativePath(solutionPath, projectPath));
       WriteManifest(solutionPath, root);
       return project;
     }
@@ -499,19 +530,20 @@ internal sealed partial class ProjectWorkspaceLoader
   /// <returns>The updated project after rewriting the folder references.</returns>
   internal ZeroProject UpdateFolderReferences(string projectPath, string oldPath, string? newPath)
   {
-    var root = ReadRoot(projectPath, XmlRootProject);
+    var root = ReadRoot(projectPath, ProjectElement);
     var project = ReadProject(projectPath, root);
     var directory = Path.GetDirectoryName(projectPath)!;
     var entry = root.Element(Bindings.Project(Path.GetExtension(projectPath))!.EntryElement);
     var changed = false;
-    var declaredFolder = false;
+    if (newPath != null && project.Items.Excludes(newPath))
+      throw new InvalidDataException("The destination is excluded by a project Remove rule.");
 
     foreach (var item in new List<XElement>(root.Elements()))
     {
-      if (item != entry && item.Name != XmlRootFile && item.Name != XmlRootFolder && item.Name != "IncludeDirectory")
+      if (item != entry && item.Name != FileElement && item.Name != FolderElement && item.Name != IncludeDirectoryElement)
         continue;
 
-      var path = item == entry ? project.EntryPath : ResolvePath(directory, Required(item, XmlAttrPath));
+      var path = item == entry ? project.EntryPath : ResolvePath(directory, Required(item, PathAttribute));
       if (!IsWithinDirectory(oldPath, path))
       {
         if (newPath != null && IsWithinDirectory(newPath, path))
@@ -529,10 +561,9 @@ internal sealed partial class ProjectWorkspaceLoader
       }
       else
       {
-        declaredFolder |= item.Name == XmlRootFolder && PathComparer.Equals(path, oldPath);
         var relative = RelativePath(projectPath, Path.GetFullPath(Path.GetRelativePath(oldPath, path), newPath));
 
-        if (item.Attribute(XmlAttrPath) is { } attribute)
+        if (item.Attribute(PathAttribute) is { } attribute)
           attribute.Value = relative;
         else
           item.Value = relative;
@@ -541,13 +572,8 @@ internal sealed partial class ProjectWorkspaceLoader
       changed = true;
     }
 
-    // A subfolder discovered on disk may have no declarations of its own.
-    // Register it when moved so even an empty directory remains visible on reload.
-    if (!declaredFolder && newPath != null && !PathComparer.Equals(Path.GetDirectoryName(oldPath), Path.GetDirectoryName(newPath)))
-    {
-      AppendProjectFile(root, RelativePath(projectPath, newPath), XmlRootFolder);
-      changed = true;
-    }
+    if (newPath != null)
+      changed |= ProjectItems.RetargetFolder(root, RelativePath(projectPath, oldPath), RelativePath(projectPath, newPath));
 
     if (!changed)
       return project;
@@ -562,9 +588,9 @@ internal sealed partial class ProjectWorkspaceLoader
   /// <param name="root">The project element receiving the item.</param>
   /// <param name="name">The value to assign to the <c>Path</c> attribute.</param>
   /// <param name="element">The project item type, File or Folder.</param>
-  private static void AppendProjectFile(XElement root, string name, string element = XmlRootFile)
+  private static void AppendProjectFile(XElement root, string name, string element = FileElement)
   {
-    var item = new XElement(element, new XAttribute(XmlAttrPath, name));
+    var item = new XElement(element, new XAttribute(PathAttribute, name));
     if (root.LastNode is XText trailing && string.IsNullOrWhiteSpace(trailing.Value))
       trailing.AddBeforeSelf(new XText("\n  "), item);
     else
@@ -591,11 +617,11 @@ internal sealed partial class ProjectWorkspaceLoader
   {
     foreach (var item in root.Elements())
     {
-      if (item.Name == XmlRootProject || item.Name == XmlRootFile)
+      if (item.Name == ProjectElement || item.Name == FileElement)
       {
         yield return item;
       }
-      else if (item.Name == "Folder")
+      else if (item.Name == FolderElement)
       {
         foreach (var child in SolutionReferences(item))
           yield return child;
@@ -633,5 +659,24 @@ internal sealed partial class ProjectWorkspaceLoader
     {
       File.Delete(temporary);
     }
+  }
+
+  /// <summary>Includes a file implicitly when local and keeps an explicit link for external files.</summary>
+  /// <param name="projectPath">Owning project manifest.</param>
+  /// <param name="root">XML to edit before saving the batch.</param>
+  /// <param name="path">Absolute path of the file being added.</param>
+  /// <returns>True when the project XML needs to be saved.</returns>
+  private bool IncludeFile(string projectPath, XElement root, string path)
+  {
+    var relative = RelativePath(projectPath, path);
+    var changed = ProjectItems.Restore(root, relative);
+    if (new ProjectItems(projectPath, root, IsManifest).Excludes(path))
+      throw new InvalidDataException($"Edit the project's Remove pattern before adding '{relative}'.");
+
+    if (IsWithinDirectory(Path.GetDirectoryName(projectPath)!, path))
+      return changed;
+
+    AppendProjectFile(root, relative);
+    return true;
   }
 }

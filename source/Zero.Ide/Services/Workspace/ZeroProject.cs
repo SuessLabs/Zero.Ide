@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System.Collections.Generic;
+using System.IO;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Formatting;
 
@@ -19,9 +20,41 @@ internal sealed record ZeroProject(string Path, string EntryPath, ProjectBuildOp
   /// <summary>Gets optional project-wide formatting preferences.</summary>
   public CodeFormattingOptions? Formatting { get; init; }
 
-  /// <summary>Gets the resolved paths of explicitly declared project folders.</summary>
-  public IReadOnlyList<string> Folders { get; init; } = [];
+  /// <summary>Gets the implicit membership rules for this manifest.</summary>
+  internal required ProjectItems Items { get; init; }
 
-  /// <summary>Gets additional source paths excluding the startup source.</summary>
-  public IReadOnlyList<string> Files { get; init; } = [];
+  /// <summary>Gets legacy folder declarations retained for compatibility.</summary>
+  internal required IReadOnlySet<string> DeclaredFolders { get; init; }
+
+  /// <summary>Gets explicit sources and links, excluding the entry point and removed paths.</summary>
+  internal required IReadOnlySet<string> DeclaredFiles { get; init; }
+
+  /// <summary>Gets visible top-level folders, including empty directories.</summary>
+  public IReadOnlyList<string> Folders
+  {
+    get
+    {
+      var folders = new HashSet<string>(DeclaredFolders, ProjectWorkspaceLoader.PathComparer);
+      foreach (var item in Items.Discover(false))
+        if (item is DirectoryInfo)
+          folders.Add(item.FullName);
+
+      return [.. folders];
+    }
+  }
+
+  /// <summary>Enumerates visible files on demand without scanning the whole tree during a build.</summary>
+  public IReadOnlyList<string> Files
+  {
+    get
+    {
+      var files = new HashSet<string>(DeclaredFiles, ProjectWorkspaceLoader.PathComparer);
+      foreach (var item in Items.Discover(true))
+        if (item is FileInfo)
+          files.Add(item.FullName);
+
+      files.Remove(EntryPath);
+      return [.. files];
+    }
+  }
 }

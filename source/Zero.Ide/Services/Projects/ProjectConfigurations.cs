@@ -12,6 +12,15 @@ namespace Zero.Ide.Services.Projects;
 /// <summary>Reads named build configurations and validates their launch settings.</summary>
 internal static class ProjectConfigurations
 {
+  private const string ArgumentsAttribute = "Arguments";
+  private const string ConfigurationElement = "Configuration";
+  private const string DebugSymbolsAttribute = "DebugSymbols";
+  private const string EnvironmentAttribute = "Environment";
+  private const string NameAttribute = "Name";
+  private const string OutputFolderAttribute = "OutputFolder";
+  private const string OutputNameAttribute = "OutputName";
+  private const string WorkingDirectoryAttribute = "WorkingDirectory";
+
   /// <summary>Parses one environment assignment per line using platform-specific name comparison.</summary>
   /// <param name="text">Environment entries in NAME=value form.</param>
   /// <returns>The unique variable names and their values.</returns>
@@ -42,32 +51,36 @@ internal static class ProjectConfigurations
       [BuildConstants.DebugConfiguration] = defaults,
       [BuildConstants.ReleaseConfiguration] = defaults,
     };
+
     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    foreach (var element in root.Elements("Configuration"))
+
+    foreach (var element in root.Elements(ConfigurationElement))
     {
-      var name = (string?)element.Attribute("Name") ?? "";
+      var name = (string?)element.Attribute(NameAttribute) ?? "";
       if (!BuildConstants.IsValidName(name) || !seen.Add(name) ||
           (!BuildConstants.IsSupportedConfiguration(name) && (name.Equals("Debug", StringComparison.OrdinalIgnoreCase) ||
           name.Equals("Release", StringComparison.OrdinalIgnoreCase))))
+      {
         throw new InvalidDataException($"Invalid or duplicate configuration '{name}'.");
+      }
 
       var properties = new Dictionary<string, string>();
       foreach (var attribute in element.Attributes())
-        if (attribute.Name != "Name")
+        if (attribute.Name != NameAttribute)
           properties.Add(attribute.Name.ToString(), attribute.Value);
 
-      var working = (string?)element.Attribute("WorkingDirectory");
-      foreach (var key in new[] { "OutputName", "OutputFolder" })
+      var working = (string?)element.Attribute(WorkingDirectoryAttribute);
+      foreach (var key in new[] { OutputNameAttribute, OutputFolderAttribute })
         if (properties.TryGetValue(key, out var value) && !BuildConstants.IsValidName(value))
           throw new InvalidDataException($"Invalid {key} for '{name}'. Use a simple name without path separators or an extension.");
 
       result[name] = defaults with
       {
         Properties = properties,
-        DebugSymbols = (bool?)element.Attribute("DebugSymbols"),
-        Arguments = (string?)element.Attribute("Arguments") ?? "",
+        DebugSymbols = (bool?)element.Attribute(DebugSymbolsAttribute),
+        Arguments = (string?)element.Attribute(ArgumentsAttribute) ?? "",
         WorkingDirectory = string.IsNullOrWhiteSpace(working) ? null : Path.GetFullPath(working, directory),
-        EnvironmentVariables = ParseEnvironment((string?)element.Attribute("Environment") ?? ""),
+        EnvironmentVariables = ParseEnvironment((string?)element.Attribute(EnvironmentAttribute) ?? ""),
       };
     }
 

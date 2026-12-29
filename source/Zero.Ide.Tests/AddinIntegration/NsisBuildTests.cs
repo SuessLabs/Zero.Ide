@@ -70,7 +70,7 @@ public class NsisBuildTests
         var xml = XDocument.Load(project).Root!;
         Assert.AreEqual("Setup.nsi", xml.Element("Startup")!.Value);
         Assert.AreSequenceEqual(
-          ["Tools.NSI", "../Shared Header.nsh", "Extra.nsl"],
+          ["../Shared Header.nsh"],
           [.. xml.Elements("File").Select(file => (string)file.Attribute("Path")!)]);
 
         Assert.AreEqual("original", File.ReadAllText(header));

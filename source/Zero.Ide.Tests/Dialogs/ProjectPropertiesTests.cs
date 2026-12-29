@@ -415,6 +415,91 @@ public class ProjectPropertiesTests
       Assert.AreEqual(original, File.ReadAllText(app));
     });
 
+  /// <summary>Checks folder discovery, lazy expansion, refresh and non-destructive removal.</summary>
+  /// <param name="name">Project filename selecting the binding.</param>
+  /// <param name="entry">Binding-specific startup declaration.</param>
+  /// <param name="source">Name of a source created after opening the project.</param>
+  /// <returns>A task that completes after reopening the edited manifest.</returns>
+  [TestMethod]
+  [DataRow("App.zproj", "<Entry Path='main.zasm'/><IncludeDirectory Path='src'/>", "late.zasm")]
+  [DataRow("App.nsisproj", "<Startup>main.nsi</Startup>", "late.nsi")]
+  public async Task ProjectDiscoversFilesAndAppliesRemovalsAsync(string name, string entry, string source) =>
+    await HeadlessTest.RunAsync(async () =>
+    {
+      using var folder = new TemporaryDirectory();
+      var path = Path.Combine(folder.Path, name);
+
+      var xml = $"""
+        <Project>
+          {entry}
+          <File Path="src/legacy.txt" />
+          <ItemGroup>
+            <Compile Remove="**\*.tmp" />
+            <None Remove="cache/**;./skip.txt" />
+            <Content Remove="src\private\**\*" />
+            <Folder Remove="archive" />
+          </ItemGroup>
+        </Project>
+        """;
+
+      File.WriteAllText(path, xml);
+      foreach (var directory in new[] { "src/private", "archive", "cache", "empty", "bin" })
+        Directory.CreateDirectory(Path.Combine(folder.Path, directory));
+
+      foreach (var file in new[]
+      {
+        "src/legacy.txt",
+        "src/logo.png",
+        "src/a.tmp",
+        "src/private/a.txt",
+        "cache/b.txt",
+        "archive/c.txt",
+        "top.tmp",
+        "skip.txt",
+        ".hidden",
+      })
+      {
+        File.WriteAllText(Path.Combine(folder.Path, file), "data");
+      }
+
+      using var shell = CreateShell(folder);
+      await shell.OpenWorkspaceFileAsync(path);
+      var explorer = shell.SolutionExplorer;
+      var root = explorer.Roots.Single();
+
+      Assert.Contains(n => n.Name == "empty", root.Children);
+      Assert.Contains(n => n.Name == "bin", root.Children);
+      Assert.Contains(n => n.Name == ".hidden", root.Children);
+      Assert.DoesNotContain(n => n.Name is "cache" or "archive" or "skip.txt" or "top.tmp", root.Children);
+
+      var src = root.Children.Single(n => n.Name == "src");
+      await src.LoadChildrenAsync();
+      Assert.HasCount(2, src.Children);
+      Assert.AreSame(root, src.Children.Single(n => n.Name == "logo.png").ProjectOwner);
+      Assert.AreSame(root, src.Children.Single(n => n.Name == "legacy.txt").ProjectOwner);
+
+      var late = Path.Combine(folder.Path, source);
+      File.WriteAllText(late, "new");
+      await explorer.CmdRefresh.Execute(null);
+      root = explorer.Roots.Single();
+
+      Assert.Contains(n => n.Path == late, root.Children);
+      Assert.AreEqual(xml, File.ReadAllText(path));
+
+      explorer.SelectedNode = root.Children.Single(n => n.Name == "src");
+      Assert.IsTrue(explorer.CanRemoveItem);
+
+      await ExecuteAsync(shell, explorer.CmdRemoveFromProject!);
+      Assert.DoesNotContain(n => n.Name == "src", root.Children);
+      Assert.IsTrue(File.Exists(Path.Combine(folder.Path, "src/logo.png")));
+      Assert.Contains("src/**", File.ReadAllText(path));
+
+      var reopened = shell.Workspaces.Load(path);
+      Assert.DoesNotContain(n => n.Name == "src", reopened.Root.Children);
+      Assert.DoesNotContain(f => f.EndsWith(".tmp") || f.EndsWith(".txt") || f.EndsWith(".png"), reopened.StartupProject!.Files);
+      Assert.Contains(late, reopened.StartupProject.Files);
+    });
+
   /// <summary>Verifies competing drafts and invalid XML leave the saved project intact.</summary>
   /// <param name="name">The project filename.</param>
   /// <param name="entry">The project-specific startup declaration.</param>
@@ -565,6 +650,7 @@ public class ProjectPropertiesTests
       using var folder = new TemporaryDirectory();
       var path = Path.Combine(folder.Path, "Example.customproj");
       File.WriteAllText(path, "<Project><Main>entry.custom</Main></Project>");
+
       var binding = new Mock<IProjectBinding>();
       binding.SetupGet(b => b.ProjectExtension).Returns(".customproj");
       binding.SetupGet(b => b.EntryElement).Returns("Main");
@@ -572,20 +658,26 @@ public class ProjectPropertiesTests
       binding.SetupGet(b => b.FileTypes).Returns([new ProjectFileType(".custom", true)]);
       binding.SetupGet(b => b.RunsInstaller).Returns(installer);
       binding.Setup(b => b.ReadEntry(It.IsAny<XElement>())).Returns(new ProjectEntry("entry.custom"));
+
       var loader = new ProjectWorkspaceLoader(new ProjectBindings([binding.Object]));
       var tab = new ProjectPropertiesDocument(loader, path, "Debug");
       var page = Page(tab, "Build", "General");
+
       Assert.AreEqual(!installer, page.Fields.ContainsKey("Environment"));
+
       if (!installer)
       {
         page.Fields["Environment"].Value = "missing separator";
         Assert.IsFalse(page.ValidateChanges());
+
         page.Fields["Environment"].Value = "MODE=test";
       }
 
       Assert.IsTrue(page.ValidateChanges());
+
       page.Fields["Arguments"].Value = "--test";
       Assert.AreEqual("--test", tab.Save()!.Configurations["Debug"].Arguments);
+
       return Task.CompletedTask;
     });
 

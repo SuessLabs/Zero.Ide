@@ -203,6 +203,7 @@ public class DockingTests
 <Entry Path="main.zasm" />
 <File Path="linked/helper.zasm" />
 <IncludeDirectory Path="headers" />
+<ItemGroup><None Remove="notes.txt;other.zasm;headers-backup/draft.zh" /></ItemGroup>
 </Project>
 """);
 
@@ -214,7 +215,7 @@ public class DockingTests
 </Solution>
 """);
 
-        File.WriteAllText(Path.Combine(fixture.FullName, "Other.zproj"), """<Project><Entry Path="other.zasm" /></Project>""");
+        File.WriteAllText(Path.Combine(fixture.FullName, "Other.zproj"), """<Project><Entry Path="other.zasm" /><ItemGroup><None Remove="headers-backup/draft.zh" /></ItemGroup></Project>""");
 
         TestFile FileAt(string relative) => new(Path.Combine(fixture.FullName, relative));
 

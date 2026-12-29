@@ -18,6 +18,7 @@ using Zero.Ide.IntelliSense;
 using Zero.Ide.Services.Dialogs;
 using Zero.Ide.Services.Projects;
 using Zero.Ide.Services.Workspace;
+using Zero.Ide.Tests.Helpers;
 
 namespace Zero.Ide.Tests;
 
@@ -301,6 +302,35 @@ public class ProjectBindingTests
     }
   }
 
+  /// <summary>Checks that removing, re-adding and deleting a discovered source preserve other items.</summary>
+  /// <param name="name">Manifest filename.</param>
+  /// <param name="entry">Startup declaration.</param>
+  /// <param name="file">Source name containing a literal list separator.</param>
+  [TestMethod]
+  [DataRow("Demo.zproj", "<Entry Path='main.zasm'/>", "a;b.zasm")]
+  [DataRow("Demo.nsisproj", "<Startup>setup.nsi</Startup>", "a;b.nsh")]
+  public void DiscoveredFileRemovalRoundTrips(string name, string entry, string file)
+  {
+    using var folder = new TemporaryDirectory();
+    var project = Path.Combine(folder.Path, name);
+    var path = Path.Combine(folder.Path, file);
+    File.WriteAllText(project, $"<Project>{entry}</Project>");
+    File.WriteAllText(path, "keep");
+    var loader = AddinHost.Default.Workspaces;
+    Assert.Contains(path, loader.Load(project).StartupProject!.Files);
+    loader.RemoveProjectFile(project, path);
+    Assert.AreEqual("keep", File.ReadAllText(path));
+    Assert.Contains("%3B", File.ReadAllText(project));
+    Assert.DoesNotContain(path, loader.Load(project).StartupProject!.Files);
+    Assert.AreEqual(path, loader.AddExistingFiles(project, [path]).Single());
+    Assert.IsNull(XDocument.Load(project).Root!.Element("ItemGroup"));
+    Assert.IsNull(XDocument.Load(project).Root!.Element("File"));
+    loader.RemoveProjectFile(project, path, deleteFromDisk: true);
+    Assert.IsFalse(File.Exists(path));
+    File.WriteAllText(path, "recreated");
+    Assert.Contains(path, loader.Load(project).StartupProject!.Files);
+  }
+
   [TestMethod]
   public void ExistingFilesUseTheSelectedBindingAndValidateTheEntireBatch()
   {
@@ -321,13 +351,14 @@ public class ProjectBindingTests
 
       Assert.ThrowsExactly<InvalidDataException>(() => loader.AddExistingFiles(project, [valid, invalid]));
       Assert.AreEqual(original, File.ReadAllText(project));
-      Assert.AreEqual(valid, loader.AddExistingFiles(project, [valid])[0]);
-      Assert.AreEqual(valid, loader.Load(project).StartupProject!.Files[0]);
+      Assert.IsEmpty(loader.AddExistingFiles(project, [valid]));
+      Assert.AreEqual(original, File.ReadAllText(project));
+      Assert.Contains(valid, loader.Load(project).StartupProject!.Files);
 
       var entry = Path.Combine(folder.FullName, "first.example");
       Assert.ThrowsExactly<InvalidDataException>(() => loader.RemoveProjectFile(project, entry));
       Assert.AreEqual(entry, loader.RemoveProjectFile(project, valid).EntryPath);
-      Assert.IsEmpty(loader.Load(project).StartupProject!.Files);
+      Assert.AreEqual(invalid, loader.Load(project).StartupProject!.Files.Single());
       Assert.IsTrue(File.Exists(valid));
     }
     finally

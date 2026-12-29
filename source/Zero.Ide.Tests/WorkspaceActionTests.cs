@@ -769,7 +769,9 @@ public class WorkspaceActionTests
         Assert.AreEqual(loaded.EntryPath, editor.File!.TryGetLocalPath());
         Assert.AreEqual("unsaved", editor.Editor.Text);
         Assert.IsTrue(editor.Editor.IsModified);
-        Assert.AreEqual(Path.Combine(movedSub, "lib.zasm"), loaded.Files.Single());
+        Assert.HasCount(2, loaded.Files);
+        Assert.Contains(Path.Combine(movedSub, "lib.zasm"), loaded.Files);
+        Assert.Contains(Path.Combine(moved, "notes.txt"), loaded.Files);
         Assert.AreEqual(movedSub, loaded.Options.IncludeDirectories.Single());
         Assert.Contains("dest/src/sub/empty", File.ReadAllText(manifest));
 

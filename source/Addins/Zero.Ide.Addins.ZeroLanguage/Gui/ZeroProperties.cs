@@ -102,7 +102,7 @@ public sealed class ZeroOutputPage : ZeroPropertiesPage
   {
     Field("OutputName", "Executable name", (string?)Context.Settings.Attribute("OutputName"), hint: "Startup file name without extension");
     Field("OutputFolder", "Output subfolder", (string?)Context.Settings.Attribute("OutputFolder"), hint: "Optional folder name");
-    Note("Output base: .zeroide/" + Context.Configuration + "/<startup file>/ beside the startup source.");
+    Note($"Output base: {ZeroCompilerProvider.OutputDirectoryName}/{Context.Configuration}/<startup file>/ beside the startup source.");
   }
 
   public override bool ValidateChanges()

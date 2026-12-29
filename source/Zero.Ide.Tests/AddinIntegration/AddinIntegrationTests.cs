@@ -267,9 +267,12 @@ public class AddinIntegrationTests
 
         Assert.AreEqual(path, added.Path);
         Assert.AreEqual(draft.Content, File.ReadAllText(path));
-        Assert.AreEqual(path, host.Workspaces.Load(target).StartupProject!.Files.Single());
+        Assert.Contains(path, host.Workspaces.Load(target).StartupProject!.Files);
         Assert.AreEqual(first, host.Workspaces.Load(solution).StartupProject!.Path);
-        Assert.IsEmpty(host.Workspaces.Load(first).StartupProject!.Files);
+
+        // Both manifests share this directory and discover the new source independently.
+        Assert.Contains(path, host.Workspaces.Load(first).StartupProject!.Files);
+        Assert.DoesNotContain("Utility.zasm", File.ReadAllText(target));
 
         var original = File.ReadAllText(target);
         await model.CmdCreate.Execute(null);
@@ -527,51 +530,51 @@ public class AddinIntegrationTests
 
   [TestMethod]
   public async Task StatusBarSharesWindowCommandsAsync() => await HeadlessTest.RunAsync(() =>
-    {
-      using var events = new IdeEventService();
-      var dialogs = new Mock<IEditorDialogService>();
-      using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
-      var context = new AddinContext(shell, events);
-      var commands = context.Commands;
-      Assert.AreSame(shell.Commands, commands);
+      {
+        using var events = new IdeEventService();
+        var dialogs = new Mock<IEditorDialogService>();
+        using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
+        var context = new AddinContext(shell, events);
+        var commands = context.Commands;
+        Assert.AreSame(shell.Commands, commands);
 
-      Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.FileSave));
-      Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.DebugStart));
-      Assert.IsFalse(commands.Execute("Missing.Command"));
-      Assert.IsFalse(commands.CanExecute(IdeCommandId.DebugStop));
-      Assert.IsFalse(commands.Execute(IdeCommandId.DebugStop));
+        Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.FileSave));
+        Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.DebugStart));
+        Assert.IsFalse(commands.Execute("Missing.Command"));
+        Assert.IsFalse(commands.CanExecute(IdeCommandId.DebugStop));
+        Assert.IsFalse(commands.Execute(IdeCommandId.DebugStop));
 
-      var item = new OptionsButton();
-      AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarRight, context);
-      Assert.AreSame(shell.CmdOptions, item.Command);
-      item.Activate();
-      dialogs.Verify(d => d.ShowOptionsAsync(), Times.Once);
+        var item = new OptionsButton();
+        AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarRight, context);
+        Assert.AreSame(shell.CmdOptions, item.Command);
+        item.Activate();
+        dialogs.Verify(d => d.ShowOptionsAsync(), Times.Once);
 
-      var duplicate = new AddinCommand(IdeCommandId.ToolsOptions, "Duplicate", _ => Assert.Fail());
-      Assert.IsNull(shell.Commands.Register(duplicate, context));
-      Assert.IsTrue(commands.Execute(IdeCommandId.ToolsOptions));
-      dialogs.Verify(d => d.ShowOptionsAsync(), Times.Exactly(2));
-    });
+        var duplicate = new AddinCommand(IdeCommandId.ToolsOptions, "Duplicate", _ => Assert.Fail());
+        Assert.IsNull(shell.Commands.Register(duplicate, context));
+        Assert.IsTrue(commands.Execute(IdeCommandId.ToolsOptions));
+        dialogs.Verify(d => d.ShowOptionsAsync(), Times.Exactly(2));
+      });
 
   [TestMethod]
   public async Task StatusBarSuppliesContextAndLeavesActivationToTheItemAsync() => await HeadlessTest.RunAsync(() =>
-    {
-      var context = new Mock<IIdeExtensionContext>();
-      var item = new PanelButton();
-      AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarLeft, context.Object);
+      {
+        var context = new Mock<IIdeExtensionContext>();
+        var item = new PanelButton();
+        AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarLeft, context.Object);
 
-      Assert.AreSame(item, item.ContextMenu!.PlacementTarget);
-      Assert.AreEqual(PlacementMode.TopEdgeAlignedLeft, item.ContextMenu.Placement);
+        Assert.AreSame(item, item.ContextMenu!.PlacementTarget);
+        Assert.AreEqual(PlacementMode.TopEdgeAlignedLeft, item.ContextMenu.Placement);
 
-      context.VerifyNoOtherCalls();
-      item.Activate();
-      context.Verify(c => c.ShowTextPanel("Test.Output", "Output"), Times.Once);
-      Assert.IsFalse(item.ContextMenu.IsOpen);
+        context.VerifyNoOtherCalls();
+        item.Activate();
+        context.Verify(c => c.ShowTextPanel("Test.Output", "Output"), Times.Once);
+        Assert.IsFalse(item.ContextMenu.IsOpen);
 
-      var plain = new Button();
-      AddinHost.ConfigureStatusBarItem(plain, AddinPath.IdeStatusBarRight, null);
-      Assert.IsNull(plain.ContextMenu);
-    });
+        var plain = new Button();
+        AddinHost.ConfigureStatusBarItem(plain, AddinPath.IdeStatusBarRight, null);
+        Assert.IsNull(plain.ContextMenu);
+      });
 
   [TestMethod]
   [DataRow(true, "Welcome to Zero IDE")]

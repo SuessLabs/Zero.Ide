@@ -192,6 +192,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       OpenTextFile = path => OpenWorkspaceFileAsync(path, asText: Workspaces.IsProject(path)),
       CreateFolder = (parent, name) => ExecuteCommandAsync(() => CreateFolderAsync(parent, name)),
       MoveItem = MoveProjectItemAsync,
+      IsWorkspaceBusy = () => IsBusy,
     };
 
     CmdSaveFolderAsSolution = CreateCommand(SaveFolderAsSolutionAsync, () => SolutionExplorer.CanSaveFolderAsSolution)
