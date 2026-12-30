@@ -4,6 +4,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -23,6 +24,23 @@ namespace Zero.Ide.Tests;
 [DoNotParallelize]
 public class FloatingToolTests
 {
+  /// <summary>Checks the native top resize zones without capturing title-bar drags or other borders.</summary>
+  [TestMethod]
+  public void TopResizeLeavesOtherWindowInputAlone()
+  {
+    var size = new Size(520, 405);
+    Assert.AreEqual(13, FloatingWindowResize.HitTest(new Point(0, 0), size, WindowState.Normal, true));
+    Assert.AreEqual(12, FloatingWindowResize.HitTest(new Point(260, 5.5), size, WindowState.Normal, true));
+    Assert.AreEqual(14, FloatingWindowResize.HitTest(new Point(519, 1), size, WindowState.Normal, true));
+
+    foreach (var point in new[] { new Point(260, 6), new Point(1, 20), new Point(260, 404), new Point(-1, 1), new Point(520, 0) })
+      Assert.AreEqual(0, FloatingWindowResize.HitTest(point, size, WindowState.Normal, true));
+
+    Assert.AreEqual(0, FloatingWindowResize.HitTest(new Point(10, 1), size, WindowState.Normal, false));
+    Assert.AreEqual(0, FloatingWindowResize.HitTest(new Point(10, 1), size, WindowState.Maximized, true));
+    Assert.AreEqual(0, FloatingWindowResize.HitTest(new Point(10, 1), size, WindowState.FullScreen, true));
+  }
+
   /// <summary>Checks that a new tool needs no command-specific recovery after its native host closes.</summary>
   /// <returns>A task that completes after reattaching the tool to a live dock.</returns>
   [TestMethod]

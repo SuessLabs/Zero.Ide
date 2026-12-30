@@ -618,6 +618,7 @@ public sealed class EditorDockFactory : Factory
   private HostWindow CreateHostWindow()
   {
     var window = new HostWindow();
+    FloatingWindowResize.Attach(window);
 
     // Dock can clear the host's Window reference before Avalonia raises Closed.
     // otherwise risk not being able to relaunch the floating window
