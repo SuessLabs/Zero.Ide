@@ -23,13 +23,13 @@ The comparison includes bundled add-ins. VS Code entries reflect the desktop ins
 | Multiple compiler providers | ✅ | ✅ | 🟡 External tools | ✅ |
 | Syntax highlighting and formatting | ✅ | ✅ | ✅ | ✅ |
 | Code completion | ✅ | ✅ | ✅ | 🟡 |
-| Find and Replace | ✅ | ✅ | ✅ | 🟡 |
+| Find and Replace | ✅ | ✅ | ✅ | ✅ |
 | Debugging | ✅ | ✅ | ✅ Node.js | 🟡 |
 | Git integration | ✅ | ✅ | ✅ | 🟡 |
 | Add-in support and management | ✅ | ✅ | ✅ | ✅ |
 | Themes and update checks | ✅ | ✅ | ✅ | ✅ |
 | Error List and docked Output | ✅ | ✅ | ✅ Problems and Output | ✅ |
-| Find in Files | ✅ | ✅ | ✅ | ❌ |
+| Find in Files | ✅ | ✅ | ✅ | ✅ |
 | Go To Definition and Find All References | ✅ | ✅ | ✅ | ❌ |
 | Code folding and refactoring | ✅ | ✅ | ✅ | ❌ |
 | Integrated terminal | Varies by version | ✅ | ✅ | ❌ |
@@ -65,11 +65,19 @@ Checked items record existing functionality. Open items describe proposed work.
 ### 2. Search
 
 * [x] Search the active document from the toolbar.
-* [ ] Add Find and Replace with Ctrl+F and Ctrl+H.
-* [ ] Search files across a folder, project or solution with Ctrl+Shift+F.
-* [ ] Show matches in a docked Find Results window.
-* [ ] Preview replacements across files before applying them.
-* [ ] Support regular expressions, case sensitivity and whole words.
+* [x] Add Find and Replace with Ctrl+F and Ctrl+H.
+* [x] Search files across a folder, project or solution with Ctrl+Shift+F.
+* [x] Show matches in a docked Find Results window.
+* [x] Open Replace in Files with Ctrl+Shift+H and preview replacements before applying them.
+* [x] Support regular expressions, case sensitivity and whole words.
+
+The **Edit** menu opens a shared floating search tool. Drag its title bar to dock it. Use **F3** and **Shift+F3** to move between matches in the active document. Use **Ctrl+G** for a line number and **Ctrl+P** to filter workspace files by name.
+
+Choose the current document, open documents, current project, entire workspace or selected folder under **Look in**. Separate masks with semicolons, for example `*.zasm;*.zh`. The regular expression option supports .NET capture groups such as `$1` in replacements.
+
+**View > Find Results** reopens the results tab. Double-click a row or press **Enter** to select the match. **Preview All** shows proposed replacements. **Apply All** edits open tabs in memory and saves closed files immediately. If a file changed after the preview, the operation stops and reports how many replacements were already applied.
+
+Workspace text searches skip binary files and unopened files larger than 16 MiB. Folder traversal skips hidden and system entries, symbolic links and repository metadata. Results are limited to 10,000 matches or 64 million UTF-16 code units of retained source and replacement text. Narrow the scope or file mask to replace matches when the preview reaches a limit.
 
 ### 3. Workspace reliability
 
@@ -91,7 +99,7 @@ Checked items record existing functionality. Open items describe proposed work.
 
 * [x] Support syntax highlighting and document formatting.
 * [ ] Add code folding, snippets and bookmarks.
-* [ ] Add Go To Line and quick file navigation.
+* [x] Add Go To Line and quick file navigation.
 * [ ] Support user-defined keyboard shortcuts.
 
 ### 6. Debugging

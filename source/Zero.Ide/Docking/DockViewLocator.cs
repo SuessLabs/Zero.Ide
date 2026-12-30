@@ -35,6 +35,8 @@ public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTe
     // Dock can supply the previous tab's view, even when it belongs to a different template.
     Control? view = data switch
     {
+      SearchViewModel => existing as SearchView ?? new SearchView(),
+      FindResultsViewModel => existing as FindResultsView ?? new FindResultsView(),
       ErrorListViewModel => existing as ErrorListView ?? new ErrorListView(),
       EditorDocument => existing as EditorView ?? new EditorView(addins),
       ProjectPropertiesDocument => existing as ProjectPropertiesView ?? new ProjectPropertiesView(),
@@ -56,5 +58,6 @@ public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTe
   /// <param name="data">The candidate document or tool model.</param>
   /// <returns>True if the locator can build a view for the model.</returns>
   public bool Match(object? data) =>
-    data is ErrorListViewModel or EditorDocument or ProjectPropertiesDocument or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument or WelcomePageDocument;
+    data is SearchViewModel or FindResultsViewModel or ErrorListViewModel or EditorDocument or ProjectPropertiesDocument
+      or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument or WelcomePageDocument;
 }

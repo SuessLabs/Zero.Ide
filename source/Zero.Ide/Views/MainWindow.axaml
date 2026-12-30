@@ -43,6 +43,14 @@
   </Window.Styles>
 
   <Window.KeyBindings>
+    <KeyBinding Command="{Binding Search.CmdFind}" Gesture="{x:Static shortcuts:EditorKeyGestures.Find}" />
+    <KeyBinding Command="{Binding Search.CmdReplace}" Gesture="{x:Static shortcuts:EditorKeyGestures.Replace}" />
+    <KeyBinding Command="{Binding Search.CmdFindInFiles}" Gesture="{x:Static shortcuts:EditorKeyGestures.FindInFiles}" />
+    <KeyBinding Command="{Binding Search.CmdReplaceInFiles}" Gesture="{x:Static shortcuts:EditorKeyGestures.ReplaceInFiles}" />
+    <KeyBinding Command="{Binding Search.CmdFindNext}" Gesture="{x:Static shortcuts:EditorKeyGestures.FindNext}" />
+    <KeyBinding Command="{Binding Search.CmdFindPrevious}" Gesture="{x:Static shortcuts:EditorKeyGestures.FindPrevious}" />
+    <KeyBinding Command="{Binding Search.CmdGoToLine}" Gesture="{x:Static shortcuts:EditorKeyGestures.GoToLine}" />
+    <KeyBinding Command="{Binding Search.CmdGoToFile}" Gesture="{x:Static shortcuts:EditorKeyGestures.GoToFile}" />
     <KeyBinding Command="{Binding CmdNextDiagnostic}" Gesture="{x:Static shortcuts:EditorKeyGestures.NextDiagnostic}" />
     <KeyBinding Command="{Binding CmdPreviousDiagnostic}" Gesture="{x:Static shortcuts:EditorKeyGestures.PreviousDiagnostic}" />
     <KeyBinding Command="{Binding CmdNew}" Gesture="{x:Static shortcuts:EditorKeyGestures.NewFile}" />
@@ -157,10 +165,39 @@
         <MenuItem Command="{Binding Editor.CmdPaste}"
                   Header="_Paste"
                   InputGesture="Ctrl+V" />
+        <Separator />
+        <MenuItem Header="_Find and Replace">
+          <MenuItem Command="{Binding Search.CmdFind}"
+                    Header="_Find…"
+                    InputGesture="Ctrl+F" />
+          <MenuItem Command="{Binding Search.CmdReplace}"
+                    Header="_Replace…"
+                    InputGesture="Ctrl+H" />
+          <MenuItem Command="{Binding Search.CmdFindInFiles}"
+                    Header="Find in F_iles…"
+                    InputGesture="Ctrl+Shift+F" />
+          <MenuItem Command="{Binding Search.CmdReplaceInFiles}"
+                    Header="Replace in File_s…"
+                    InputGesture="Ctrl+Shift+H" />
+        </MenuItem>
+        <MenuItem Command="{Binding Search.CmdFindNext}"
+                  Header="Find _Next"
+                  InputGesture="F3" />
+        <MenuItem Command="{Binding Search.CmdFindPrevious}"
+                  Header="Find Pre_vious"
+                  InputGesture="Shift+F3" />
+        <Separator />
+        <MenuItem Command="{Binding Search.CmdGoToLine}"
+                  Header="Go To _Line…"
+                  InputGesture="Ctrl+G" />
+        <MenuItem Command="{Binding Search.CmdGoToFile}"
+                  Header="Go To Fi_le…"
+                  InputGesture="Ctrl+P" />
       </MenuItem>
 
       <!-- View Menu -->
       <MenuItem Header="_View">
+        <MenuItem Command="{Binding CmdFindResults}" Header="_Find Results" />
         <MenuItem Command="{Binding CmdErrorList}" Header="_Error List" />
         <MenuItem Command="{Binding CmdBuildOutput}" Header="_Output" />
         <MenuItem Command="{Binding CmdShowSolutionExplorer}" Header="_Solutions Explorer" />
@@ -364,7 +401,7 @@
                    ToolTip.Tip="{Binding BuildOutput}" />
 
         <!-- Search -->
-        <TextBox Text="{Binding Editor.SearchText, Mode=TwoWay}"
+        <TextBox Text="{Binding Search.Text, Mode=TwoWay}"
                  Grid.Column="2"
                  Width="210"
                  MinHeight="30"
@@ -387,7 +424,7 @@
           </TextBox.InnerLeftContent>
 
           <TextBox.KeyBindings>
-            <KeyBinding Command="{Binding Editor.CmdFindNext}" Gesture="Enter" />
+            <KeyBinding Command="{Binding Search.CmdFindNext}" Gesture="Enter" />
           </TextBox.KeyBindings>
         </TextBox>
       </Grid>

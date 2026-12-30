@@ -29,6 +29,9 @@ public interface IEditorActions
   /// <summary>Gets whether the last edit can be reversed.</summary>
   bool CanUndo { get; }
 
+  /// <summary>Gets the selected span, or the caret offset for an empty selection.</summary>
+  (int Start, int Length) Selection => default;
+
   /// <summary>Copies the selection to the clipboard.</summary>
   void Copy();
 

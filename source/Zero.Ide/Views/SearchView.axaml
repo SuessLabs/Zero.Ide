@@ -1,0 +1,183 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editor="using:Zero.Ide.Services.Editor"
+             xmlns:vm="using:Zero.Ide.ViewModels"
+             x:Class="Zero.Ide.Views.SearchView"
+             x:DataType="vm:SearchViewModel">
+  <UserControl.KeyBindings>
+    <KeyBinding Command="{Binding CmdClose}" Gesture="Escape" />
+    <KeyBinding Command="{Binding CmdSubmit}" Gesture="Enter" />
+  </UserControl.KeyBindings>
+
+  <UserControl.Styles>
+    <Style Selector="Button">
+      <Setter Property="MinWidth" Value="72" />
+      <Setter Property="Padding" Value="10,5" />
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="MinHeight" Value="26" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <Grid Margin="14,10"
+          ColumnDefinitions="Auto,*"
+          ColumnSpacing="12"
+          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto"
+          RowSpacing="7">
+      <StackPanel Grid.ColumnSpan="2"
+                  IsVisible="{Binding IsSearch}"
+                  Orientation="Horizontal"
+                  Spacing="8">
+        <RadioButton IsChecked="{Binding !IsReplace, Mode=TwoWay}">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="Find" />
+            <TextBlock Text=" in Files" IsVisible="{Binding InFiles}" />
+          </StackPanel>
+        </RadioButton>
+
+        <RadioButton IsChecked="{Binding IsReplace, Mode=TwoWay}">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="Replace" />
+            <TextBlock Text=" in Files" IsVisible="{Binding InFiles}" />
+          </StackPanel>
+        </RadioButton>
+      </StackPanel>
+
+      <TextBlock Text="Find"
+                 Grid.Row="1"
+                 VerticalAlignment="Center"
+                 IsVisible="{Binding IsSearch}" />
+
+      <TextBox Text="{Binding Text, Mode=TwoWay}"
+               x:Name="QueryBox"
+               Grid.Row="1"
+               Grid.Column="1"
+               AutomationProperties.Name="Find"
+               IsVisible="{Binding IsSearch}"
+               Watermark="Search for text" />
+
+      <TextBlock Text="Line"
+                 Grid.Row="1"
+                 VerticalAlignment="Center"
+                 IsVisible="{Binding IsLine}" />
+
+      <TextBlock Text="File"
+                 Grid.Row="1"
+                 VerticalAlignment="Center"
+                 IsVisible="{Binding IsFile}" />
+
+      <TextBox Text="{Binding Location, Mode=TwoWay}"
+               x:Name="LocationBox"
+               Grid.Row="1"
+               Grid.Column="1"
+               AutomationProperties.Name="Go to"
+               IsVisible="{Binding !IsSearch}"
+               KeyDown="OnLocationKeyDown" />
+
+      <ListBox x:Name="FileList"
+               Grid.Row="2"
+               Grid.ColumnSpan="2"
+               MaxHeight="210"
+               DoubleTapped="OnFileDoubleTapped"
+               IsVisible="{Binding IsFile}"
+               ItemsSource="{Binding Files}"
+               SelectedItem="{Binding SelectedFile, Mode=TwoWay}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="editor:SearchHit">
+            <StackPanel>
+              <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Path}"
+                         FontSize="11"
+                         Opacity="0.75"
+                         TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <TextBlock Text="Replace"
+                 Grid.Row="2"
+                 VerticalAlignment="Center"
+                 IsVisible="{Binding IsReplace}" />
+
+      <TextBox Text="{Binding Replacement, Mode=TwoWay}"
+               Grid.Row="2"
+               Grid.Column="1"
+               AutomationProperties.Name="Replacement"
+               IsVisible="{Binding IsReplace}"
+               Watermark="Replace with" />
+
+      <TextBlock Text="Look in"
+                 Grid.Row="3"
+                 VerticalAlignment="Center"
+                 IsVisible="{Binding IsSearch}" />
+
+      <ComboBox Grid.Row="3"
+                Grid.Column="1"
+                HorizontalAlignment="Stretch"
+                IsVisible="{Binding IsSearch}"
+                ItemsSource="{Binding Scopes}"
+                SelectedIndex="{Binding ScopeIndex, Mode=TwoWay}" />
+
+      <TextBlock Text="File mask"
+                 Grid.Row="4"
+                 VerticalAlignment="Center"
+                 IsVisible="{Binding ShowMask}" />
+
+      <TextBox Text="{Binding Mask, Mode=TwoWay}"
+               Grid.Row="4"
+               Grid.Column="1"
+               AutomationProperties.Name="File mask"
+               IsVisible="{Binding ShowMask}"
+               Watermark="*.zasm;*.zh" />
+
+      <WrapPanel Grid.Row="5"
+                 Grid.ColumnSpan="2"
+                 IsVisible="{Binding IsSearch}">
+        <CheckBox Content="Match case"
+                  Margin="0,0,14,0"
+                  IsChecked="{Binding CaseSensitive, Mode=TwoWay}" />
+        <CheckBox Content="Whole words"
+                  Margin="0,0,14,0"
+                  IsChecked="{Binding WholeWords, Mode=TwoWay}" />
+        <CheckBox Content="Regular expression" IsChecked="{Binding UseRegex, Mode=TwoWay}" />
+      </WrapPanel>
+
+      <TextBlock Text="{Binding Message}"
+                 Grid.Row="7"
+                 Grid.ColumnSpan="2"
+                 FontSize="12"
+                 TextWrapping="Wrap" />
+
+      <WrapPanel Grid.Row="8"
+                 Grid.ColumnSpan="2"
+                 HorizontalAlignment="Right">
+        <Button Content="Stop"
+                Margin="3"
+                Command="{Binding CmdStop}"
+                IsVisible="{Binding Running}" />
+        <Button Content="Close"
+                Margin="3"
+                Command="{Binding CmdClose}" />
+        <Button Content="Replace"
+                Margin="3"
+                Command="{Binding CmdReplaceOne}"
+                IsVisible="{Binding CanReplaceOne}" />
+        <Button Content="{Binding AllLabel}"
+                Margin="3"
+                Command="{Binding CmdSearchAll}"
+                IsEnabled="{Binding !Running}"
+                IsVisible="{Binding IsSearch}" />
+        <Button Content="Find Next"
+                Margin="3"
+                Command="{Binding CmdFindNext}"
+                IsVisible="{Binding Single}" />
+        <Button Content="Go To"
+                Margin="3"
+                Command="{Binding CmdSubmit}"
+                IsVisible="{Binding !IsSearch}" />
+      </WrapPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

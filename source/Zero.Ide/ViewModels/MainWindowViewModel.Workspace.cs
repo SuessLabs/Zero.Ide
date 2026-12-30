@@ -1050,6 +1050,8 @@ public partial class MainWindowViewModel
 
     // Clear the workspace state
     _diagnosticsId = Guid.Empty;
+    Search.Stop();
+    FindResults.Show([], "No search yet.", false);
     SetDiagnostics([]);
     BuildOutput = string.Empty;
     SolutionExplorer.ClearWorkspace();

@@ -93,6 +93,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     // Wire-up menu/toolbar commands
     // -----------------------------
 
+    Search = new SearchViewModel(this);
+    FindResults = new FindResultsViewModel(this);
     ErrorList = new ErrorListViewModel(OpenDiagnosticAsync);
 
     // File Menu Commands
@@ -141,6 +143,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       .ObservesProperty(() => HasBuildTarget);
     CmdBuildOutput = new DelegateCommand(ShowOutput);
 
+    CmdFindResults = new DelegateCommand(ShowFindResults);
     CmdErrorList = new DelegateCommand(ShowErrors);
     CmdCancelBuild = new DelegateCommand(CancelBuild, () => _buildCancellation is { IsCancellationRequested: false });
     CmdNextDiagnostic = new DelegateCommand(async () => await ErrorList.NavigateAsync(1));

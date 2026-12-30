@@ -124,7 +124,7 @@ public partial class MainWindowViewModel
       }
 
       DockFactory.Activate(document);
-      document.Editor.NavigateTo(item);
+      document.Editor.NavigateTo(item.Line, item.Column);
     }
     catch (Exception ex)
     {
@@ -146,8 +146,8 @@ public partial class MainWindowViewModel
   }
 
   /// <summary>Displays the diagnostic list.</summary>
-  private void ShowErrors() => DockFactory.ShowBuildTool(ErrorList);
+  private void ShowErrors() => DockFactory.ShowBottomTool(ErrorList);
 
   /// <summary>Displays the compiler transcript.</summary>
-  private void ShowOutput() => DockFactory.ShowBuildTool(Output);
+  private void ShowOutput() => DockFactory.ShowBottomTool(Output);
 }

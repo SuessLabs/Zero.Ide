@@ -1,0 +1,63 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editor="using:Zero.Ide.Services.Editor"
+             xmlns:vm="using:Zero.Ide.ViewModels"
+             x:Class="Zero.Ide.Views.FindResultsView"
+             x:DataType="vm:FindResultsViewModel">
+  <Grid RowDefinitions="Auto,Auto,*">
+    <DockPanel Margin="10,4">
+      <Button Content="Apply All"
+              Command="{Binding CmdApply}"
+              DockPanel.Dock="Right"
+              IsVisible="{Binding CanApply}" />
+      <TextBlock Text="{Binding Summary}"
+                 VerticalAlignment="Center"
+                 TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+
+    <TextBlock Text="Preview only. Apply All saves closed files immediately. Open tabs remain unsaved and undoable."
+               Grid.Row="1"
+               Margin="10,0,10,5"
+               FontSize="12"
+               IsVisible="{Binding CanApply}"
+               TextWrapping="Wrap" />
+
+    <ListBox Grid.Row="2"
+             Background="Transparent"
+             ItemsSource="{Binding Rows}"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             SelectedItem="{Binding Selected, Mode=TwoWay}">
+      <ListBox.KeyBindings>
+        <KeyBinding Command="{Binding CmdOpen}" Gesture="Enter" />
+      </ListBox.KeyBindings>
+
+      <ListBox.Styles>
+        <Style Selector="ListBoxItem">
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          <Setter Property="Padding" Value="10,2" />
+          <Setter Property="MinHeight" Value="24" />
+        </Style>
+      </ListBox.Styles>
+
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="editor:SearchHit">
+          <Grid Background="Transparent"
+                ColumnDefinitions="2*,60,60,5*"
+                DoubleTapped="OnDoubleTappedAsync">
+            <TextBlock Text="{Binding FileName}"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding Path}" />
+            <TextBlock Text="{Binding Line, StringFormat='Ln {0}'}" Grid.Column="1" />
+            <TextBlock Text="{Binding Column, StringFormat='Col {0}'}" Grid.Column="2" />
+            <TextBlock Text="{Binding Preview}"
+                       Grid.Column="3"
+                       FontFamily="Cascadia Mono, Consolas, Menlo, monospace"
+                       MaxLines="1"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding Preview}" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </Grid>
+</UserControl>
