@@ -103,15 +103,71 @@ public class SearchTests
     var search = shell.Search;
     search.ScopeIndex = (int)SearchScope.CurrentProject;
     search.Text = "needle";
-    search.CmdSearchAll.Execute();
+    await search.CmdSearchAll.Execute();
     await WaitAsync(() => !search.Running);
 
     Assert.HasCount(2, shell.FindResults.Rows, search.Message);
     Assert.Contains(row => row.FileName == "items.zh", shell.FindResults.Rows);
 
-    search.CmdSearchAll.Execute();
+    await search.CmdSearchAll.Execute();
     search.CmdStop.Execute();
     Assert.IsFalse(search.Running);
+  });
+
+  /// <summary>Checks that both find shortcuts reopen a visible floating search tool after repeated closes.</summary>
+  /// <param name="nativeClose">Whether to close the host window instead of using the tool command.</param>
+  /// <returns>A task that completes after both shortcuts have reopened the tool.</returns>
+  [TestMethod]
+  [DataRow(true)]
+  [DataRow(false)]
+  public async Task ReopenFloatingSearchAsync(bool nativeClose) =>
+    await HeadlessTest.RunAsync(() =>
+  {
+    using var shell = new MainWindowViewModel(new EditorViewModel(), Mock.Of<IEditorDialogService>());
+    ViewModelLocationProvider.SetDefaultViewModelFactory(type => type == typeof(MainWindowViewModel) ? shell : Activator.CreateInstance(type)!);
+    MainWindow? window = null;
+
+    try
+    {
+      window = new MainWindow();
+      window.Show();
+      Dispatcher.UIThread.RunJobs();
+      window.UpdateLayout();
+
+      var editor = window.GetVisualDescendants().OfType<EditorView>().Single(v => v.IsEffectivelyVisible).Editor;
+      shell.Search.Text = "retained";
+
+      foreach (var files in new[] { false, true, false })
+      {
+        window.Activate();
+        editor.TextArea.Focus();
+        window.KeyPressQwerty(PhysicalKey.F, files ? RawInputModifiers.Control | RawInputModifiers.Shift : RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+        Assert.AreEqual(files, shell.Search.InFiles);
+        var host = shell.DockFactory.FindRoot(shell.Search, _ => true)?.Window?.Host as Window;
+
+        Assert.IsNotNull(host);
+        Assert.IsTrue(host.IsVisible);
+        host.UpdateLayout();
+        Assert.Contains(view => view.IsEffectivelyVisible, host.GetVisualDescendants().OfType<SearchView>());
+        Assert.AreEqual("retained", shell.Search.Text);
+
+        if (nativeClose)
+          host.Close();
+        else
+          shell.Search.CmdClose.Execute();
+
+        Dispatcher.UIThread.RunJobs();
+      }
+    }
+    finally
+    {
+      shell.DockFactory.ApproveApplicationClose();
+      window?.Close();
+      Dispatcher.UIThread.RunJobs();
+      shell.DockFactory.CloseFloatingWindows();
+      ViewModelLocationProvider.SetDefaultViewModelFactory(type => Activator.CreateInstance(type)!);
+    }
   });
 
   /// <summary>Exercises one floating host, field changes, wraparound and result navigation.</summary>
@@ -166,8 +222,9 @@ public class SearchTests
       Assert.AreSame(host, (Window)shell.DockFactory.FindRoot(search, _ => true)!.Window!.Host!);
       Assert.IsTrue(search.InFiles);
 
-      search.CmdSearchAll.Execute();
+      await search.CmdSearchAll.Execute();
       await WaitAsync(() => !search.Running);
+
       Assert.HasCount(1, shell.FindResults.Rows, search.Message);
       Assert.AreEqual(Alignment.Bottom, ((IToolDock)shell.FindResults.Owner!).Alignment);
       Assert.AreSame(shell.ErrorList.Owner, shell.FindResults.Owner);

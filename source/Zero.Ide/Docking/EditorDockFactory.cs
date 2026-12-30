@@ -462,6 +462,14 @@ public sealed class EditorDockFactory : Factory
     if (tool.Owner is IRootDock root && root.HiddenDockables?.Contains(tool) == true)
       RestoreDockable(tool);
 
+    // Closing the native window can leave the tool in a detached dock's visible list.
+    if (tool.Owner is IDock previous && previous.VisibleDockables?.Contains(tool) == true)
+    {
+      var layout = FindRoot(tool, _ => true);
+      if (layout != _owner.Layout && layout?.Window?.Host is null)
+        RemoveDockable(tool, false);
+    }
+
     if (tool.Owner is not IDock dock || dock.VisibleDockables?.Contains(tool) != true)
     {
       AddDockable(_documents, tool);
