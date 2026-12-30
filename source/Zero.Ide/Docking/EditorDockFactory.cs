@@ -618,6 +618,13 @@ public sealed class EditorDockFactory : Factory
   private HostWindow CreateHostWindow()
   {
     var window = new HostWindow();
+
+    // Dock can clear the host's Window reference before Avalonia raises Closed.
+    // otherwise risk not being able to relaunch the floating window
+    IRootDock? layout = null;
+    window.Opened += (_, _) => layout = window.Window?.Layout as IRootDock;
+    window.Closed += (_, _) => ReleaseWindowTools(layout);
+
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.Find, Command = _owner.Search.CmdFind });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.Replace, Command = _owner.Search.CmdReplace });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.FindInFiles, Command = _owner.Search.CmdFindInFiles });
@@ -682,23 +689,43 @@ public sealed class EditorDockFactory : Factory
     return null;
   }
 
-  /// <summary>Restores a hidden tool and detaches it from any floating layout whose native window closed.</summary>
+  /// <summary>Releases tools owned by a closed floating host, leaving documents and live docks intact.</summary>
+  /// <param name="root">The layout captured while the floating host was open.</param>
+  private void ReleaseWindowTools(IRootDock? root)
+  {
+    if (_applicationClosing || root == null || root == _owner.Layout)
+      return;
+
+    // Removing a tool changes its parent's collection, so snapshot the layout before detaching anything.
+    foreach (var item in new List<IDockable>(Descendants(root)))
+    {
+      if (item is not ITool tool || FindRoot(tool, _ => true) != root)
+        continue;
+
+      RemoveDockable(tool, false);
+      tool.Owner = null;
+      tool.OriginalOwner = null;
+      OnDockableHidden(tool);
+    }
+
+    if (root.HiddenDockables is { } hidden)
+      foreach (var item in new List<IDockable>(hidden))
+        if (item is ITool tool && tool.Owner == root)
+        {
+          hidden.Remove(tool);
+          tool.Owner = null;
+          tool.OriginalOwner = null;
+        }
+  }
+
+  /// <summary>Restores a tool hidden through its tab close command.</summary>
   /// <param name="tool">The tool requested by the workbench.</param>
-  /// <returns>The live dock containing the tool, or null when the caller must place it again.</returns>
+  /// <returns>The dock containing the tool, or null when the caller must place it again.</returns>
   private IDock? RestoreToolDock(IDockable tool)
   {
     if (tool.Owner is IRootDock root && root.HiddenDockables?.Contains(tool) == true)
       RestoreDockable(tool);
 
-    if (tool.Owner is not IDock dock || dock.VisibleDockables?.Contains(tool) != true)
-      return null;
-
-    // Closing a native host can leave its tools in the detached dock's visible list.
-    var layout = FindRoot(tool, _ => true);
-    if (layout == _owner.Layout || layout?.Window?.Host != null)
-      return dock;
-
-    RemoveDockable(tool, false);
-    return null;
+    return tool.Owner is IDock dock && dock.VisibleDockables?.Contains(tool) == true ? dock : null;
   }
 }

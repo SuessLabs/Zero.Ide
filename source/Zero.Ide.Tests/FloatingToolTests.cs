@@ -23,6 +23,68 @@ namespace Zero.Ide.Tests;
 [DoNotParallelize]
 public class FloatingToolTests
 {
+  /// <summary>Checks that a new tool needs no command-specific recovery after its native host closes.</summary>
+  /// <returns>A task that completes after reattaching the tool to a live dock.</returns>
+  [TestMethod]
+  public async Task NativeCloseReleasesUnregisteredToolAsync() =>
+    await WithWorkbenchAsync((shell, window) =>
+    {
+      shell.CmdBuildOutput.Execute();
+      var factory = shell.DockFactory;
+      var dock = (IDock)shell.Output.Owner!;
+      var tool = new Dock.Model.Mvvm.Controls.Tool { Id = "NewTool", Title = "New Tool", CanFloat = true };
+      factory.AddDockable(dock, tool);
+      factory.FloatDockable(tool);
+      Dispatcher.UIThread.RunJobs();
+      var host = factory.FindRoot(tool, _ => true)?.Window?.Host as Window;
+      Assert.IsNotNull(host);
+      var previous = (IDock)tool.Owner!;
+      var cancel = true;
+      host.Closing += (_, args) => args.Cancel = cancel;
+      host.Close();
+      Dispatcher.UIThread.RunJobs();
+      Assert.IsTrue(host.IsVisible);
+      Assert.AreSame(previous, tool.Owner);
+      Assert.Contains(tool, previous.VisibleDockables!);
+
+      cancel = false;
+      host.Close();
+      Dispatcher.UIThread.RunJobs();
+
+      Assert.IsNull(tool.Owner);
+      Assert.IsNull(tool.OriginalOwner);
+      Assert.DoesNotContain(tool, previous.VisibleDockables!);
+      factory.AddDockable(dock, tool);
+      factory.SetActiveDockable(tool);
+      Assert.AreSame(shell.Layout, factory.FindRoot(tool, _ => true));
+      Assert.AreSame(tool, dock.ActiveDockable);
+    });
+
+  /// <summary>Checks that a hidden tab cannot retain a closed host as its restore destination.</summary>
+  /// <returns>A task that completes when the hidden tool has been reopened in the workbench.</returns>
+  [TestMethod]
+  public async Task ClosingSharedHostReleasesHiddenTabsAsync() =>
+    await WithWorkbenchAsync((shell, window) =>
+    {
+      var factory = shell.DockFactory;
+      shell.CmdBuildOutput.Execute();
+      factory.FloatDockable(shell.Output);
+      var root = factory.FindRoot(shell.Output, _ => true)!;
+      var host = root.Window?.Host as Window;
+      Assert.IsNotNull(host);
+      factory.MoveDockable((IDock)shell.ErrorList.Owner!, (IDock)shell.Output.Owner!, shell.ErrorList, shell.Output);
+      factory.HideDockable(shell.ErrorList);
+      Assert.Contains(shell.ErrorList, root.HiddenDockables!);
+      host.Close();
+      Dispatcher.UIThread.RunJobs();
+
+      Assert.IsNull(shell.ErrorList.Owner);
+      Assert.IsNull(shell.ErrorList.OriginalOwner);
+      Assert.DoesNotContain(shell.ErrorList, root.HiddenDockables!);
+      shell.CmdErrorList.Execute();
+      AssertVisible(window, shell.ErrorList);
+    });
+
   /// <summary>Closes a floating tool twice and verifies its command restores visible content each time.</summary>
   /// <param name="name">The tool to float and reopen.</param>
   /// <returns>A task that completes after both close and reopen cycles.</returns>

@@ -26,6 +26,7 @@ Match the namespace to the folder. Use the same feature name under `Zero.Ide.Vie
 * Keep an AXAML file beside its `.axaml.cs` code-behind. Match `x:Class` to the full view name and use `x:DataType` for compiled bindings. Keep focus, pointer handling, visual tree events and control adapters in the view.
 * Put observable state, command availability and presentation logic in a view model. Use `ViewModelBase` for ordinary bindable models. A dock document or tool can already supply the required state.
 * Keep tab activation, lifetime and view resolution in `Zero.Ide.Docking`. Check [DockViewLocator](Docking/DockViewLocator.cs) when adding or moving a docked view.
+* Create floating tools through [EditorDockFactory](Docking/EditorDockFactory.cs). The native host releases its tools after a successful close, including hidden tabs. A tool's show command should supply its default placement when it has no owner. Keep window cleanup in the factory so every tool shares the same behavior.
 * Keep reusable controls in `Zero.Ide.Controls` and tree models in `Zero.Ide.Models`. Use the [host services guide](Services/README.md) to locate operations under `Zero.Ide.Services` by feature.
 * Keep add-in discovery and context integration in `Zero.Ide.Addins` and shell command dispatch in `Zero.Ide.Commands`.
 * Put language-specific project behavior and compiler settings in the relevant [add-in](../Addins/). Share host pages only when the settings apply across project types.
