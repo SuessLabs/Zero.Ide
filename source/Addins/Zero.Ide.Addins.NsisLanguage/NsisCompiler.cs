@@ -114,7 +114,8 @@ public sealed class NsisCompiler : ICompilerProvider
 
       if (warning.Success)
       {
-        // TODO: Document the fields groups
+        // TODO: Validate 'warning.Groups' indices and counts against the regex pattern to avoid silent failures.
+        // warning.Groups: 0=entire match, 1=warning number, 2=message, 3=file path, 4=line number
         var fields = warning.Groups;
 
         int.TryParse(fields[4].Value, out var line);

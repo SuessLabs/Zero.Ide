@@ -191,7 +191,8 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
       if (!match.Success)
         continue;
 
-      // TODO: Document the fields groups
+      // TODO: Validate 'match.Groups' indices and counts against the regex pattern to avoid silent failures.
+      // match.Groups: 0=entire match, 1=severity, 2=file path, 3=line number, 4=column number, 5=line number (alternate), 6=message
       var fields = match.Groups;
 
       var severity = fields[1].Value.Equals("warning", StringComparison.OrdinalIgnoreCase)
