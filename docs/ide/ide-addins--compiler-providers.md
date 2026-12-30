@@ -46,15 +46,35 @@ See [Project Properties](ide-addins--project-config.md) for the XML layout and h
 
 ### CompilerProviderResult
 
-Return a task that completes after the compiler exits and its output is ready. The result contains three values.
+Return a task that completes after the compiler exits and its output is ready. Keep the complete transcript even when the compiler reports structured diagnostics.
 
 | Member | Meaning |
 | --- | --- |
 | `ExitCode` | Zero indicates success. Use a nonzero value for a failed build, including a missing expected output. |
 | `Output` | Diagnostics to display in Build Output, including compiler errors and warnings. |
 | `OutputPath` | The actual executable or installer path to launch after success. On failure the IDE ignores this field. |
+| `Diagnostics` | Optional structured errors, warnings and informational messages for the Error List. |
 
 Use a descriptive exception for an invalid tool location or a failure to start the compiler. For a normal compilation failure, return the compiler's exit code and diagnostics. Pass individual arguments through `ProcessStartInfo.ArgumentList` and drain both redirected output streams while the compiler runs.
+
+### Reporting diagnostics
+
+Parse the compiler's messages inside the add-in. Use the original source path for included files and resolve relative paths against the compiler working directory. Lines and columns start at one. Use zero for unknown positions and omit the code when the compiler supplies none.
+
+```csharp
+return new CompilerProviderResult(1, transcript, string.Empty)
+{
+  Diagnostics =
+  [
+    new CompilerDiagnostic(DiagnosticSeverity.Error, "Unknown instruction",
+      sourcePath, Line: 12, Column: 3, Code: "EX001"),
+  ],
+};
+```
+
+The IDE publishes the result through Lite.EventIPC. Add-ins subscribed through `SubscribeToBuilds` receive the same diagnostics on `IdeBuildCompletedEvent.Diagnostics`. A failed build from an older provider that returns only text still produces an Error List entry.
+
+Override `BuildWithProgressAsync` for live output and cancellation. For command-line compilers, redirect both output streams and call `await context.CaptureAsync(process)`. It forwards lines to Output and stops the process tree on cancellation. Providers with their own runner can use `context.WriteLine` and `context.CancellationToken` directly.
 
 ## Zero Assembly example
 

@@ -51,7 +51,7 @@ public sealed partial class EditorExecutionCoordinator(
         BuildExecutionStage.Build => $"4. {nameof(CompileState)}",
         BuildExecutionStage.Launch => $"5. {nameof(LaunchState)}",
         BuildExecutionStage.Completed => $"6. {nameof(CompletedState)}",
-        BuildExecutionStage.Canceled => $"2a. {nameof(CanceledState)}",
+        BuildExecutionStage.Canceled => $"2a/4a. {nameof(CanceledState)}",
         BuildExecutionStage.Failed => nameof(FailedState),
         BuildExecutionStage.RunFailed => $"5a. {nameof(RunFailedState)}",
         _ => stage.ToString(),
@@ -110,7 +110,8 @@ public sealed partial class EditorExecutionCoordinator(
       .RegisterState<SaveSourceState>(BuildExecutionStage.Save, BuildExecutionStage.ValidateSource, BuildExecutionStage.Failed, BuildExecutionStage.Canceled, parentStateId: null)
       .RegisterState<ValidateSourceState>(BuildExecutionStage.ValidateSource, BuildExecutionStage.Build, BuildExecutionStage.Failed)
       .RegisterState<CompileState>(BuildExecutionStage.Build,
-        mode == BuildExecutionMode.Build ? BuildExecutionStage.Completed : BuildExecutionStage.Launch, BuildExecutionStage.Failed)
+        mode == BuildExecutionMode.Build ? BuildExecutionStage.Completed : BuildExecutionStage.Launch,
+        BuildExecutionStage.Failed, BuildExecutionStage.Canceled, parentStateId: null)
       .RegisterState<CompletedState>(BuildExecutionStage.Completed)
       .RegisterState<CanceledState>(BuildExecutionStage.Canceled)
       .RegisterState<FailedState>(BuildExecutionStage.Failed);

@@ -77,6 +77,7 @@ public partial class MainWindowViewModel
     SolutionExplorer.StopMonitoring();
     _debugStateSubscription?.Dispose();
     _buildStatusSubscription?.Dispose();
+    _diagnosticsSubscription?.Dispose();
     _programStateSubscription?.Dispose();
     _debugSession?.Changed -= OnDebuggerChangedAsync;
   }

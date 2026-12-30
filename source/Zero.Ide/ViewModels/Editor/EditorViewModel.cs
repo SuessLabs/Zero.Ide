@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using AvaloniaEdit.Document;
 using Prism.Commands;
+using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
@@ -17,6 +18,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
 {
   private readonly List<TextAnchor> _breakpoints = [];
   private readonly ISettingsService? _settingsService;
+  private IReadOnlyList<CompilerDiagnostic> _diagnostics = [];
   private TextDocument _document = new();
   private IEditorActions? _editorActions;
   private IReadOnlySet<int>? _executableLines;
@@ -82,11 +84,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
   public int ExecutionLine { get => _executionLine; set => SetProperty(ref _executionLine, value); }
 
   /// <summary>Gets the name used to identify the document.</summary>
-  public string FileName
-  {
-    get => _fileName;
-    private set => SetProperty(ref _fileName, value);
-  }
+  public string FileName { get => _fileName; private set => SetProperty(ref _fileName, value); }
 
   /// <summary>Gets or sets whether debugging prevents editing.</summary>
   public bool IsDebugReadOnly { get => _isDebugReadOnly; set => SetProperty(ref _isDebugReadOnly, value); }
@@ -96,11 +94,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
 
   // A new document must start with a fresh undo history.
   /// <summary>Gets the revision incremented when a new text buffer is loaded.</summary>
-  public int Revision
-  {
-    get => _revision;
-    private set => SetProperty(ref _revision, value);
-  }
+  public int Revision { get => _revision; private set => SetProperty(ref _revision, value); }
 
   /// <summary>Gets or sets the string used by Find Next.</summary>
   public string SearchText
@@ -139,15 +133,17 @@ public class EditorViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Gets the current build markers for this source file.</summary>
+  internal IReadOnlyList<CompilerDiagnostic> Diagnostics { get => _diagnostics; set => SetProperty(ref _diagnostics, value); }
+
   /// <summary>Gets or sets the local path used by language services.</summary>
-  internal string? LocalFilePath
-  {
-    get => _localFilePath;
-    set => SetProperty(ref _localFilePath, value);
-  }
+  internal string? LocalFilePath { get => _localFilePath; set => SetProperty(ref _localFilePath, value); }
 
   /// <summary>Gets the text recorded when the document was opened.</summary>
   internal string OpenedText { get; private set; } = string.Empty;
+
+  /// <summary>Gets the requested position until the docked view has loaded.</summary>
+  internal CompilerDiagnostic? PendingLocation { get; set; }
 
   /// <summary>Gets or sets the formatting overrides for the owning project.</summary>
   internal CodeFormattingOptions? ProjectFormatting
@@ -349,6 +345,15 @@ public class EditorViewModel : ViewModelBase, IDisposable
       Document.Replace(0, Document.TextLength, formatted);
   }
 
+  /// <summary>Requests a caret move even if the same diagnostic is activated twice.</summary>
+  /// <param name="item">The selected compiler message.</param>
+  internal void NavigateTo(CompilerDiagnostic item)
+  {
+    PendingLocation = item;
+    CaretLine = item.Line;
+    RaisePropertyChanged(nameof(PendingLocation));
+  }
+
   /// <summary>Creates a command that delegates to the currently attached editor.</summary>
   /// <param name="canExecute">The predicate that determines command availability.</param>
   /// <param name="execute">The action to run against the editor.</param>
@@ -398,6 +403,9 @@ public class EditorViewModel : ViewModelBase, IDisposable
   /// <param name="e">The event data.</param>
   private void OnTextChanged(object? sender, EventArgs e)
   {
+    if (Diagnostics.Count > 0)
+      Diagnostics = [];
+
     _breakpoints.RemoveAll(anchor => anchor.IsDeleted);
     BreakpointRevision++;
     _executableLines = null;

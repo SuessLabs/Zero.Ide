@@ -19,14 +19,14 @@ public sealed class CompilerService(AddinHost addins) : ICompilerService
   public async Task<CompilerResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst)
   {
     var result = await Provider(sourcePath).BuildAsync(compilerPath, sourcePath, configuration, cleanFirst);
-    return new CompilerResult(result.ExitCode, result.Output, result.OutputPath);
+    return new CompilerResult(result.ExitCode, result.Output, result.OutputPath) { Diagnostics = result.Diagnostics };
   }
 
   /// <inheritdoc />
   public async Task<CompilerResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions options)
   {
     var result = await Provider(sourcePath).BuildAsync(compilerPath, sourcePath, configuration, cleanFirst, options);
-    return new CompilerResult(result.ExitCode, result.Output, result.OutputPath);
+    return new CompilerResult(result.ExitCode, result.Output, result.OutputPath) { Diagnostics = result.Diagnostics };
   }
 
   /// <inheritdoc />
@@ -36,6 +36,14 @@ public sealed class CompilerService(AddinHost addins) : ICompilerService
   /// <inheritdoc />
   public void Clean(string sourcePath, string configuration, ProjectBuildOptions options) =>
     Provider(sourcePath).Clean(sourcePath, configuration, options);
+
+  /// <inheritdoc cref="ICompilerProvider.BuildWithProgressAsync"/>
+  internal async Task<CompilerResult> BuildWithProgressAsync(string compilerPath, string sourcePath, string configuration,
+    bool cleanFirst, ProjectBuildOptions? options, CompilerBuildContext context)
+  {
+    var result = await Provider(sourcePath).BuildWithProgressAsync(compilerPath, sourcePath, configuration, cleanFirst, options, context);
+    return new CompilerResult(result.ExitCode, result.Output, result.OutputPath) { Diagnostics = result.Diagnostics };
+  }
 
   /// <summary>Resolves the compiler for a saved source file.</summary>
   /// <param name="sourcePath">Local source file selected for the operation.</param>

@@ -93,6 +93,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     // Wire-up menu/toolbar commands
     // -----------------------------
 
+    ErrorList = new ErrorListViewModel(OpenDiagnosticAsync);
+
     // File Menu Commands
     CmdNew = CreateCommand(NewFileAsync);
 
@@ -137,10 +139,12 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       CleanAsync,
       () => HasBuildTarget && _compilerService is not null)
       .ObservesProperty(() => HasBuildTarget);
-    CmdBuildOutput = CreateCommand(
-      () => _dialogs.ShowMessageAsync("Build output", BuildOutput),
-      () => !string.IsNullOrEmpty(BuildOutput))
-      .ObservesProperty(() => BuildOutput);
+    CmdBuildOutput = new DelegateCommand(ShowOutput);
+
+    CmdErrorList = new DelegateCommand(ShowErrors);
+    CmdCancelBuild = new DelegateCommand(CancelBuild, () => _buildCancellation is { IsCancellationRequested: false });
+    CmdNextDiagnostic = new DelegateCommand(async () => await ErrorList.NavigateAsync(1));
+    CmdPreviousDiagnostic = new DelegateCommand(async () => await ErrorList.NavigateAsync(-1));
 
     // Tools Menu Commands
     CmdOptions = new DelegateCommand<string?>(
@@ -227,6 +231,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     // Subscriptions to IDE events
     _debugStateSubscription = events?.Subscribe<DebugStateChangedEvent>(OnDebugStateChangedEventAsync);
     _buildStatusSubscription = events?.Subscribe<BuildStatusChangedEvent>(OnBuildStatusChangedEventAsync);
+    _diagnosticsSubscription = events?.Subscribe<BuildCompletedEvent>(OnBuildCompletedAsync);
     _programStateSubscription = events?.Subscribe<ProgramStateChangedEvent>(OnProgramStateChangedEventAsync);
   }
 
@@ -252,8 +257,12 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   /// <summary>Gets the available build configuration names.</summary>
   public IReadOnlyList<string> BuildConfigurations { get; private set; } = BuildConstants.Configurations;
 
-  /// <summary>Gets the output from the latest build or run.</summary>
-  public string BuildOutput { get => _buildOutput; private set => SetProperty(ref _buildOutput, value); }
+  /// <summary>Gets or sets the output from the latest build or run.</summary>
+  public string BuildOutput
+  {
+    get => _buildOutput;
+    private set { if (SetProperty(ref _buildOutput, value)) Output.Text = value; }
+  }
 
   /// <summary>Gets the current build and run state.</summary>
   public EditorBuildState BuildState
@@ -377,18 +386,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public bool IsBuilding => BuildState == EditorBuildState.Building;
 
   /// <summary>Gets a value indicating whether an operation is currently in progress.</summary>
-  public bool IsBusy
-  {
-    get => _isBusy;
-    private set => SetProperty(ref _isBusy, value);
-  }
+  public bool IsBusy { get => _isBusy; private set => SetProperty(ref _isBusy, value); }
 
   /// <summary>Gets whether an update check or installation is in progress.</summary>
-  public bool IsCheckingForUpdates
-  {
-    get => _isCheckingForUpdates;
-    private set => SetProperty(ref _isCheckingForUpdates, value);
-  }
+  public bool IsCheckingForUpdates { get => _isCheckingForUpdates; private set => SetProperty(ref _isCheckingForUpdates, value); }
 
   /// <summary>Gets whether the Cool Slate theme is selected.</summary>
   public bool IsCoolSlateTheme => _settings?.Ide.Theme == IdeTheme.CoolSlate;
@@ -412,11 +413,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public SolutionExplorerViewModel SolutionExplorer { get; }
 
   /// <summary>Gets the current shell status message.</summary>
-  public string Status
-  {
-    get => _status;
-    private set => SetProperty(ref _status, value);
-  }
+  public string Status { get => _status; private set => SetProperty(ref _status, value); }
 
   /// <summary>Gets the window title including the active document name.</summary>
   public string Title => ActiveDocument is { } document ? $"{document.DisplayTitle} — Zero IDE" : "Zero IDE";
@@ -441,7 +438,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   /// <summary>Gets the language binding for the current build target.</summary>
   private IProjectBinding? TargetBinding =>
-        Workspaces.Bindings.Compiler(_startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath() ?? ActiveDocument?.Editor.FileName);
+    Workspaces.Bindings.Compiler(_startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath() ?? ActiveDocument?.Editor.FileName);
 
   /// <summary>Makes a text tab the active editor.</summary>
   /// <param name="document">The document affected by the operation.</param>
@@ -466,6 +463,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       return true;
     }
 
+    // TODO: Inform user that an operation (debugging) is in progress and must be stopped before closing the IDE.
     if (IsBusy)
       return false;
 
@@ -593,6 +591,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     document.Editor.PropertyChanged += OnEditorDebugPropertyChanged;
 
     Documents.Add(document);
+    ApplyDiagnostics(document);
     DockFactory.AddDocument(document);
   }
 
@@ -639,6 +638,18 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
       var target = TargetBinding ?? Workspaces.Bindings.DefaultBinding;
 
+      using var cancellation = new System.Threading.CancellationTokenSource();
+      var timer = new System.Diagnostics.Stopwatch();
+      var pending = new System.Text.StringBuilder();
+
+      /// <summary>Appends a line of text to the <see cref="pending"/> build output buffer.</summary>
+      void WriteLine(string line)
+      {
+        lock (pending)
+          pending.AppendLine(line);
+      }
+
+      // Reports a build failure to the user and IDE output.
       var request = new EditorExecutionRequest(
         CompilerPath(target),
         configuration,
@@ -655,20 +666,58 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
           return document.File?.TryGetLocalPath()
             ?? throw new InvalidOperationException("Building requires a saved local file.");
         }, StartDebuggerAsync: LaunchDebuggerAsync, ProjectOptions: options)
-      { OptionsKey = target.OptionsKey, ResolveCompilerPath = CompilerPath };
+      {
+        OptionsKey = target.OptionsKey,
+        ResolveCompilerPath = CompilerPath,
+        BuildContext = new CompilerBuildContext(WriteLine, cancellation.Token),
+      };
 
+      using var flush = Avalonia.Threading.DispatcherTimer.Run(() =>
+      {
+        if (_buildCancellation != cancellation)
+          return true;
+
+        lock (pending)
+        {
+          if (pending.Length != 0)
+          {
+            BuildOutput += Environment.NewLine + pending.ToString().TrimEnd();
+            pending.Clear();
+          }
+        }
+
+        return true;
+      }, TimeSpan.FromMilliseconds(100));
+
+      // Execute the build request and handle progress updates.
       var outcome = await _executionCoordinator!.ExecuteAsync(request, update =>
       {
         if (update.Stage == BuildExecutionStage.Build)
         {
+          timer.Start();
+
+          _buildCancellation = cancellation;
+          CmdCancelBuild.RaiseCanExecuteChanged();
+          _diagnosticsId = update.ExecutionId;
+
+          SetDiagnostics([]);
+          ShowOutput();
           PublishBuildState(EditorBuildState.Building);
+
           BuildOutput = Status = $"Building {(project is null ? editor!.FileName : Path.GetFileName(project.Path))} ({configuration})";
         }
         else if (update.Stage == BuildExecutionStage.Built)
         {
+          _buildCancellation = null;
+          CmdCancelBuild.RaiseCanExecuteChanged();
+          timer.Stop();
+
+          if (_events is null)
+            DisplayDiagnostics(update.Compilation!);
+
           PublishBuildState(EditorBuildState.Idle);
-          BuildOutput = update.Compilation!.Output + Environment.NewLine + $"Compiler exit code: {update.Compilation.ExitCode}";
-          Status = $"Build succeeded: {update.Compilation.OutputPath}";
+          BuildOutput = FormatOutput(update.Compilation!, timer.Elapsed);
+          Status = $"Build succeeded: {update.Compilation!.OutputPath}";
         }
         else if (update.Stage == BuildExecutionStage.Completed && mode == BuildExecutionMode.Run)
         {
@@ -677,18 +726,25 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
       });
 
-      if (outcome.Stage == BuildExecutionStage.Failed)
+      if (outcome.Stage == BuildExecutionStage.Canceled && cancellation.IsCancellationRequested)
+      {
+        PublishBuildState(EditorBuildState.Idle);
+        Status = "Build canceled";
+        BuildOutput += Environment.NewLine + Status;
+      }
+      else if (outcome.Stage == BuildExecutionStage.Failed)
       {
         if (outcome.Error is { } error)
         {
-          await ReportBuildFailureAsync(error);
+          ReportBuildFailure(error);
         }
         else
         {
           PublishBuildState(EditorBuildState.Failed);
           Status = "Build failed";
-          BuildOutput = outcome.Compilation!.Output + Environment.NewLine + $"Compiler exit code: {outcome.Compilation.ExitCode}";
-          await _dialogs.ShowMessageAsync("Build failure", BuildOutput);
+          BuildOutput = FormatOutput(outcome.Compilation!, timer.Elapsed);
+          if (_events is null)
+            DisplayDiagnostics(outcome.Compilation!);
         }
       }
       else if (outcome.Stage == BuildExecutionStage.RunFailed)
@@ -701,7 +757,12 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
     catch (Exception ex)
     {
-      await ReportBuildFailureAsync(ex);
+      ReportBuildFailure(ex);
+    }
+    finally
+    {
+      _buildCancellation = null;
+      CmdCancelBuild.RaiseCanExecuteChanged();
     }
   }
 
@@ -820,11 +881,13 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         _compilerService!.Clean(sourcePath, BuildConfiguration);
 
       PublishBuildState(EditorBuildState.Idle);
+      _diagnosticsId = Guid.Empty;
+      SetDiagnostics([]);
       BuildOutput = Status = $"Cleaned {Path.GetFileName(sourcePath)} ({BuildConfiguration})";
     }
     catch (Exception ex)
     {
-      await ReportBuildFailureAsync(ex);
+      ReportBuildFailure(ex);
     }
   }
 
@@ -1088,14 +1151,15 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
   /// <summary>Reports an exception raised while building the target.</summary>
   /// <param name="exception">The failure to report.</param>
-  /// <returns>A task that completes when the build error has been reported.</returns>
-  private async Task ReportBuildFailureAsync(Exception exception)
+  private void ReportBuildFailure(Exception exception)
   {
     PublishBuildState(EditorBuildState.Failed);
     Status = "Build failed";
     BuildOutput = exception.Message;
 
-    await _dialogs.ShowMessageAsync("Build failure", BuildOutput);
+    _diagnosticsId = Guid.Empty;
+    SetDiagnostics([new CompilerDiagnostic(DiagnosticSeverity.Error, exception.Message)]);
+    ShowErrors();
   }
 
   /// <summary>Saves pending changes in open documents.</summary>

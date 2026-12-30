@@ -1039,16 +1039,23 @@ public partial class MainWindowViewModel
   {
     var documents = new List<EditorDocument>();
 
+    // Collect any open documents that belong to the workspace being closed.
     foreach (var document in Documents)
       if (document.File?.TryGetLocalPath() is { } path && ContainsWorkspaceFile(root, path))
         documents.Add(document);
 
+    // Prompt for unsaved changes and close the documents if confirmed.
     if (!await ConfirmAndCloseDocumentsAsync(documents, _properties.ToArray()))
       return false;
 
+    // Clear the workspace state
+    _diagnosticsId = Guid.Empty;
+    SetDiagnostics([]);
+    BuildOutput = string.Empty;
     SolutionExplorer.ClearWorkspace();
     SetStartupProject(null, manifestOpen: false);
 
+    // Raise the workspace closed event after the workspace state has been cleared.
     _events?.Publish(new WorkspaceClosedEvent());
 
     return true;

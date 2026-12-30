@@ -28,6 +28,9 @@ public sealed record EditorExecutionRequest(
   /// <summary>Gets the settings section for compiler validation before the document is saved.</summary>
   internal string? OptionsKey { get; init; }
 
+  /// <summary>Gets the optional output and cancellation hooks for this attempt.</summary>
+  internal CompilerBuildContext? BuildContext { get; init; }
+
   /// <summary>Resolves the compiler again if Save As changed the file type.</summary>
   internal Func<IProjectBinding, string>? ResolveCompilerPath { get; init; }
 }

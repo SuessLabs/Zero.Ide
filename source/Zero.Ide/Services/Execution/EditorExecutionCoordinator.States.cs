@@ -10,7 +10,7 @@ namespace Zero.Ide.Services.Execution;
 /// <summary>Defines the private state types used by the execution graph.</summary>
 public sealed partial class EditorExecutionCoordinator
 {
-  /// <summary>2a. Alternate terminal path: reports cancellation when the save step returns no source path, without compiling or launching.</summary>
+  /// <summary>2a/4a. Reports a canceled save or compilation and prevents launch.</summary>
   /// <param name="run">The current workflow's saved source, results, callbacks, and notification context.</param>
   private sealed class CanceledState(ExecutionRun run) : ExecutionState(run);
 

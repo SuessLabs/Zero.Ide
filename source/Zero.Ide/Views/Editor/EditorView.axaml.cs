@@ -54,6 +54,7 @@ public partial class EditorView : UserControl
     Editor.TextArea.LeftMargins.Insert(1, _changeMargin);
     Editor.TextArea.TextView.VisualLinesChanged += (_, _) => _changeMargin.InvalidateVisual();
     Editor.TextArea.TextView.BackgroundRenderers.Add(new ExecutionLineRenderer(() => _viewModel));
+    Editor.TextArea.TextView.BackgroundRenderers.Add(new DiagnosticRenderer(() => _viewModel));
     Editor.TextArea.Caret.PositionChanged += (_, _) =>
     {
       _viewModel?.CaretLine = Editor.TextArea.Caret.Line;
@@ -140,6 +141,33 @@ public partial class EditorView : UserControl
 
     ApplySettings();
     UpdateHighlighting();
+    RevealLocation();
+  }
+
+  /// <summary>Waits for the selected dock tab to bind its document before scrolling.</summary>
+  private void RevealLocation()
+  {
+    if (_viewModel?.PendingLocation is not { } item)
+      return;
+
+    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+      if (_editorActions is null || _viewModel?.PendingLocation != item || Editor.Document != _viewModel.Document)
+        return;
+
+      _viewModel.PendingLocation = null;
+      if (item.Line <= 0 || item.Line > Editor.Document.LineCount)
+        return;
+
+      var line = Editor.Document.GetLineByNumber(item.Line);
+      Editor.CaretOffset = line.Offset + System.Math.Clamp(item.Column - 1, 0, line.Length);
+      Editor.ScrollToLine(item.Line);
+      Editor.TextArea.Caret.BringCaretToView();
+      if (TopLevel.GetTopLevel(this) is Window window)
+        window.Activate();
+
+      Editor.TextArea.Focus();
+    }, Avalonia.Threading.DispatcherPriority.Loaded);
   }
 
   /// <summary>Refreshes the editor when bound document state changes.</summary>
@@ -147,6 +175,12 @@ public partial class EditorView : UserControl
   /// <param name="e">The property changed event data.</param>
   private void OnDocumentChanged(object? sender, PropertyChangedEventArgs e)
   {
+    if (e.PropertyName == nameof(EditorViewModel.PendingLocation))
+      RevealLocation();
+
+    if (e.PropertyName == nameof(EditorViewModel.Diagnostics))
+      Editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
+
     if (e.PropertyName is nameof(EditorViewModel.Breakpoints) or nameof(EditorViewModel.ExecutionLine))
     {
       _debugMargin.InvalidateVisual();

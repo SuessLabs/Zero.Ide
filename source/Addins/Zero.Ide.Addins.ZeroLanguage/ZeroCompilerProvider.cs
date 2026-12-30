@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Zero.Compilation;
 using Zero.Dbg;
@@ -15,8 +16,8 @@ namespace Zero.Ide.Addins.ZeroLanguage;
 /// <summary>Builds ZASM with the configured Zero CLI and manages its executable and debug map artifacts.</summary>
 public sealed class ZeroCompilerProvider : ICompilerProvider
 {
-  private const string LegacyBinaryExtension = ".bin";
   public const string OutputDirectoryName = ".zeroide";
+  private const string LegacyBinaryExtension = ".bin";
   private const string StagingExtension = ".building";
 
   /// <inheritdoc />
@@ -24,7 +25,12 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
     BuildAsync(compilerPath, sourcePath, configuration, cleanFirst, null);
 
   /// <inheritdoc />
-  public async Task<CompilerProviderResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions? options)
+  public Task<CompilerProviderResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions? options) =>
+    BuildWithProgressAsync(compilerPath, sourcePath, configuration, cleanFirst, options, new CompilerBuildContext());
+
+  /// <inheritdoc />
+  public async Task<CompilerProviderResult> BuildWithProgressAsync(string compilerPath, string sourcePath, string configuration,
+    bool cleanFirst, ProjectBuildOptions? options, CompilerBuildContext context)
   {
     if (string.IsNullOrWhiteSpace(compilerPath) ||
         !Path.IsPathFullyQualified(compilerPath) ||
@@ -80,12 +86,8 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
       using var process = Process.Start(startInfo)
         ?? throw new InvalidOperationException("The Zero compiler could not be started.");
 
-      var standardOutput = process.StandardOutput.ReadToEndAsync();
-      var standardError = process.StandardError.ReadToEndAsync();
-
-      await Task.WhenAll(standardOutput, standardError, process.WaitForExitAsync());
-
-      var output = (await standardOutput) + Environment.NewLine + (await standardError);
+      var (standardOutput, standardError) = await context.CaptureAsync(process);
+      var output = standardOutput + standardError;
       var exitCode = process.ExitCode;
       var outputPath = outputBasePath;
 
@@ -113,7 +115,10 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
         output = output.Replace(stagingPath, outputPath, StringComparison.Ordinal);
       }
 
-      return new CompilerProviderResult(exitCode, output.Trim(), outputPath);
+      return new CompilerProviderResult(exitCode, output.Trim(), outputPath)
+      {
+        Diagnostics = ParseDiagnostics(output, sourcePath, entryPath, exitCode),
+      };
     }
     finally
     {
@@ -163,8 +168,52 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
       OutputDirectoryName,
       configuration,
       Path.GetFileName(sourcePath),
-      folder ?? "",
+      folder ?? string.Empty,
       name ?? Path.GetFileNameWithoutExtension(sourcePath));
+  }
+
+  /// <summary>Reads original source locations from Zero CLI messages, excluding temporary entry shims.</summary>
+  /// <param name="output">Combined compiler output.</param>
+  /// <param name="source">Absolute entry source path.</param>
+  /// <param name="shim">Temporary project entry file, if used.</param>
+  /// <param name="exitCode">Process result used for unstructured failures.</param>
+  private static List<CompilerDiagnostic> ParseDiagnostics(string output, string source, string? shim, int exitCode)
+  {
+    var items = new List<CompilerDiagnostic>();
+    using var reader = new StringReader(output);
+    while (reader.ReadLine() is { } text)
+    {
+      var match = Regex.Match(
+        text,
+        @"^(?:(?:Assembly|Unexpected) )?(error|warning):\s*(?:(?:(.+)\((\d+)(?:,(\d+))?\)|Line (\d+)):\s*)?(.+)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+      if (!match.Success)
+        continue;
+
+      // TODO: Document the fields groups
+      var fields = match.Groups;
+
+      var severity = fields[1].Value.Equals("warning", StringComparison.OrdinalIgnoreCase)
+        ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error;
+
+      int.TryParse(fields[3].Success ? fields[3].Value : fields[5].Value, out var line);
+      int.TryParse(fields[4].Value, out var column);
+
+      var path = fields[2].Success ? Path.GetFullPath(fields[2].Value, Path.GetDirectoryName(source)!) : source;
+      if (path == shim)
+      {
+        path = source;
+        line = column = 0;
+      }
+
+      items.Add(new CompilerDiagnostic(severity, fields[6].Value, path, line, column));
+    }
+
+    if (exitCode != 0 && !items.Exists(item => item.Severity == DiagnosticSeverity.Error))
+      items.Add(new CompilerDiagnostic(DiagnosticSeverity.Error, string.IsNullOrWhiteSpace(output) ? $"Compiler exited with code {exitCode}." : output.Trim(), source));
+
+    return items;
   }
 
   private static void RemoveArtifacts(string outputBasePath)

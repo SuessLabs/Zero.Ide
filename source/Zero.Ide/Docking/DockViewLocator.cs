@@ -4,8 +4,10 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Zero.Ide.Addins;
+using Zero.Ide.ViewModels;
 using Zero.Ide.ViewModels.Debugging;
 using Zero.Ide.ViewModels.Workspace;
+using Zero.Ide.Views;
 using Zero.Ide.Views.Addins;
 using Zero.Ide.Views.Debugging;
 using Zero.Ide.Views.Editor;
@@ -33,6 +35,7 @@ public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTe
     // Dock can supply the previous tab's view, even when it belongs to a different template.
     Control? view = data switch
     {
+      ErrorListViewModel => existing as ErrorListView ?? new ErrorListView(),
       EditorDocument => existing as EditorView ?? new EditorView(addins),
       ProjectPropertiesDocument => existing as ProjectPropertiesView ?? new ProjectPropertiesView(),
       DebuggerViewModel => existing as DebuggerView ?? new DebuggerView(),
@@ -53,5 +56,5 @@ public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTe
   /// <param name="data">The candidate document or tool model.</param>
   /// <returns>True if the locator can build a view for the model.</returns>
   public bool Match(object? data) =>
-    data is EditorDocument or ProjectPropertiesDocument or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument or WelcomePageDocument;
+    data is ErrorListViewModel or EditorDocument or ProjectPropertiesDocument or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument or WelcomePageDocument;
 }

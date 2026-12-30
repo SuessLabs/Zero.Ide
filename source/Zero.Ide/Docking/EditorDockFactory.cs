@@ -25,9 +25,11 @@ public sealed class EditorDockFactory : Factory
   private readonly MainWindowViewModel _owner;
 
   private bool _applicationClosing;
+  private ToolDock? _bottomDock;
   private DocumentDock _documents = null!;
   private ToolDock? _leftDock;
   private ProportionalDock _main = null!;
+  private ProportionalDock _vertical = null!;
 
   /// <summary>Configures docking and close behavior for the shell.</summary>
   /// <param name="owner">The shell that manages documents, commands, and save prompts.</param>
@@ -62,20 +64,6 @@ public sealed class EditorDockFactory : Factory
 
   /// <summary>Marks application shutdown as approved so floating windows can close without repeated prompts.</summary>
   public void ApproveApplicationClose() => _applicationClosing = true;
-
-  /// <summary>Opens a project properties tab or focuses it in its current dock.</summary>
-  /// <param name="document">The properties document for the selected project.</param>
-  internal void ShowProperties(ProjectPropertiesDocument document)
-  {
-    if (document.Owner is null)
-      AddDockable(_documents, document);
-
-    SetActiveDockable(document);
-    if (document.Owner is IDock dock)
-      SetFocusedDockable(dock, document);
-
-    _owner.ActivateReadOnlyDocument(document);
-  }
 
   /// <summary>Requests closure of all document tabs in the same dock.</summary>
   /// <param name="dockable">The item identifying the target dock.</param>
@@ -190,9 +178,17 @@ public sealed class EditorDockFactory : Factory
     _main.VisibleDockables.Add(new ProportionalDockSplitter());
     _main.VisibleDockables.Add(debuggerDock);
 
-    root.VisibleDockables = CreateList<IDockable>(_main);
-    root.DefaultDockable = _main;
-    root.ActiveDockable = _main;
+    _vertical = new ProportionalDock
+    {
+      Id = "Workbench",
+      IsCollapsable = false,
+      Orientation = Orientation.Vertical,
+      VisibleDockables = CreateList<IDockable>(_main),
+    };
+
+    root.VisibleDockables = CreateList<IDockable>(_vertical);
+    root.DefaultDockable = _vertical;
+    root.ActiveDockable = _vertical;
 
     return root;
   }
@@ -202,13 +198,16 @@ public sealed class EditorDockFactory : Factory
   public override void OnActiveDockableChanged(IDockable? dockable)
   {
     base.OnActiveDockableChanged(dockable);
+
     if (dockable is EditorDocument document)
     {
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
     }
     else if (dockable is AddinDiffDocument or WelcomePageDocument or ProjectPropertiesDocument)
+    {
       _owner.ActivateReadOnlyDocument(dockable);
+    }
   }
 
   /// <summary>Updates the shell and floating editor title when focus changes.</summary>
@@ -222,7 +221,9 @@ public sealed class EditorDockFactory : Factory
       UpdateWindowTitle(document);
     }
     else if (dockable is AddinDiffDocument or WelcomePageDocument or ProjectPropertiesDocument)
+    {
       _owner.ActivateReadOnlyDocument(dockable);
+    }
   }
 
   /// <summary>Defers closure while the shell confirms unsaved editor and project changes.</summary>
@@ -235,11 +236,14 @@ public sealed class EditorDockFactory : Factory
 
     var documents = new List<EditorDocument>();
     var properties = new List<ProjectPropertiesDocument>();
+
     foreach (var item in Descendants(window.Layout))
+    {
       if (item is EditorDocument document)
         documents.Add(document);
       else if (item is ProjectPropertiesDocument page)
         properties.Add(page);
+    }
 
     if (documents.Count == 0 && properties.Count == 0)
       return base.OnWindowClosing(window);
@@ -392,6 +396,55 @@ public sealed class EditorDockFactory : Factory
       SetFocusedDockable(dock, panel);
   }
 
+  /// <summary>Opens build tools together at the bottom, respecting tabs that the user moved.</summary>
+  /// <param name="tool">Output or Error List to select.</param>
+  internal void ShowBuildTool(IDockable tool)
+  {
+    if (tool.Owner is IRootDock root && root.HiddenDockables?.Contains(tool) == true)
+      RestoreDockable(tool);
+
+    if (tool.Owner is IDock existing && existing.VisibleDockables?.Contains(tool) == true)
+    {
+      SetActiveDockable(tool);
+      return;
+    }
+
+    if (_bottomDock is null || !_vertical.VisibleDockables!.Contains(_bottomDock))
+    {
+      _bottomDock = new ToolDock
+      {
+        Id = "BuildDock",
+        Alignment = Alignment.Bottom,
+        Proportion = 0.28,
+        VisibleDockables = CreateList<IDockable>(),
+      };
+
+      AddDockable(_vertical, new ProportionalDockSplitter());
+      AddDockable(_vertical, _bottomDock);
+    }
+
+    if (_owner.ErrorList.Owner is null || tool == _owner.ErrorList)
+      AddDockable(_bottomDock, _owner.ErrorList);
+    if (_owner.Output.Owner is null || tool == _owner.Output)
+      AddDockable(_bottomDock, _owner.Output);
+
+    SetActiveDockable(tool);
+  }
+
+  /// <summary>Opens a project properties tab or focuses it in its current dock.</summary>
+  /// <param name="document">The properties document for the selected project.</param>
+  internal void ShowProperties(ProjectPropertiesDocument document)
+  {
+    if (document.Owner is null)
+      AddDockable(_documents, document);
+
+    SetActiveDockable(document);
+    if (document.Owner is IDock dock)
+      SetFocusedDockable(dock, document);
+
+    _owner.ActivateReadOnlyDocument(document);
+  }
+
   /// <summary>Opens the Welcome Page or activates its existing tab.</summary>
   /// <param name="createPage">Creates the page content if a new tab is needed.</param>
   /// <param name="getNewsProvider">Supplies the optional news provider for a new tab.</param>
@@ -526,11 +579,16 @@ public sealed class EditorDockFactory : Factory
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.SaveAll, Command = _owner.CmdSaveAll });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CloseDocument, Command = _owner.CmdCloseDocument });
 
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.NextDiagnostic, Command = _owner.CmdNextDiagnostic });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.PreviousDiagnostic, Command = _owner.CmdPreviousDiagnostic });
+
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuild, Command = _owner.CmdBuild });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileRebuild, Command = _owner.CmdRebuild });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuildAndRun, Command = _owner.CmdStart });
 
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepOver, Command = _owner.CmdDebugStepOver });
+    ////window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepInto, Command = _owner.CmdDebugStepInto });    // F11
+    ////window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepOut, Command = _owner.CmdDebugStepOut });      // F12
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugToggleBreakpoint, Command = _owner.CmdToggleBreakpoint });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStopDebugging, Command = _owner.CmdDebugStop });
 

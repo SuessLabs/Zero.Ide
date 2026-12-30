@@ -111,16 +111,31 @@ public sealed partial class EditorExecutionCoordinator
 
           break;
 
+        /// <summary>Invokes the compiler and reports progress to the IDE and subscribers.</summary>
         case BuildExecutionStage.Build:
           // Notify of Build Started
           events?.Publish(new BuildStartedEvent(_executionId, _sourcePath!, _configuration, request.Mode, request.CleanFirst));
 
           try
           {
-            _compilation = request.ProjectOptions is { } options
-              ? await compiler.BuildAsync(_compilerPath, _sourcePath!, _configuration, request.CleanFirst,
-                request.Mode == BuildExecutionMode.Debug ? options with { DebugSymbols = true } : options)
-              : await compiler.BuildAsync(_compilerPath, _sourcePath!, _configuration, request.CleanFirst);
+            var options = request.ProjectOptions;
+            if (request.Mode == BuildExecutionMode.Debug && options != null)
+              options = options with { DebugSymbols = true };
+
+            if (compiler is CompilerService service && request.BuildContext is { } context)
+              _compilation = await service.BuildWithProgressAsync(_compilerPath, _sourcePath!, _configuration, request.CleanFirst, options, context);
+            else
+              _compilation = options is null
+                ? await compiler.BuildAsync(_compilerPath, _sourcePath!, _configuration, request.CleanFirst)
+                : await compiler.BuildAsync(_compilerPath, _sourcePath!, _configuration, request.CleanFirst, options);
+
+            request.BuildContext?.CancellationToken.ThrowIfCancellationRequested();
+          }
+          catch (OperationCanceledException) when (request.BuildContext?.CancellationToken.IsCancellationRequested == true)
+          {
+            _compilation = null;
+            events?.Publish(new BuildCompletedEvent(_executionId, _sourcePath!, _configuration, request.Mode, request.CleanFirst, null, "Build canceled."));
+            return Result.Failure;
           }
           catch (Exception ex)
           {
@@ -136,21 +151,31 @@ public sealed partial class EditorExecutionCoordinator
           EventNotify(BuildExecutionStage.Built);
           break;
 
+        /// <summary>Launches the compiled program, installer or debugger.</summary>
         case BuildExecutionStage.Launch:
           if (request.Mode == BuildExecutionMode.Debug)
+          {
             await (request.StartDebuggerAsync
               ?? throw new InvalidOperationException("The debugger is unavailable."))(_compilation!.OutputPath, _sourcePath!);
+          }
           else if (request.ProjectOptions is { } launch && (launch.Arguments.Length != 0 || launch.WorkingDirectory != null || launch.EnvironmentVariables.Count > 0))
           {
             var installer = _binding!.RunsInstaller;
             var directory = launch.WorkingDirectory ?? Path.GetDirectoryName(installer ? _compilation!.OutputPath : _sourcePath!)!;
-            (runner ?? throw new InvalidOperationException("The program runner is unavailable.")).RunConfigured(_compilation!.OutputPath, directory, installer, launch);
+            (runner ?? throw new InvalidOperationException("The program runner is unavailable."))
+              .RunConfigured(_compilation!.OutputPath, directory, installer, launch);
           }
           else if (_binding!.RunsInstaller)
-            (runner ?? throw new InvalidOperationException("The installer runner is unavailable.")).RunInstaller(
-              _compilation!.OutputPath, Path.GetDirectoryName(_compilation.OutputPath)!);
+          {
+            (runner ?? throw new InvalidOperationException("The installer runner is unavailable."))
+              .RunInstaller(_compilation!.OutputPath, Path.GetDirectoryName(_compilation.OutputPath)!);
+          }
           else
-            (runner ?? throw new InvalidOperationException("The program runner is unavailable.")).Run(_compilation!.OutputPath, Path.GetDirectoryName(_sourcePath)!);
+          {
+            (runner ?? throw new InvalidOperationException("The program runner is unavailable."))
+              .Run(_compilation!.OutputPath, Path.GetDirectoryName(_sourcePath)!);
+          }
+
           break;
       }
 
@@ -161,7 +186,7 @@ public sealed partial class EditorExecutionCoordinator
     /// <param name="stage">The entered stage or progress notification to report to the UI and subscribers.</param>
     private void EventNotify(BuildExecutionStage stage)
     {
-      Update = new EditorExecutionUpdate(stage, _compilation, Error);
+      Update = new EditorExecutionUpdate(stage, _compilation, Error) { ExecutionId = _executionId };
       report(Update);
 
       // Inform system of a build execution-state change

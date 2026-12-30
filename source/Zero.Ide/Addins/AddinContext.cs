@@ -78,14 +78,22 @@ internal sealed class AddinContext(MainWindowViewModel shell, IIdeEventService e
   /// <returns>A token that detaches the callback and skips already queued UI updates.</returns>
   public IDisposable SubscribeToBuilds(Action<IdeBuildCompletedEvent> handler) =>
     SubscribeOnUiThread<BuildCompletedEvent>(build =>
-      handler(new IdeBuildCompletedEvent(build.ExecutionId, build.SourcePath, build.Configuration,
-        build.Succeeded, build.ErrorMessage ?? build.Compilation?.Output ?? string.Empty)));
+      handler(new IdeBuildCompletedEvent(
+        build.ExecutionId,
+        build.SourcePath,
+        build.Configuration,
+        build.Succeeded,
+        build.ErrorMessage ?? build.Compilation?.Output ?? string.Empty)
+      {
+        Diagnostics = build.Compilation?.Diagnostics ?? []
+      }));
 
   /// <inheritdoc />
   public IDisposable SubscribeToWorkspaceChanges(Action handler)
   {
     var opened = SubscribeOnUiThread<WorkspaceOpenedEvent>(_ => handler());
     var closed = SubscribeOnUiThread<WorkspaceClosedEvent>(_ => handler());
+
     return new UiSubscription(() =>
     {
       opened.Dispose();
