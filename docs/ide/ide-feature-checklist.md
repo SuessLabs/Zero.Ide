@@ -35,8 +35,8 @@ The comparison includes bundled add-ins. VS Code entries reflect the desktop ins
 | Integrated terminal | Varies by version | ✅ | ✅ | ❌ |
 | Test Explorer | ✅ | ✅ | ✅ Test UI¹ | ❌ |
 | Custom keyboard shortcuts | ✅ | ✅ | ✅ | ❌ |
-| Saved window layouts | ✅ | ✅ | ✅ | ❌ |
-| Document recovery | ✅ | ✅ | ✅ | ❌ |
+| Saved window layouts | ✅ | ✅ | ✅ | ✅ |
+| Document recovery | ✅ | ✅ | ✅ | ✅ |
 | Project build dependencies | ✅ | ✅ | 🟡 Task ordering | ❌ |
 
 ¹ VS Code includes [Test Explorer](https://code.visualstudio.com/docs/debugtest/testing). Testing extensions supply discovery and execution for specific frameworks.
@@ -82,10 +82,12 @@ Workspace text searches skip binary files and unopened files larger than 16 MiB.
 ### 3. Workspace reliability
 
 * [x] Prompt to save unsaved changes when closing or switching workspaces.
-* [ ] Restore tabs, cursor positions, scroll positions and the active build configuration.
-* [ ] Restore dock layouts and expanded Solution Explorer nodes.
-* [ ] Detect external edits and warn before overwriting changes.
-* [ ] Recover unsaved documents after a crash.
+* [x] Restore tabs, cursor positions, scroll positions and the active build configuration.
+* [x] Restore dock layouts and expanded Solution Explorer nodes.
+* [x] Detect external edits and warn before overwriting changes.
+* [x] Recover unsaved documents after a crash.
+
+See [Workspace sessions and recovery](ide-cached-files.md#workspace-sessions-and-recovery) for storage locations and conflict handling.
 
 ### 4. Code intelligence
 

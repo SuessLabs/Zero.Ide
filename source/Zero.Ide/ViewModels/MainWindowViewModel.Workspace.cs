@@ -549,6 +549,7 @@ public partial class MainWindowViewModel
     path = Path.GetFullPath(path);
     // Validate the destination before prompting. Refreshing the same manifest keeps its tabs.
     var workspace = await Task.Run(() => Workspaces.Load(path));
+    var reopening = SolutionExplorer.Roots.Count == 0 || WorkspaceToReplace(path) != null;
 
     if (WorkspaceToReplace(path) is { } current && !await TryCloseWorkspaceAsync(current))
       return false;
@@ -556,6 +557,8 @@ public partial class MainWindowViewModel
     ShowManifest(path, workspace);
     DockFactory.CloseWelcomePage();
     Status = $"Opened {Path.GetFileName(path)}";
+    if (reopening)
+      await RestoreWorkspaceAsync(workspace.Root);
     return true;
   }
 
@@ -615,6 +618,7 @@ public partial class MainWindowViewModel
     if (!Directory.Exists(path))
       throw new DirectoryNotFoundException($"The workspace folder is unavailable: {path}");
 
+    var reopening = SolutionExplorer.Roots.Count == 0 || WorkspaceToReplace(path) != null;
     if (WorkspaceToReplace(path) is { } current)
     {
       if (!await TryCloseWorkspaceAsync(current))
@@ -631,6 +635,8 @@ public partial class MainWindowViewModel
 
     _events?.Publish(new WorkspaceOpenedEvent(path));
     Status = $"Opened {path}";
+    if (reopening)
+      await RestoreWorkspaceAsync(SolutionExplorer.Roots[0]);
   }
 
   /// <summary>Gets a local solution path from the save picker.</summary>
@@ -1044,9 +1050,12 @@ public partial class MainWindowViewModel
       if (document.File?.TryGetLocalPath() is { } path && ContainsWorkspaceFile(root, path))
         documents.Add(document);
 
+    var session = CaptureWorkspace();
     // Prompt for unsaved changes and close the documents if confirmed.
     if (!await ConfirmAndCloseDocumentsAsync(documents, _properties.ToArray()))
       return false;
+
+    await SaveCheckpointAsync(session, CaptureRecovery());
 
     // Clear the workspace state
     _diagnosticsId = Guid.Empty;

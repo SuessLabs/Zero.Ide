@@ -10,6 +10,7 @@ using Zero.Ide.Extensibility.Formatting;
 using Zero.Ide.Models;
 using Zero.Ide.Services;
 using Zero.Ide.Services.Editor;
+using Zero.Ide.Services.Workspace;
 
 namespace Zero.Ide.ViewModels.Editor;
 
@@ -18,6 +19,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
 {
   private readonly List<TextAnchor> _breakpoints = [];
   private readonly ISettingsService? _settingsService;
+
   private IReadOnlyList<CompilerDiagnostic> _diagnostics = [];
   private TextDocument _document = new();
   private IEditorActions? _editorActions;
@@ -26,6 +28,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
   private string _fileName = "Untitled";
   private bool _isDebugReadOnly;
   private string? _localFilePath;
+  private bool _missingBaseline;
   private CodeFormattingOptions? _projectFormatting;
   private int _revision;
   private string _savedText = string.Empty;
@@ -90,7 +93,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
   public bool IsDebugReadOnly { get => _isDebugReadOnly; set => SetProperty(ref _isDebugReadOnly, value); }
 
   /// <summary>Gets whether the buffer differs from its saved text.</summary>
-  public bool IsModified => Text != _savedText;
+  public bool IsModified => _missingBaseline || Text != _savedText;
 
   // A new document must start with a fresh undo history.
   /// <summary>Gets the revision incremented when a new text buffer is loaded.</summary>
@@ -133,8 +136,12 @@ public class EditorViewModel : ViewModelBase, IDisposable
     }
   }
 
+  internal int CaretColumn { get; set; } = 1;
+
   /// <summary>Gets the current build markers for this source file.</summary>
   internal IReadOnlyList<CompilerDiagnostic> Diagnostics { get => _diagnostics; set => SetProperty(ref _diagnostics, value); }
+
+  internal double HorizontalOffset { get; set; }
 
   /// <summary>Gets or sets the local path used by language services.</summary>
   internal string? LocalFilePath { get => _localFilePath; set => SetProperty(ref _localFilePath, value); }
@@ -144,6 +151,8 @@ public class EditorViewModel : ViewModelBase, IDisposable
 
   /// <summary>Gets the requested position until the docked view has loaded.</summary>
   internal (int Line, int Column, int Length)? PendingLocation { get; set; }
+
+  internal EditorPosition Position => new(CaretLine, CaretColumn, HorizontalOffset, VerticalOffset);
 
   /// <summary>Gets or sets the formatting overrides for the owning project.</summary>
   internal CodeFormattingOptions? ProjectFormatting
@@ -169,6 +178,8 @@ public class EditorViewModel : ViewModelBase, IDisposable
 
   /// <summary>Gets the service providing editor preferences.</summary>
   internal ISettingsService? SettingsService => _settingsService;
+
+  internal double VerticalOffset { get; set; }
 
   /// <summary>Connects commands to the attached editor control.</summary>
   /// <param name="actions">The actions exposed by the editor control.</param>
@@ -234,6 +245,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
     _executableLines = null;
     ExecutionLine = 0;
 
+    _missingBaseline = false;
     OpenedText = _savedText = text;
 
     _document.TextChanged -= OnTextChanged;
@@ -257,6 +269,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
   /// <param name="savedText">The text written to storage.</param>
   public void MarkSaved(string fileName, string savedText)
   {
+    _missingBaseline = false;
     _savedText = savedText;
     FileName = fileName;
 
@@ -358,7 +371,26 @@ public class EditorViewModel : ViewModelBase, IDisposable
   {
     PendingLocation = (line, Math.Max(1, column), length);
     CaretLine = line;
+    CaretColumn = Math.Max(1, column);
     RaisePropertyChanged(nameof(PendingLocation));
+  }
+
+  /// <summary>Protects a deleted file or a detached recovery copy even when its buffer is empty.</summary>
+  internal void RequireSave()
+  {
+    _missingBaseline = true;
+    RaisePropertyChanged(nameof(IsModified));
+  }
+
+  /// <summary>Clamps saved positions to the current text after an external edit or session restore.</summary>
+  /// <param name="position">Caret and viewport captured from the previous document view.</param>
+  internal void RestorePosition(EditorPosition position)
+  {
+    CaretLine = Math.Clamp(position.Line, 1, Document.LineCount);
+    CaretColumn = Math.Clamp(position.Column, 1, Document.GetLineByNumber(CaretLine).Length + 1);
+    HorizontalOffset = Math.Max(0, position.Horizontal);
+    VerticalOffset = Math.Max(0, position.Vertical);
+    RaisePropertyChanged(nameof(Position));
   }
 
   /// <summary>Creates a command that delegates to the currently attached editor.</summary>

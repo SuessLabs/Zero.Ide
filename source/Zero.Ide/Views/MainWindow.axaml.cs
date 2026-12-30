@@ -22,6 +22,11 @@ public partial class MainWindow : Window
   {
     InitializeComponent();
     Closing += OnClosingAsync;
+    Activated += async (_, _) =>
+    {
+      if (DataContext is MainWindowViewModel shell)
+        await shell.CheckExternalChangesAsync(force: true);
+    };
 #if DEBUG
     this.AttachDevTools();
 #endif
@@ -67,6 +72,7 @@ public partial class MainWindow : Window
       if (!IsVisible || DataContext is not MainWindowViewModel viewModel)
         return;
 
+      await viewModel.StartSessionAsync();
       if (!string.IsNullOrWhiteSpace(path))
         await viewModel.OpenWorkspaceFileAsync(path);
 

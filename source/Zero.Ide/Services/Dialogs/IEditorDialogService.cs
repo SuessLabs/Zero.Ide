@@ -26,6 +26,15 @@ public interface IEditorDialogService
   /// <returns>True only when the user confirms deletion of the entire folder.</returns>
   Task<bool> ConfirmDeleteFolderAsync(string path, bool hasUnsavedChanges);
 
+  /// <summary>Offers to recover, discard or defer an abandoned set of edits.</summary>
+  /// <param name="files">Names of unsaved documents in the journal.</param>
+  /// <returns>True to recover, false to discard or null to defer.</returns>
+  Task<bool?> ConfirmRecoveryAsync(string files);
+
+  /// <summary>Asks whether to replace a dirty buffer with its new disk version.</summary>
+  /// <param name="path">Full path of the conflicting file.</param>
+  Task<bool> ConfirmReloadAsync(string path);
+
   /// <summary>Asks how to handle unsaved edits before continuing.</summary>
   /// <param name="fileName">Document name displayed in the prompt.</param>
   /// <returns>The user's save, discard or cancel decision.</returns>

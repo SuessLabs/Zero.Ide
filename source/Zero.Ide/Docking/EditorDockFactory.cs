@@ -18,7 +18,7 @@ using Zero.Ide.ViewModels;
 namespace Zero.Ide.Docking;
 
 /// <summary>Coordinates document tabs, tool panes, and floating windows with the IDE shell.</summary>
-public sealed class EditorDockFactory : Factory
+public sealed partial class EditorDockFactory : Factory
 {
   private readonly HashSet<IDockWindow> _approvedWindows = [];
   private readonly HashSet<IDockWindow> _closingWindows = [];

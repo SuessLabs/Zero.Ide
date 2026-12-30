@@ -40,6 +40,14 @@
               MinWidth="80"
               Command="{Binding CmdDiscard}"
               IsVisible="{Binding IsSaveConfirmation}" />
+      <Button Content="{Binding AcceptLabel}"
+              MinWidth="80"
+              Command="{Binding CmdSave}"
+              IsVisible="{Binding IsFileAction}" />
+      <Button Content="{Binding DeclineLabel}"
+              MinWidth="80"
+              Command="{Binding CmdDiscard}"
+              IsVisible="{Binding IsFileAction}" />
       <Button Content="Cancel"
               MinWidth="80"
               Command="{Binding CmdCancel}"
