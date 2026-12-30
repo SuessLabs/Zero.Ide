@@ -144,32 +144,6 @@ public partial class EditorView : UserControl
     RevealLocation();
   }
 
-  /// <summary>Waits for the selected dock tab to bind its document before scrolling.</summary>
-  private void RevealLocation()
-  {
-    if (_viewModel?.PendingLocation is not { } item)
-      return;
-
-    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-    {
-      if (_editorActions is null || _viewModel?.PendingLocation != item || Editor.Document != _viewModel.Document)
-        return;
-
-      _viewModel.PendingLocation = null;
-      if (item.Line <= 0 || item.Line > Editor.Document.LineCount)
-        return;
-
-      var line = Editor.Document.GetLineByNumber(item.Line);
-      Editor.CaretOffset = line.Offset + System.Math.Clamp(item.Column - 1, 0, line.Length);
-      Editor.ScrollToLine(item.Line);
-      Editor.TextArea.Caret.BringCaretToView();
-      if (TopLevel.GetTopLevel(this) is Window window)
-        window.Activate();
-
-      Editor.TextArea.Focus();
-    }, Avalonia.Threading.DispatcherPriority.Loaded);
-  }
-
   /// <summary>Refreshes the editor when bound document state changes.</summary>
   /// <param name="sender">The event source.</param>
   /// <param name="e">The property changed event data.</param>
@@ -215,6 +189,35 @@ public partial class EditorView : UserControl
     Editor.CaretOffset = 0;
     Editor.ScrollTo(1, 1, AvaloniaEdit.Rendering.VisualYPosition.LineTop, 0, 0);
     Editor.TextArea.Focus();
+  }
+
+  /// <summary>Waits for the selected dock tab to bind its document before scrolling.</summary>
+  private void RevealLocation()
+  {
+    if (_viewModel?.PendingLocation is not { } item)
+      return;
+
+    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+      if (_editorActions is null || _viewModel is null || _viewModel.PendingLocation != item || Editor.Document != _viewModel.Document)
+        return;
+
+      _viewModel.PendingLocation = null;
+      if (item.Line <= 0 || item.Line > Editor.Document.LineCount)
+        return;
+
+      var line = Editor.Document.GetLineByNumber(item.Line);
+      var offset = line.Offset + System.Math.Clamp(item.Column - 1, 0, line.Length);
+
+      Editor.Select(offset, System.Math.Min(item.Length, Editor.Document.TextLength - offset));
+      Editor.ScrollToLine(item.Line);
+      Editor.TextArea.Caret.BringCaretToView();
+
+      if (TopLevel.GetTopLevel(this) is Window window)
+        window.Activate();
+
+      Editor.TextArea.Focus();
+    }, Avalonia.Threading.DispatcherPriority.Loaded);
   }
 
   /// <summary>Selects syntax highlighting for the current file and theme.</summary>

@@ -40,6 +40,12 @@ public sealed class EditorDockFactory : Factory
     HideDocumentsOnClose = false;
     HideToolsOnClose = true;
     DockableHidden += (_, e) => (e.Dockable as AddinTreePanel)?.NotifyHidden();
+    DockableHidden += (_, e) =>
+    {
+      if (e.Dockable == _owner.Search)
+        _owner.Search.Stop();
+    };
+
     DefaultHostWindowLocator = CreateHostWindow;
   }
 
@@ -396,9 +402,9 @@ public sealed class EditorDockFactory : Factory
       SetFocusedDockable(dock, panel);
   }
 
-  /// <summary>Opens build tools together at the bottom, respecting tabs that the user moved.</summary>
-  /// <param name="tool">Output or Error List to select.</param>
-  internal void ShowBuildTool(IDockable tool)
+  /// <summary>Opens workbench tools together at the bottom, respecting tabs that the user moved.</summary>
+  /// <param name="tool">Output, Error List or Find Results to select.</param>
+  internal void ShowBottomTool(IDockable tool)
   {
     if (tool.Owner is IRootDock root && root.HiddenDockables?.Contains(tool) == true)
       RestoreDockable(tool);
@@ -425,8 +431,12 @@ public sealed class EditorDockFactory : Factory
 
     if (_owner.ErrorList.Owner is null || tool == _owner.ErrorList)
       AddDockable(_bottomDock, _owner.ErrorList);
+
     if (_owner.Output.Owner is null || tool == _owner.Output)
       AddDockable(_bottomDock, _owner.Output);
+
+    if (tool == _owner.FindResults)
+      AddDockable(_bottomDock, tool);
 
     SetActiveDockable(tool);
   }
@@ -443,6 +453,35 @@ public sealed class EditorDockFactory : Factory
       SetFocusedDockable(dock, document);
 
     _owner.ActivateReadOnlyDocument(document);
+  }
+
+  /// <summary>Floats the search tool initially and reuses its chosen dock on subsequent invocations.</summary>
+  internal void ShowSearch()
+  {
+    var tool = _owner.Search;
+    if (tool.Owner is IRootDock root && root.HiddenDockables?.Contains(tool) == true)
+      RestoreDockable(tool);
+
+    if (tool.Owner is not IDock dock || dock.VisibleDockables?.Contains(tool) != true)
+    {
+      AddDockable(_documents, tool);
+      FloatDockable(tool);
+
+      if (FindRoot(tool, _ => true)?.Window?.Host is HostWindow created)
+      {
+        created.Width = 520;
+        created.Height = 405;
+      }
+    }
+
+    SetActiveDockable(tool);
+    if (FindRoot(tool, _ => true)?.Window?.Host is HostWindow host)
+    {
+      if (!host.IsVisible)
+        host.Show();
+
+      host.Activate();
+    }
   }
 
   /// <summary>Opens the Welcome Page or activates its existing tab.</summary>
@@ -570,6 +609,14 @@ public sealed class EditorDockFactory : Factory
   private HostWindow CreateHostWindow()
   {
     var window = new HostWindow();
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.Find, Command = _owner.Search.CmdFind });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.Replace, Command = _owner.Search.CmdReplace });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.FindInFiles, Command = _owner.Search.CmdFindInFiles });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.ReplaceInFiles, Command = _owner.Search.CmdReplaceInFiles });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.FindNext, Command = _owner.Search.CmdFindNext });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.FindPrevious, Command = _owner.Search.CmdFindPrevious });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.GoToLine, Command = _owner.Search.CmdGoToLine });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.GoToFile, Command = _owner.Search.CmdGoToFile });
 
     // Native floating windows have a separate input route from MainWindow.
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.NewFile, Command = _owner.CmdNew });

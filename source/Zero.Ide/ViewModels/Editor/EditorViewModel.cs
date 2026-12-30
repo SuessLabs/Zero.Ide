@@ -143,7 +143,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
   internal string OpenedText { get; private set; } = string.Empty;
 
   /// <summary>Gets the requested position until the docked view has loaded.</summary>
-  internal CompilerDiagnostic? PendingLocation { get; set; }
+  internal (int Line, int Column, int Length)? PendingLocation { get; set; }
 
   /// <summary>Gets or sets the formatting overrides for the owning project.</summary>
   internal CodeFormattingOptions? ProjectFormatting
@@ -161,6 +161,11 @@ public class EditorViewModel : ViewModelBase, IDisposable
 
   /// <summary>Gets the last saved text used for change detection.</summary>
   internal string SavedText => _savedText;
+
+  /// <summary>Gets the current editor selection or the pending search result.</summary>
+  internal (int Start, int Length) Selection => PendingLocation is { } location
+    ? (Document.GetOffset(location.Line, location.Column), location.Length)
+    : _editorActions?.Selection ?? default;
 
   /// <summary>Gets the service providing editor preferences.</summary>
   internal ISettingsService? SettingsService => _settingsService;
@@ -345,12 +350,14 @@ public class EditorViewModel : ViewModelBase, IDisposable
       Document.Replace(0, Document.TextLength, formatted);
   }
 
-  /// <summary>Requests a caret move even if the same diagnostic is activated twice.</summary>
-  /// <param name="item">The selected compiler message.</param>
-  internal void NavigateTo(CompilerDiagnostic item)
+  /// <summary>Requests a caret move or a selection when the editor becomes visible.</summary>
+  /// <param name="line">One-based line.</param>
+  /// <param name="column">One-based column.</param>
+  /// <param name="length">Number of characters to select.</param>
+  internal void NavigateTo(int line, int column = 1, int length = 0)
   {
-    PendingLocation = item;
-    CaretLine = item.Line;
+    PendingLocation = (line, Math.Max(1, column), length);
+    CaretLine = line;
     RaisePropertyChanged(nameof(PendingLocation));
   }
 
@@ -403,6 +410,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
   /// <param name="e">The event data.</param>
   private void OnTextChanged(object? sender, EventArgs e)
   {
+    PendingLocation = null;
     if (Diagnostics.Count > 0)
       Diagnostics = [];
 
