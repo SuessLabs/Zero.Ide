@@ -26,6 +26,7 @@ public sealed class EditorDockFactory : Factory
 
   private bool _applicationClosing;
   private ToolDock? _bottomDock;
+  private ToolDock _debuggerDock = null!;
   private DocumentDock _documents = null!;
   private ToolDock? _leftDock;
   private ProportionalDock _main = null!;
@@ -172,17 +173,11 @@ public sealed class EditorDockFactory : Factory
     root.Id = "Root";
     root.IsCollapsable = false;
 
-    var debuggerDock = new ToolDock
-    {
-      Id = "DebuggerDock",
-      Alignment = Alignment.Right,
-      Proportion = 0.34,
-      ActiveDockable = _owner.Debugger,
-      VisibleDockables = CreateList<IDockable>(_owner.Debugger),
-    };
-
+    _debuggerDock = CreateDebuggerDock();
+    _debuggerDock.VisibleDockables!.Add(_owner.Debugger);
+    _debuggerDock.ActiveDockable = _owner.Debugger;
     _main.VisibleDockables.Add(new ProportionalDockSplitter());
-    _main.VisibleDockables.Add(debuggerDock);
+    _main.VisibleDockables.Add(_debuggerDock);
 
     _vertical = new ProportionalDock
     {
@@ -272,16 +267,29 @@ public sealed class EditorDockFactory : Factory
     var root = FindRoot(debugger, _ => true);
     var hidden = root?.HiddenDockables?.Contains(debugger) == true;
 
-    if (visible && hidden)
+    if (visible)
     {
-      RestoreDockable(debugger);
-      if (debugger.Owner is IDock dock)
-        dock.ActiveDockable = debugger;
+      var dock = RestoreToolDock(debugger);
+      if (dock == null)
+      {
+        if (_main.VisibleDockables?.Contains(_debuggerDock) != true)
+        {
+          _debuggerDock = CreateDebuggerDock();
+          AddDockable(_main, new ProportionalDockSplitter());
+          AddDockable(_main, _debuggerDock);
+        }
 
-      if (root?.Window?.Host is HostWindow host)
-        host.Show();
+        AddDockable(_debuggerDock, debugger);
+        SetActiveDockable(debugger);
+      }
+      else if (hidden)
+      {
+        dock.ActiveDockable = debugger;
+        if (root?.Window?.Host is HostWindow host)
+          host.Show();
+      }
     }
-    else if (!visible && !hidden)
+    else if (!hidden)
     {
       var owner = debugger.Owner as IDock;
       HideDockable(debugger);
@@ -391,10 +399,7 @@ public sealed class EditorDockFactory : Factory
   /// <param name="panel">The host-owned panel for the add-in.</param>
   internal void ShowAddinPanel(AddinTextPanel panel)
   {
-    if (panel.Owner is IRootDock root && root.HiddenDockables?.Contains(panel) == true)
-      RestoreDockable(panel);
-
-    if (panel.Owner is not IDock owner || owner.VisibleDockables?.Contains(panel) != true)
+    if (RestoreToolDock(panel) == null)
       AddDockable(EnsureLeftDock(), panel);
 
     SetActiveDockable(panel);
@@ -406,10 +411,7 @@ public sealed class EditorDockFactory : Factory
   /// <param name="tool">Output, Error List or Find Results to select.</param>
   internal void ShowBottomTool(IDockable tool)
   {
-    if (tool.Owner is IRootDock root && root.HiddenDockables?.Contains(tool) == true)
-      RestoreDockable(tool);
-
-    if (tool.Owner is IDock existing && existing.VisibleDockables?.Contains(tool) == true)
+    if (RestoreToolDock(tool) != null)
     {
       SetActiveDockable(tool);
       return;
@@ -459,18 +461,7 @@ public sealed class EditorDockFactory : Factory
   internal void ShowSearch()
   {
     var tool = _owner.Search;
-    if (tool.Owner is IRootDock root && root.HiddenDockables?.Contains(tool) == true)
-      RestoreDockable(tool);
-
-    // Closing the native window can leave the tool in a detached dock's visible list.
-    if (tool.Owner is IDock previous && previous.VisibleDockables?.Contains(tool) == true)
-    {
-      var layout = FindRoot(tool, _ => true);
-      if (layout != _owner.Layout && layout?.Window?.Host is null)
-        RemoveDockable(tool, false);
-    }
-
-    if (tool.Owner is not IDock dock || dock.VisibleDockables?.Contains(tool) != true)
+    if (RestoreToolDock(tool) == null)
     {
       AddDockable(_documents, tool);
       FloatDockable(tool);
@@ -612,6 +603,16 @@ public sealed class EditorDockFactory : Factory
     }
   }
 
+  /// <summary>Creates the debugger's default dock for the initial layout or after its floating host closes.</summary>
+  /// <returns>An empty tool dock aligned to the right of the editor.</returns>
+  private ToolDock CreateDebuggerDock() => new()
+  {
+    Id = "DebuggerDock",
+    Alignment = Alignment.Right,
+    Proportion = 0.34,
+    VisibleDockables = CreateList<IDockable>(),
+  };
+
   /// <summary>Creates a floating window with the shell's editor, build, and debugging shortcuts.</summary>
   /// <returns>The configured host window.</returns>
   private HostWindow CreateHostWindow()
@@ -678,6 +679,26 @@ public sealed class EditorDockFactory : Factory
       if (item is WelcomePageDocument page)
         return page;
 
+    return null;
+  }
+
+  /// <summary>Restores a hidden tool and detaches it from any floating layout whose native window closed.</summary>
+  /// <param name="tool">The tool requested by the workbench.</param>
+  /// <returns>The live dock containing the tool, or null when the caller must place it again.</returns>
+  private IDock? RestoreToolDock(IDockable tool)
+  {
+    if (tool.Owner is IRootDock root && root.HiddenDockables?.Contains(tool) == true)
+      RestoreDockable(tool);
+
+    if (tool.Owner is not IDock dock || dock.VisibleDockables?.Contains(tool) != true)
+      return null;
+
+    // Closing a native host can leave its tools in the detached dock's visible list.
+    var layout = FindRoot(tool, _ => true);
+    if (layout == _owner.Layout || layout?.Window?.Host != null)
+      return dock;
+
+    RemoveDockable(tool, false);
     return null;
   }
 }
