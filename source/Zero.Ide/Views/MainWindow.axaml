@@ -43,6 +43,8 @@
   </Window.Styles>
 
   <Window.KeyBindings>
+    <KeyBinding Command="{Binding CmdNextDiagnostic}" Gesture="{x:Static shortcuts:EditorKeyGestures.NextDiagnostic}" />
+    <KeyBinding Command="{Binding CmdPreviousDiagnostic}" Gesture="{x:Static shortcuts:EditorKeyGestures.PreviousDiagnostic}" />
     <KeyBinding Command="{Binding CmdNew}" Gesture="{x:Static shortcuts:EditorKeyGestures.NewFile}" />
     <KeyBinding Command="{Binding CmdOpen}" Gesture="{x:Static shortcuts:EditorKeyGestures.OpenFile}" />
     <KeyBinding Command="{Binding CmdSave}" Gesture="{x:Static shortcuts:EditorKeyGestures.Save}" />
@@ -159,6 +161,8 @@
 
       <!-- View Menu -->
       <MenuItem Header="_View">
+        <MenuItem Command="{Binding CmdErrorList}" Header="_Error List" />
+        <MenuItem Command="{Binding CmdBuildOutput}" Header="_Output" />
         <MenuItem Command="{Binding CmdShowSolutionExplorer}" Header="_Solutions Explorer" />
         <MenuItem x:Name="WelcomePageMenuItem"
                   Click="OnWelcomePageClick"
@@ -193,7 +197,8 @@
                   InputGesture="Ctrl+Shift+B" />
         <MenuItem Command="{Binding CmdClean}" Header="_Clean" />
         <Separator />
-        <MenuItem Command="{Binding CmdBuildOutput}" Header="Build _Output..." />
+        <MenuItem Command="{Binding CmdCancelBuild}" Header="Cancel Build" />
+        <MenuItem Command="{Binding CmdBuildOutput}" Header="Build _Output" />
       </MenuItem>
 
       <!-- Tools Menu -->

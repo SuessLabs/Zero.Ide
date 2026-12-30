@@ -10,7 +10,7 @@ namespace Zero.Ide.Services.Execution;
 /// <summary>Defines the private state types used by the execution graph.</summary>
 public sealed partial class EditorExecutionCoordinator
 {
-  /// <summary>2a. Alternate terminal path: reports cancellation when the save step returns no source path, without compiling or launching.</summary>
+  /// <summary>2a/4a. Reports a canceled save or compilation and prevents launch.</summary>
   /// <param name="run">The current workflow's saved source, results, callbacks, and notification context.</param>
   private sealed class CanceledState(ExecutionRun run) : ExecutionState(run);
 
@@ -24,12 +24,12 @@ public sealed partial class EditorExecutionCoordinator
 
   /// <summary>Shared base for steps 1–6 and alternate exits; runs state actions on the caller's UI context and routes exceptions to error transitions.</summary>
   /// <param name="run">The current workflow's stage executor, results, and captured synchronization context.</param>
-  private abstract class ExecutionState(ExecutionRun run) : IState<BuildExecutionStage>
+  private abstract class ExecutionState(ExecutionRun run) : IState<BuildExecutionStateId>
   {
     /// <summary>Executes the entered stage and selects its next transition, capturing exceptions as workflow errors.</summary>
     /// <param name="context">The state-machine context identifying the entered stage and accepting the next transition result.</param>
     /// <returns>A task that completes when the stage action and transition selection finish.</returns>
-    public async Task OnEnter(Context<BuildExecutionStage> context)
+    public async Task OnEnter(Context<BuildExecutionStateId> context)
     {
       try
       {
@@ -45,12 +45,12 @@ public sealed partial class EditorExecutionCoordinator
     /// <summary>Completes the pre-entry hook without additional work.</summary>
     /// <param name="context">The state-machine context for the stage about to be entered.</param>
     /// <returns>An already completed task.</returns>
-    public Task OnEntering(Context<BuildExecutionStage> context) => Task.CompletedTask;
+    public Task OnEntering(Context<BuildExecutionStateId> context) => Task.CompletedTask;
 
     /// <summary>Completes the exit hook without additional work.</summary>
     /// <param name="context">The state-machine context for the stage being exited.</param>
     /// <returns>An already completed task.</returns>
-    public Task OnExit(Context<BuildExecutionStage> context) => Task.CompletedTask;
+    public Task OnExit(Context<BuildExecutionStateId> context) => Task.CompletedTask;
   }
 
   /// <summary>1–5, alternate terminal path. Reports validation, save, compilation, or debugger-startup failure instead of continuing to subsequent steps.</summary>

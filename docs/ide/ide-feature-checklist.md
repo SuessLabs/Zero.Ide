@@ -28,7 +28,7 @@ The comparison includes bundled add-ins. VS Code entries reflect the desktop ins
 | Git integration | ✅ | ✅ | ✅ | 🟡 |
 | Add-in support and management | ✅ | ✅ | ✅ | ✅ |
 | Themes and update checks | ✅ | ✅ | ✅ | ✅ |
-| Error List and docked Output | ✅ | ✅ | ✅ Problems and Output | ❌ |
+| Error List and docked Output | ✅ | ✅ | ✅ Problems and Output | ✅ |
 | Find in Files | ✅ | ✅ | ✅ | ❌ |
 | Go To Definition and Find All References | ✅ | ✅ | ✅ | ❌ |
 | Code folding and refactoring | ✅ | ✅ | ✅ | ❌ |
@@ -45,7 +45,7 @@ The comparison includes bundled add-ins. VS Code entries reflect the desktop ins
 
 VS Code can [chain build tasks](https://code.visualstudio.com/docs/debugtest/tasks#_compound-tasks), and [C# Dev Kit](https://code.visualstudio.com/docs/csharp/project-management) adds Solution Explorer for .NET projects. Zero IDE ships with a project model for Zero. Opening a `.zero` solution gives F5 the startup project and its configured include directories without requiring a separate launch task.
 
-A useful next milestone is to build referenced projects in dependency order and let developers jump from a compiler diagnostic to the exact line in an included file. Both features should use the same project settings as F5.
+The Error List opens compiler-reported locations in included files. A useful next milestone is to build referenced projects in dependency order using the same project settings as F5.
 
 ## Zero IDE roadmap
 
@@ -53,14 +53,14 @@ Checked items record existing functionality. Open items describe proposed work.
 
 ### 1. Build diagnostics
 
-* [x] Show build status and compiler output in a dialog.
-* [ ] Add structured diagnostics to compiler results, including severity, code, message, file, line and column.
-* [ ] Stream build logs to a docked Output window.
-* [ ] Add a filterable [Error List](https://learn.microsoft.com/en-us/visualstudio/ide/error-list-window).
-* [ ] Jump to the source location on double-click, including files referenced through includes.
-* [ ] Underline errors in the editor and clear stale diagnostics after a successful rebuild.
-* [ ] Navigate diagnostics with F8 and Shift+F8.
-* [ ] Support build cancellation and report elapsed time.
+* [x] Show the build status in the toolbar and compiler output in a dockable tab.
+* [x] Add structured diagnostics to compiler results, including severity, code, message, file, line and column.
+* [x] Stream build logs to a docked Output window.
+* [x] Add a filterable [Error List](https://learn.microsoft.com/en-us/visualstudio/ide/error-list-window).
+* [x] Jump to the source location on double-click, including files referenced through includes.
+* [x] Underline errors in the editor and clear stale diagnostics after a successful rebuild.
+* [x] Navigate diagnostics with F8 and Shift+F8.
+* [x] Support build cancellation and report elapsed time.
 
 ### 2. Search
 

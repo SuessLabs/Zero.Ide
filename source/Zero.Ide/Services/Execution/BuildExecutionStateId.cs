@@ -4,7 +4,8 @@
 namespace Zero.Ide.Services.Execution;
 
 /// <summary>Build execution state machine states.</summary>
-public enum BuildExecutionStage
+// TODO: Rename to "BuildExecutionState" or "BuildExecutionStateId" to as it's a state machine's state.
+public enum BuildExecutionStateId
 {
   /// <summary>Check the initial compiler path and configuration.</summary>
   ValidateCompiler,
@@ -27,7 +28,7 @@ public enum BuildExecutionStage
   /// <summary>Report successful completion of the requested workflow.</summary>
   Completed,
 
-  /// <summary>Report that saving was canceled before compilation.</summary>
+  /// <summary>Report that saving or compilation was canceled before launch.</summary>
   Canceled,
 
   /// <summary>Report a validation, save, compilation or debugger launch failure.</summary>

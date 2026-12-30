@@ -13,8 +13,8 @@ State labels follow the [private state classes](../../source/Zero.Ide/Services/E
 The [per-request execution code](../../source/Zero.Ide/Services/Execution/EditorExecutionCoordinator.ExecutionRun.cs)
 performs the numbered steps and publishes progress.
 Blue **Success** edges continue the workflow. Red **Error** edges report a
-failure. The amber **Failure** edge from `SaveSourceState` means the user
-canceled saving; no compilation or launch follows. Black circles mark entry and
+failure. Amber **Failure** edges from `SaveSourceState` and `CompileState` mean
+the user canceled saving or compilation. Neither path launches the program. Black circles mark entry and
 terminal exits. Each request ends at one terminal state; terminals do not execute
 in sequence.
 
@@ -59,7 +59,7 @@ It publishes these immutable records from `Zero.Ide.Events`:
 | --- | --- |
 | `ExecutionStateChangedEvent` | A workflow stage is entered, including the `Built` progress notification and terminal outcomes. |
 | `BuildStartedEvent` | Validation and saving succeeded and the compiler is about to run. |
-| `BuildCompletedEvent` | A compiler attempt finishes, fails, or throws, before launching the output. |
+| `BuildCompletedEvent` | A compiler attempt finishes, fails, or is canceled before launch. The Error List reads `Compilation.Diagnostics` for the current execution. |
 | `BuildStatusChangedEvent` | The shell reports compilation, success, failure, clean, or launch-failure status; the toolbar applies it on the UI thread. |
 | `ProgramStateChangedEvent` | An application launched without debugging starts or exits, or exit monitoring fails; `RunId` correlates its lifecycle. |
 | `WorkspaceOpenedEvent` | A folder is selected and its explorer root is initialized; children load lazily. |

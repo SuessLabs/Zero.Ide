@@ -64,7 +64,7 @@ public class IdeEventTests
 
     using var fastSubscription = events.Subscribe<ExecutionStateChangedEvent>(notification =>
     {
-      if (notification.Stage == BuildExecutionStage.Completed)
+      if (notification.Stage == BuildExecutionStateId.Completed)
         completed.TrySetResult();
     });
 
@@ -76,7 +76,7 @@ public class IdeEventTests
         .WaitAsync(TimeSpan.FromSeconds(5));
 
       await Task.WhenAll(blocked.Task, completed.Task).WaitAsync(TimeSpan.FromSeconds(5));
-      Assert.AreEqual(BuildExecutionStage.Completed, outcome.Stage);
+      Assert.AreEqual(BuildExecutionStateId.Completed, outcome.Stage);
       Assert.IsFalse(release.Task.IsCompleted);
     }
     finally

@@ -10,4 +10,8 @@ namespace Zero.Ide.Services.Execution;
 /// <param name="Stage">The current workflow stage or terminal outcome.</param>
 /// <param name="Compilation">The completed compiler result, or null before a result is available.</param>
 /// <param name="Error">The exception captured during workflow execution, or null when no exception occurred.</param>
-public sealed record EditorExecutionUpdate(BuildExecutionStage Stage, CompilerResult? Compilation = null, Exception? Error = null);
+public sealed record EditorExecutionUpdate(BuildExecutionStateId Stage, CompilerResult? Compilation = null, Exception? Error = null)
+{
+  /// <summary>Gets the correlation key for asynchronous compiler notifications.</summary>
+  internal Guid ExecutionId { get; init; }
+}

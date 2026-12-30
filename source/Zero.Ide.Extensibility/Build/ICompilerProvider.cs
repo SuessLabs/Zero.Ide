@@ -27,6 +27,18 @@ public interface ICompilerProvider
   Task<CompilerProviderResult> BuildAsync(string compilerPath, string sourcePath, string configuration, bool cleanFirst, ProjectBuildOptions options) =>
     throw new NotSupportedException("This compiler provider does not support project build options.");
 
+  /// <summary>Builds with live output and cancellation, falling back to the original provider methods.</summary>
+  /// <param name="compilerPath">Configured compiler executable or directory.</param>
+  /// <param name="sourcePath">Absolute startup source path.</param>
+  /// <param name="configuration">Selected build configuration.</param>
+  /// <param name="cleanFirst">Whether to clean existing artifacts.</param>
+  /// <param name="options">Project settings or null for standalone builds.</param>
+  /// <param name="context">Live output and cancellation for this attempt.</param>
+  Task<CompilerProviderResult> BuildWithProgressAsync(string compilerPath, string sourcePath, string configuration,
+    bool cleanFirst, ProjectBuildOptions? options, CompilerBuildContext context) =>
+    options is null ? BuildAsync(compilerPath, sourcePath, configuration, cleanFirst)
+      : BuildAsync(compilerPath, sourcePath, configuration, cleanFirst, options);
+
   /// <summary>Removes the generated artifacts for a source file and configuration.</summary>
   /// <param name="sourcePath">The absolute path to the source file.</param>
   /// <param name="configuration">The configuration whose artifacts should be removed.</param>
