@@ -128,7 +128,7 @@ public class ProjectPropertiesTests
       () => Task.FromResult<string?>(source), (_, _) => Task.CompletedTask, project);
 
     var result = await new EditorExecutionCoordinator(compiler.Object).ExecuteAsync(request, _ => { });
-    Assert.AreEqual(BuildExecutionStage.Completed, result.Stage, result.Error?.ToString());
+    Assert.AreEqual(BuildExecutionStateId.Completed, result.Stage, result.Error?.ToString());
     Assert.IsFalse(project.DebugSymbols);
   }
 

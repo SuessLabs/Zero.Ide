@@ -65,7 +65,7 @@ public class EditorExecutionCoordinatorTests
   {
     var compiler = new Mock<ICompilerService>(MockBehavior.Strict);
     var runner = new Mock<IProgramRunner>(MockBehavior.Strict);
-    var stages = new List<BuildExecutionStage>();
+    var stages = new List<BuildExecutionStateId>();
 
     var result = await new EditorExecutionCoordinator(compiler.Object, runner.Object).ExecuteAsync(
       Request(BuildExecutionMode.Run) with
@@ -73,8 +73,8 @@ public class EditorExecutionCoordinatorTests
         SaveSourceAsync = () => Task.FromResult<string?>(null)
       }, update => stages.Add(update.Stage));
 
-    Assert.AreEqual(BuildExecutionStage.Canceled, result.Stage);
-    Assert.AreSequenceEqual(new[] { BuildExecutionStage.ValidateCompiler, BuildExecutionStage.Save, BuildExecutionStage.Canceled }, stages);
+    Assert.AreEqual(BuildExecutionStateId.Canceled, result.Stage);
+    Assert.AreSequenceEqual(new[] { BuildExecutionStateId.ValidateCompiler, BuildExecutionStateId.Save, BuildExecutionStateId.Canceled }, stages);
 
     compiler.VerifyNoOtherCalls();
     runner.VerifyNoOtherCalls();
@@ -144,7 +144,7 @@ public class EditorExecutionCoordinatorTests
       request = request with { SaveSourceAsync = () => throw new IOException("Disk full") };
 
     var result = await new EditorExecutionCoordinator(compiler.Object, runner.Object).ExecuteAsync(request, _ => { });
-    Assert.AreEqual(BuildExecutionStage.Failed, result.Stage);
+    Assert.AreEqual(BuildExecutionStateId.Failed, result.Stage);
 
     if (failure == "compiler-error")
       Assert.AreSame(compilation, result.Compilation);
@@ -158,9 +158,9 @@ public class EditorExecutionCoordinatorTests
   }
 
   [TestMethod]
-  [DataRow(BuildExecutionMode.Run, BuildExecutionStage.RunFailed)]
-  [DataRow(BuildExecutionMode.Debug, BuildExecutionStage.Failed)]
-  public async Task LaunchFailuresPreserveCompilerOutputAndPermitRetryAsync(BuildExecutionMode mode, BuildExecutionStage expected)
+  [DataRow(BuildExecutionMode.Run, BuildExecutionStateId.RunFailed)]
+  [DataRow(BuildExecutionMode.Debug, BuildExecutionStateId.Failed)]
+  public async Task LaunchFailuresPreserveCompilerOutputAndPermitRetryAsync(BuildExecutionMode mode, BuildExecutionStateId expected)
   {
     var compiler = new Mock<ICompilerService>();
 
@@ -177,7 +177,7 @@ public class EditorExecutionCoordinatorTests
     Assert.AreEqual(expected, result.Stage);
     Assert.AreEqual("compiled successfully", result.Compilation!.Output);
     Assert.IsNotNull(result.Error);
-    Assert.AreEqual(BuildExecutionStage.Completed, (await coordinator.ExecuteAsync(Request(BuildExecutionMode.Build), _ => { })).Stage);
+    Assert.AreEqual(BuildExecutionStateId.Completed, (await coordinator.ExecuteAsync(Request(BuildExecutionMode.Build), _ => { })).Stage);
   }
 
   [TestMethod]
@@ -220,14 +220,14 @@ public class EditorExecutionCoordinatorTests
     var updates = new List<EditorExecutionUpdate>();
     var result = await new EditorExecutionCoordinator(compiler.Object, runner.Object).ExecuteAsync(request, updates.Add);
 
-    Assert.AreEqual(BuildExecutionStage.Completed, result.Stage);
+    Assert.AreEqual(BuildExecutionStateId.Completed, result.Stage);
     Assert.AreSequenceEqual(
       mode == BuildExecutionMode.Build
       ? new[] { "save", "compile" }
       : new[] { "save", "compile", mode == BuildExecutionMode.Run ? "run" : "debug" }, calls);
 
-    Assert.AreEqual(BuildExecutionStage.ValidateCompiler, updates[0].Stage);
-    Assert.IsGreaterThan(updates.FindIndex(update => update.Stage == BuildExecutionStage.Build), updates.FindIndex(update => update.Stage == BuildExecutionStage.Built));
+    Assert.AreEqual(BuildExecutionStateId.ValidateCompiler, updates[0].Stage);
+    Assert.IsGreaterThan(updates.FindIndex(update => update.Stage == BuildExecutionStateId.Build), updates.FindIndex(update => update.Stage == BuildExecutionStateId.Built));
   }
 
   [TestMethod]
@@ -265,8 +265,8 @@ public class EditorExecutionCoordinatorTests
         updates.Add(update);
       });
 
-      Assert.AreEqual(BuildExecutionStage.Completed, result.Stage);
-      Assert.Contains(update => update.Stage == BuildExecutionStage.Launch, updates);
+      Assert.AreEqual(BuildExecutionStateId.Completed, result.Stage);
+      Assert.Contains(update => update.Stage == BuildExecutionStateId.Launch, updates);
 
     });
   }

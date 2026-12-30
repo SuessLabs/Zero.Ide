@@ -49,7 +49,7 @@ public sealed partial class EditorExecutionCoordinator
     public Exception? Error { get; set; }
 
     /// <summary>Gets the last progress update reported for this execution.</summary>
-    public EditorExecutionUpdate Update { get; private set; } = new(BuildExecutionStage.ValidateCompiler);
+    public EditorExecutionUpdate Update { get; private set; } = new(BuildExecutionStateId.ValidateCompiler);
 
     /// <summary>Invokes a stage action on the captured synchronization context when marshaling is required.</summary>
     /// <param name="action">The asynchronous stage operation to invoke.</param>
@@ -73,14 +73,15 @@ public sealed partial class EditorExecutionCoordinator
     /// <summary>Reports the entered stage, performs its workflow operation, and selects the transition result.</summary>
     /// <param name="stage">The workflow stage whose operation should execute.</param>
     /// <returns>The transition result indicating success, compiler failure, or save cancellation.</returns>
-    public async Task<Result> StepAsync(BuildExecutionStage stage)
+    public async Task<Result> StepAsync(BuildExecutionStateId stage)
     {
       // Sent notification of a build execution-state change to the IDE and any subscribers.
       EventNotify(stage);
 
       switch (stage)
       {
-        case BuildExecutionStage.ValidateCompiler:
+        /// <summary>Checks the compiler path and configuration before saving or building.</summary>
+        case BuildExecutionStateId.ValidateCompiler:
           ValidatePath();
 
           if (request.ProjectOptions == null ? !BuildConstants.IsSupportedConfiguration(_configuration) : !BuildConstants.IsValidName(_configuration))
@@ -88,14 +89,16 @@ public sealed partial class EditorExecutionCoordinator
 
           break;
 
-        case BuildExecutionStage.Save:
+        /// <summary>Saves the source file and obtains its local path.</summary>
+        case BuildExecutionStateId.Save:
           _sourcePath = await request.SaveSourceAsync();
           if (_sourcePath is null)
             return Result.Failure;
 
           break;
 
-        case BuildExecutionStage.ValidateSource:
+        /// <summary>Resolves the compiler binding for the saved source file.</summary>
+        case BuildExecutionStateId.ValidateSource:
           if (!Path.IsPathFullyQualified(_sourcePath!))
             throw new InvalidOperationException("Building requires a saved local file.");
 
@@ -112,7 +115,7 @@ public sealed partial class EditorExecutionCoordinator
           break;
 
         /// <summary>Invokes the compiler and reports progress to the IDE and subscribers.</summary>
-        case BuildExecutionStage.Build:
+        case BuildExecutionStateId.Build:
           // Notify of Build Started
           events?.Publish(new BuildStartedEvent(_executionId, _sourcePath!, _configuration, request.Mode, request.CleanFirst));
 
@@ -144,15 +147,18 @@ public sealed partial class EditorExecutionCoordinator
             throw;
           }
 
+          // Notify of a build completion
           events?.Publish(new BuildCompletedEvent(_executionId, _sourcePath!, _configuration, request.Mode, request.CleanFirst, _compilation, null));
           if (!_compilation.Succeeded)
             return Result.Error;
 
-          EventNotify(BuildExecutionStage.Built);
+          // Notify of a successful build
+          EventNotify(BuildExecutionStateId.Built);
+
           break;
 
         /// <summary>Launches the compiled program, installer or debugger.</summary>
-        case BuildExecutionStage.Launch:
+        case BuildExecutionStateId.Launch:
           if (request.Mode == BuildExecutionMode.Debug)
           {
             await (request.StartDebuggerAsync
@@ -184,7 +190,7 @@ public sealed partial class EditorExecutionCoordinator
 
     /// <summary>Reports progress to the caller and publishes the same stage with its execution ID.</summary>
     /// <param name="stage">The entered stage or progress notification to report to the UI and subscribers.</param>
-    private void EventNotify(BuildExecutionStage stage)
+    private void EventNotify(BuildExecutionStateId stage)
     {
       Update = new EditorExecutionUpdate(stage, _compilation, Error) { ExecutionId = _executionId };
       report(Update);

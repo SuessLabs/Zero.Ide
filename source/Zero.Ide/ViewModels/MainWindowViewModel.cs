@@ -692,7 +692,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       // Execute the build request and handle progress updates.
       var outcome = await _executionCoordinator!.ExecuteAsync(request, update =>
       {
-        if (update.Stage == BuildExecutionStage.Build)
+        if (update.Stage == BuildExecutionStateId.Build)
         {
           timer.Start();
 
@@ -706,7 +706,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
           BuildOutput = Status = $"Building {(project is null ? editor!.FileName : Path.GetFileName(project.Path))} ({configuration})";
         }
-        else if (update.Stage == BuildExecutionStage.Built)
+        else if (update.Stage == BuildExecutionStateId.Built)
         {
           _buildCancellation = null;
           CmdCancelBuild.RaiseCanExecuteChanged();
@@ -719,20 +719,20 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
           BuildOutput = FormatOutput(update.Compilation!, timer.Elapsed);
           Status = $"Build succeeded: {update.Compilation!.OutputPath}";
         }
-        else if (update.Stage == BuildExecutionStage.Completed && mode == BuildExecutionMode.Run)
+        else if (update.Stage == BuildExecutionStateId.Completed && mode == BuildExecutionMode.Run)
         {
           Status = $"Started {update.Compilation!.OutputPath}";
           BuildOutput += Environment.NewLine + Status;
         }
       });
 
-      if (outcome.Stage == BuildExecutionStage.Canceled && cancellation.IsCancellationRequested)
+      if (outcome.Stage == BuildExecutionStateId.Canceled && cancellation.IsCancellationRequested)
       {
         PublishBuildState(EditorBuildState.Idle);
         Status = "Build canceled";
         BuildOutput += Environment.NewLine + Status;
       }
-      else if (outcome.Stage == BuildExecutionStage.Failed)
+      else if (outcome.Stage == BuildExecutionStateId.Failed)
       {
         if (outcome.Error is { } error)
         {
@@ -747,7 +747,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
             DisplayDiagnostics(outcome.Compilation!);
         }
       }
-      else if (outcome.Stage == BuildExecutionStage.RunFailed)
+      else if (outcome.Stage == BuildExecutionStateId.RunFailed)
       {
         PublishBuildState(EditorBuildState.RunFailed);
         Status = "Run failed";

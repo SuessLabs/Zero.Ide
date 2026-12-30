@@ -18,7 +18,7 @@ public sealed record ExecutionStateChangedEvent(
   Guid ExecutionId,
   BuildExecutionMode Mode,
   string Configuration,
-  BuildExecutionStage Stage,
+  BuildExecutionStateId Stage,
   string? SourcePath,
   string? ErrorMessage) : IdeEvent;
 

@@ -33,7 +33,7 @@ public sealed partial class EditorExecutionCoordinator(
   /// <exception cref="ArgumentOutOfRangeException">The mode has no registered workflow.</exception>
   public static string ExportStateDiagram(BuildExecutionMode mode) =>
     CreateMachine(mode).ExportUml(
-      initialStateIds: [BuildExecutionStage.ValidateCompiler],
+      initialStateIds: [BuildExecutionStateId.ValidateCompiler],
       includeLegend: false,
       transitionColors: new Dictionary<Result, string>
       {
@@ -45,15 +45,15 @@ public sealed partial class EditorExecutionCoordinator(
       rankLeftToRight: false,
       nodeLabelSelector: stage => stage switch
       {
-        BuildExecutionStage.ValidateCompiler => $"1. {nameof(ValidateCompilerState)}",
-        BuildExecutionStage.Save => $"2. {nameof(SaveSourceState)}",
-        BuildExecutionStage.ValidateSource => $"3. {nameof(ValidateSourceState)}",
-        BuildExecutionStage.Build => $"4. {nameof(CompileState)}",
-        BuildExecutionStage.Launch => $"5. {nameof(LaunchState)}",
-        BuildExecutionStage.Completed => $"6. {nameof(CompletedState)}",
-        BuildExecutionStage.Canceled => $"2a/4a. {nameof(CanceledState)}",
-        BuildExecutionStage.Failed => nameof(FailedState),
-        BuildExecutionStage.RunFailed => $"5a. {nameof(RunFailedState)}",
+        BuildExecutionStateId.ValidateCompiler => $"1. {nameof(ValidateCompilerState)}",
+        BuildExecutionStateId.Save => $"2. {nameof(SaveSourceState)}",
+        BuildExecutionStateId.ValidateSource => $"3. {nameof(ValidateSourceState)}",
+        BuildExecutionStateId.Build => $"4. {nameof(CompileState)}",
+        BuildExecutionStateId.Launch => $"5. {nameof(LaunchState)}",
+        BuildExecutionStateId.Completed => $"6. {nameof(CompletedState)}",
+        BuildExecutionStateId.Canceled => $"2a/4a. {nameof(CanceledState)}",
+        BuildExecutionStateId.Failed => nameof(FailedState),
+        BuildExecutionStateId.RunFailed => $"5a. {nameof(RunFailedState)}",
         _ => stage.ToString(),
       });
 
@@ -72,7 +72,7 @@ public sealed partial class EditorExecutionCoordinator(
       var run = new ExecutionRun(request, compiler, runner, report, SynchronizationContext.Current, events, Workspaces.Bindings);
 
       // Build state instances for each execution stage.
-      var states = new Dictionary<Type, IState<BuildExecutionStage>>
+      var states = new Dictionary<Type, IState<BuildExecutionStateId>>
       {
         [typeof(ValidateCompilerState)] = new ValidateCompilerState(run),
         [typeof(SaveSourceState)] = new SaveSourceState(run),
@@ -87,7 +87,7 @@ public sealed partial class EditorExecutionCoordinator(
 
       var machine = CreateMachine(request.Mode, type => states[type]);
 
-      await machine.RunAsync(BuildExecutionStage.ValidateCompiler);
+      await machine.RunAsync(BuildExecutionStateId.ValidateCompiler);
       return run.Update;
     }
     finally
@@ -100,32 +100,32 @@ public sealed partial class EditorExecutionCoordinator(
   /// <param name="mode">The workflow mode that determines launch states and failure transitions.</param>
   /// <param name="factory">The optional state-instance resolver used during execution; omitted when exporting transitions only.</param>
   /// <returns>A state machine configured with the selected workflow's transitions.</returns>
-  private static StateMachine<BuildExecutionStage> CreateMachine(BuildExecutionMode mode, Func<Type, object?>? factory = null)
+  private static StateMachine<BuildExecutionStateId> CreateMachine(BuildExecutionMode mode, Func<Type, object?>? factory = null)
   {
     if (mode is not (BuildExecutionMode.Build or BuildExecutionMode.Run or BuildExecutionMode.Debug))
       throw new ArgumentOutOfRangeException(nameof(mode));
 
-    var machine = new StateMachine<BuildExecutionStage>(containerFactory: factory)
-      .RegisterState<ValidateCompilerState>(BuildExecutionStage.ValidateCompiler, BuildExecutionStage.Save, BuildExecutionStage.Failed)
-      .RegisterState<SaveSourceState>(BuildExecutionStage.Save, BuildExecutionStage.ValidateSource, BuildExecutionStage.Failed, BuildExecutionStage.Canceled, parentStateId: null)
-      .RegisterState<ValidateSourceState>(BuildExecutionStage.ValidateSource, BuildExecutionStage.Build, BuildExecutionStage.Failed)
-      .RegisterState<CompileState>(BuildExecutionStage.Build,
-        mode == BuildExecutionMode.Build ? BuildExecutionStage.Completed : BuildExecutionStage.Launch,
-        BuildExecutionStage.Failed, BuildExecutionStage.Canceled, parentStateId: null)
-      .RegisterState<CompletedState>(BuildExecutionStage.Completed)
-      .RegisterState<CanceledState>(BuildExecutionStage.Canceled)
-      .RegisterState<FailedState>(BuildExecutionStage.Failed);
+    var machine = new StateMachine<BuildExecutionStateId>(containerFactory: factory)
+      .RegisterState<ValidateCompilerState>(BuildExecutionStateId.ValidateCompiler, BuildExecutionStateId.Save, BuildExecutionStateId.Failed)
+      .RegisterState<SaveSourceState>(BuildExecutionStateId.Save, BuildExecutionStateId.ValidateSource, BuildExecutionStateId.Failed, BuildExecutionStateId.Canceled, parentStateId: null)
+      .RegisterState<ValidateSourceState>(BuildExecutionStateId.ValidateSource, BuildExecutionStateId.Build, BuildExecutionStateId.Failed)
+      .RegisterState<CompileState>(BuildExecutionStateId.Build,
+        mode == BuildExecutionMode.Build ? BuildExecutionStateId.Completed : BuildExecutionStateId.Launch,
+        BuildExecutionStateId.Failed, BuildExecutionStateId.Canceled, parentStateId: null)
+      .RegisterState<CompletedState>(BuildExecutionStateId.Completed)
+      .RegisterState<CanceledState>(BuildExecutionStateId.Canceled)
+      .RegisterState<FailedState>(BuildExecutionStateId.Failed);
 
     if (mode != BuildExecutionMode.Build)
     {
       machine.RegisterState<LaunchState>(
-        stateId: BuildExecutionStage.Launch,
-        onSuccess: BuildExecutionStage.Completed,
-        onError: (mode == BuildExecutionMode.Run) ? BuildExecutionStage.RunFailed : BuildExecutionStage.Failed);
+        stateId: BuildExecutionStateId.Launch,
+        onSuccess: BuildExecutionStateId.Completed,
+        onError: (mode == BuildExecutionMode.Run) ? BuildExecutionStateId.RunFailed : BuildExecutionStateId.Failed);
     }
 
     if (mode == BuildExecutionMode.Run)
-      machine.RegisterState<RunFailedState>(BuildExecutionStage.RunFailed);
+      machine.RegisterState<RunFailedState>(BuildExecutionStateId.RunFailed);
 
     return machine;
   }
