@@ -17,7 +17,6 @@ internal static class ProjectConfigurations
   private const string DebugSymbolsAttribute = "DebugSymbols";
   private const string EnvironmentAttribute = "Environment";
   private const string NameAttribute = "Name";
-  private const string OutputFolderAttribute = "OutputFolder";
   private const string OutputNameAttribute = "OutputName";
   private const string WorkingDirectoryAttribute = "WorkingDirectory";
 
@@ -70,9 +69,8 @@ internal static class ProjectConfigurations
           properties.Add(attribute.Name.ToString(), attribute.Value);
 
       var working = (string?)element.Attribute(WorkingDirectoryAttribute);
-      foreach (var key in new[] { OutputNameAttribute, OutputFolderAttribute })
-        if (properties.TryGetValue(key, out var value) && !BuildConstants.IsValidName(value))
-          throw new InvalidDataException($"Invalid {key} for '{name}'. Use a simple name without path separators or an extension.");
+      if (properties.TryGetValue(OutputNameAttribute, out var outputName) && !BuildConstants.IsValidName(outputName))
+        throw new InvalidDataException($"Invalid {OutputNameAttribute} for '{name}'. Use a simple name without path separators or an extension.");
 
       result[name] = defaults with
       {

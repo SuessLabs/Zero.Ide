@@ -19,6 +19,9 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
   /// <summary>Directory beside the startup source that contains configuration-specific build artifacts.</summary>
   public const string OutputDirectoryName = "bin";
 
+  /// <summary>Directory for object file artifacts.</summary>
+  public const string ObjectDirectoryName = "obj";
+
   private const string LegacyBinaryExtension = ".bin";
 
   private const string StagingExtension = ".building";
@@ -156,10 +159,9 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
       throw new ArgumentException("Choose a valid build configuration.");
 
     var name = options?.Properties.GetValueOrDefault("OutputName");
-    var folder = options?.Properties.GetValueOrDefault("OutputFolder");
 
-    if ((name != null && !BuildConstants.IsValidName(name)) || (folder != null && !BuildConstants.IsValidName(folder)))
-      throw new ArgumentException("Use a simple output name and folder.");
+    if (name != null && !BuildConstants.IsValidName(name))
+      throw new ArgumentException("Use a simple output name.");
 
     sourcePath = Path.GetFullPath(sourcePath);
 
@@ -170,7 +172,6 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
       Path.GetDirectoryName(sourcePath)!,
       OutputDirectoryName,
       configuration,
-      folder ?? string.Empty,
       name ?? Path.GetFileNameWithoutExtension(sourcePath));
   }
 

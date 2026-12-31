@@ -41,6 +41,8 @@ namespace Zero.Ide.Tests;
 [TestClass]
 public class BuildTests
 {
+  public TestContext TestContext { get; set; }
+
   [TestMethod]
   [DataRow(true)]
   [DataRow(false)]
@@ -234,6 +236,35 @@ public class BuildTests
   }
 
   [TestMethod]
+  public void CleanUsesConfigurationDirectoryForProjectsWithLegacyOutputFolder()
+  {
+    using var fixture = new TemporaryDirectory();
+    var projectPath = Path.Combine(fixture.Path, "Sample.zproj");
+    File.WriteAllText(Path.Combine(fixture.Path, "sample.zasm"), "ret");
+    File.WriteAllText(projectPath, """
+      <Project>
+        <Entry Path="sample.zasm" />
+        <Configuration Name="Profile" OutputName="Demo" OutputFolder="tools" />
+      </Project>
+      """);
+
+    var output = Directory.CreateDirectory(Path.Combine(fixture.Path, "bin", "Profile")).FullName;
+    var artifact = Path.Combine(output, "Demo.exe");
+    var legacyOutput = Directory.CreateDirectory(Path.Combine(output, "tools")).FullName;
+    var legacyArtifact = Path.Combine(legacyOutput, "Demo.exe");
+    File.WriteAllText(artifact, "current");
+    File.WriteAllText(legacyArtifact, "legacy");
+
+    using var addins = new AddinHost();
+    addins.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "addins"));
+    var project = addins.Workspaces.Load(projectPath).StartupProject!;
+    new CompilerService(addins).Clean(project.EntryPath, "Profile", project.Configurations["Profile"]);
+
+    Assert.IsFalse(File.Exists(artifact));
+    Assert.IsTrue(File.Exists(legacyArtifact));
+  }
+
+  [TestMethod]
   public async Task CompilerLaunchExceptionBecomesBuildFailureAsync() =>
     await HeadlessTest.RunAsync(async () =>
     {
@@ -253,6 +284,33 @@ public class BuildTests
       Assert.IsFalse(shell.IsBusy);
       Assert.Contains("could not start", shell.BuildOutput);
     });
+
+  /// <summary>Builds a Windows executable directly inside each configuration directory.</summary>
+  [TestMethod]
+  public async Task CompilerPublishesDirectlyToConfigurationAsync()
+  {
+    var root = Path.GetFullPath("../../../../", AppContext.BaseDirectory);
+    var compiler = Path.Combine(root, "libs/ZeroCompiler/output/Zero.Cli/Release/win-x64/native/zero.exe");
+    if (!OperatingSystem.IsWindows() || !File.Exists(compiler))
+      Assert.Inconclusive("Local Zero compiler unavailable.");
+
+    using var fixture = new TemporaryDirectory();
+    using var host = new AddinHost();
+    host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "addins"));
+    var service = new CompilerService(host);
+    var source = Path.Combine(fixture.Path, "main.zasm");
+    await File.WriteAllTextAsync(source, "ret");
+
+    foreach (var configuration in new[] { "Debug", "Release" })
+    {
+      var result = await service.BuildAsync(compiler, source, configuration, false);
+      var folder = Path.Combine(fixture.Path, "bin", configuration);
+      Assert.IsTrue(result.Succeeded, result.Output);
+      Assert.AreEqual(Path.Combine(folder, "main.exe"), result.OutputPath);
+      Assert.IsTrue(File.Exists(result.OutputPath));
+      Assert.IsFalse(Directory.Exists(Path.Combine(folder, "main.zasm")));
+    }
+  }
 
   /// <summary>Exercises installed command-line compilers against an erroneous include when available.</summary>
   /// <param name="nsis">Whether to exercise MakeNSIS instead of Zero CLI.</param>
@@ -294,33 +352,6 @@ public class BuildTests
       var warning = result.Diagnostics.Single(d => d.Severity == DiagnosticSeverity.Warning);
       Assert.AreEqual(2, warning.Line, result.Output);
       Assert.AreEqual(source, warning.FilePath);
-    }
-  }
-
-  /// <summary>Builds a Windows executable directly inside each configuration directory.</summary>
-  [TestMethod]
-  public async Task CompilerPublishesDirectlyToConfigurationAsync()
-  {
-    var root = Path.GetFullPath("../../../../", AppContext.BaseDirectory);
-    var compiler = Path.Combine(root, "libs/ZeroCompiler/output/Zero.Cli/Release/win-x64/native/zero.exe");
-    if (!OperatingSystem.IsWindows() || !File.Exists(compiler))
-      Assert.Inconclusive("Local Zero compiler unavailable.");
-
-    using var fixture = new TemporaryDirectory();
-    using var host = new AddinHost();
-    host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "addins"));
-    var service = new CompilerService(host);
-    var source = Path.Combine(fixture.Path, "main.zasm");
-    await File.WriteAllTextAsync(source, "ret");
-
-    foreach (var configuration in new[] { "Debug", "Release" })
-    {
-      var result = await service.BuildAsync(compiler, source, configuration, false);
-      var folder = Path.Combine(fixture.Path, "bin", configuration);
-      Assert.IsTrue(result.Succeeded, result.Output);
-      Assert.AreEqual(Path.Combine(folder, "main.exe"), result.OutputPath);
-      Assert.IsTrue(File.Exists(result.OutputPath));
-      Assert.IsFalse(Directory.Exists(Path.Combine(folder, "main.zasm")));
     }
   }
 
@@ -759,18 +790,18 @@ public class BuildTests
 
   [TestMethod]
   public async Task UnregisteredSourceIsRejectedBeforeCompilerInvocationAsync() => await HeadlessTest.RunAsync(async () =>
-    {
-      using var fixture = new TemporaryDirectory();
-      var file = LocalTestFile.Create(Path.Combine(fixture.Path, "sample.txt"));
-      var compiler = new Mock<ICompilerService>();
-      var shell = new MainWindowViewModel(CreateEditor(), CreateDialogs(file.Object).Object, compilerService: compiler.Object);
+      {
+        using var fixture = new TemporaryDirectory();
+        var file = LocalTestFile.Create(Path.Combine(fixture.Path, "sample.txt"));
+        var compiler = new Mock<ICompilerService>();
+        var shell = new MainWindowViewModel(CreateEditor(), CreateDialogs(file.Object).Object, compilerService: compiler.Object);
 
-      await ExecuteAsync(shell, shell.CmdBuild);
+        await ExecuteAsync(shell, shell.CmdBuild);
 
-      Assert.AreEqual("Build failure", shell.BuildStatus);
-      Assert.Contains("No compiler is registered for '.txt'", shell.BuildOutput);
-      compiler.Verify(c => c.BuildAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
-    });
+        Assert.AreEqual("Build failure", shell.BuildStatus);
+        Assert.Contains("No compiler is registered for '.txt'", shell.BuildOutput);
+        compiler.Verify(c => c.BuildAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
+      });
 
   /// <summary>Checks that opening and closing a workspace toggles only the Welcome Page.</summary>
   /// <param name="fileName">Manifest to open after testing a failed load.</param>
@@ -877,6 +908,4 @@ public class BuildTests
     command.Execute();
     await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
   }
-
-  public TestContext TestContext { get; set; }
 }
