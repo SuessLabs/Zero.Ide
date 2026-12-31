@@ -338,7 +338,9 @@ public class ProjectPropertiesTests
       Page(tab, "Debug", "Symbols").Fields["DebugSymbols"].Checked = true;
       Page(tab, "Build", "General").Fields["Arguments"].Value = "--trace";
       Page(tab, "Build", "General").Fields["Environment"].Value = "MODE=profile";
-      Page(tab, "Build", "Output").Fields["OutputName"].Value = "Profiler";
+      var output = Page(tab, "Build", "Output");
+      Assert.AreSequenceEqual(["OutputName"], output.Fields.Keys.ToArray());
+      output.Fields["OutputName"].Value = "Profiler";
 
       tab.Configuration = "Release";
       Assert.IsFalse(Page(tab, "Debug", "Symbols").Fields["DebugSymbols"].Checked);
