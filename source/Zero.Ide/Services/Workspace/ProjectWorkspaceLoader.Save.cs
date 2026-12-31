@@ -397,8 +397,8 @@ internal sealed partial class ProjectWorkspaceLoader
       // Skip symbolic links to avoid infinite recursion.
       foreach (var child in new DirectoryInfo(directory).EnumerateDirectories())
       {
-        // Skip .git and .zeroide folders to avoid adding hidden files to the solution.
-        if (child.Name is not (".git" or ".zeroide") && (child.Attributes & FileAttributes.ReparsePoint) == 0)
+        // Skip repository and IDE metadata when discovering projects.
+        if (child.Name is not (".git" or ".zeroide" or WorkspaceStateStore.SolutionFolder) && (child.Attributes & FileAttributes.ReparsePoint) == 0)
           CollectFiles(child.FullName, insideProject);
       }
     }

@@ -148,7 +148,7 @@ public partial class MainWindowViewModel
 
     var expanded = new List<string>();
     CollectExpanded(root, "", expanded);
-    return new WorkspaceState(root.Path, BuildConfiguration, tabs, ActiveDocument?.Editor.LocalFilePath, expanded, DockFactory.CaptureLayout());
+    return new WorkspaceState(root.Path, BuildConfiguration, tabs, ActiveDocument?.Editor.LocalFilePath, expanded, DockFactory.CaptureLayout(), root.IsSolution);
   }
 
   /// <summary>Stores the approved session and retires the recovery journal after a clean shutdown.</summary>
@@ -227,7 +227,7 @@ public partial class MainWindowViewModel
 
     try
     {
-      var state = await _sessions.LoadAsync(root.Path);
+      var state = await _sessions.LoadAsync(root.Path, root.IsSolution);
       if (state == null)
         return;
 

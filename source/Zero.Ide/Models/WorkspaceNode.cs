@@ -264,7 +264,7 @@ public sealed class WorkspaceNode : ViewModelBase
   {
     var root = IsProject ? this : ProjectRoot;
     var path = entry.FullName;
-    if (root?.Items?.Excludes(path) == true)
+    if (entry.Name == WorkspaceStateStore.SolutionFolder || root?.Items?.Excludes(path) == true)
       return null;
 
     if (entry is DirectoryInfo)

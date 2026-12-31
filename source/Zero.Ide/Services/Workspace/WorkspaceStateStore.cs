@@ -7,6 +7,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 
 namespace Zero.Ide.Services.Workspace;
@@ -16,7 +17,7 @@ internal readonly record struct EditorPosition(int Line, int Column, double Hori
 
 /// <summary>Describes a saved workspace without copying source text into its history.</summary>
 internal sealed record WorkspaceState(string Path, string Configuration, List<WorkspaceTab> Tabs,
-  string? Active, List<string> Expanded, DockState? Layout);
+  string? Active, List<string> Expanded, DockState? Layout, [property: JsonIgnore] bool IsSolution = false);
 
 /// <summary>Identifies a file and its last editor position.</summary>
 internal sealed record WorkspaceTab(string Path, EditorPosition Position);
@@ -38,6 +39,8 @@ internal sealed record RecoveryTab(string? Path, string Name, string Text, byte[
 public sealed class WorkspaceStateStore : IDisposable
 {
   public const string WorkspacesFolder = "Workspaces";
+  internal const string SolutionFolder = ".zide";
+  private static readonly JsonSerializerOptions LayoutOptions = new() { WriteIndented = true, IndentSize = 2 };
   private readonly string _directory;
   private readonly object _gate = new();
   private readonly string _instance;
@@ -100,15 +103,29 @@ public sealed class WorkspaceStateStore : IDisposable
 
   /// <summary>Reads a previously saved session by normalized absolute workspace path.</summary>
   /// <param name="path">Manifest or folder being reopened.</param>
-  internal async Task<WorkspaceState?> LoadAsync(string path)
+  /// <param name="isSolution">Whether the workspace has a solution-local layout.</param>
+  internal async Task<WorkspaceState?> LoadAsync(string path, bool isSolution)
   {
+    if (isSolution)
+    {
+      var layout = LayoutFile(path);
+      if (File.Exists(layout))
+      {
+        var layouts = ReadLayouts(await File.ReadAllBytesAsync(layout));
+        if (layouts.TryGetValue(Path.GetFileName(path), out var saved))
+          return saved is { Tabs: not null, Expanded: not null } &&
+            ProjectWorkspaceLoader.PathComparer.Equals(saved.Path, path) ? saved with { IsSolution = true } : null;
+      }
+    }
+
+    // Keep older user-local snapshots readable until the first solution checkpoint.
     var file = SessionFile(path);
     if (!File.Exists(file))
       return null;
 
     var state = JsonSerializer.Deserialize<WorkspaceState>(await File.ReadAllBytesAsync(file));
     return state is { Tabs: not null, Expanded: not null } &&
-      ProjectWorkspaceLoader.PathComparer.Equals(state.Path, path) ? state : null;
+      ProjectWorkspaceLoader.PathComparer.Equals(state.Path, path) ? state with { IsSolution = isSolution } : null;
   }
 
   /// <summary>Commits changed snapshots in submission order without blocking editor input.</summary>
@@ -123,7 +140,6 @@ public sealed class WorkspaceStateStore : IDisposable
         if (workspace == null && recovery.Tabs.Count == 0 && _lastRecovery == null)
           return;
 
-        Directory.CreateDirectory(_directory);
         if (recovery.Tabs.Count == 0)
         {
           if (_lastRecovery != null)
@@ -133,14 +149,14 @@ public sealed class WorkspaceStateStore : IDisposable
         }
         else if (!Unchanged(recovery))
         {
+          Directory.CreateDirectory(_directory);
           _lease ??= Acquire(_instance);
-          byte[]? buffer = null;
-          Write(_instance, recovery, ref buffer);
+          Write(_instance, JsonSerializer.SerializeToUtf8Bytes(recovery));
           _lastRecovery = recovery;
         }
 
         if (workspace != null)
-          Write(SessionFile(workspace.Path), workspace, ref _lastSession);
+          SaveSession(workspace);
       }, TaskScheduler.Default);
       return _writes;
     }
@@ -151,22 +167,61 @@ public sealed class WorkspaceStateStore : IDisposable
   private static FileStream Acquire(string file) =>
     new(file + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
 
-  /// <summary>Replaces only complete snapshots and avoids rewriting identical data.</summary>
-  /// <param name="file">Destination under the local settings directory.</param>
-  /// <param name="value">Immutable snapshot captured on the dispatcher.</param>
-  /// <param name="last">Previous serialized snapshot.</param>
-  private static void Write<T>(string file, T value, ref byte[]? last)
+  /// <summary>Locates the layout without redirecting writes through a linked metadata folder.</summary>
+  /// <param name="path">Absolute solution filename.</param>
+  private static string LayoutFile(string path)
   {
-    var data = JsonSerializer.SerializeToUtf8Bytes(value);
-    if (data.AsSpan().SequenceEqual(last))
+    var folder = new DirectoryInfo(Path.Combine(Path.GetDirectoryName(path)!, SolutionFolder));
+    if (folder.LinkTarget != null)
+      throw new IOException($"Cannot use a linked session folder: {folder.FullName}");
+
+    return Path.Combine(folder.FullName, "layout.json");
+  }
+
+  /// <summary>Matches sibling solution filenames using the workspace's path comparison rules.</summary>
+  /// <param name="data">Contents of the shared layout file.</param>
+  private static Dictionary<string, WorkspaceState> ReadLayouts(byte[] data) =>
+    new(JsonSerializer.Deserialize<Dictionary<string, WorkspaceState>>(data) ?? [], ProjectWorkspaceLoader.PathComparer);
+
+  /// <summary>Updates only the current solution's entry when the captured session changes.</summary>
+  /// <param name="workspace">Session captured on the dispatcher.</param>
+  private void SaveSession(WorkspaceState workspace)
+  {
+    var snapshot = JsonSerializer.SerializeToUtf8Bytes(workspace);
+    if (snapshot.AsSpan().SequenceEqual(_lastSession))
       return;
 
+    if (workspace.IsSolution)
+    {
+      var file = LayoutFile(workspace.Path);
+      var folder = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+      if (OperatingSystem.IsWindows() && !folder.Attributes.HasFlag(FileAttributes.Hidden))
+        folder.Attributes |= FileAttributes.Hidden;
+
+      using var lease = Acquire(file);
+      var layouts = File.Exists(file) ? ReadLayouts(File.ReadAllBytes(file)) : new(ProjectWorkspaceLoader.PathComparer);
+      layouts[Path.GetFileName(workspace.Path)] = workspace;
+      Write(file, JsonSerializer.SerializeToUtf8Bytes(layouts, LayoutOptions));
+    }
+    else
+    {
+      Directory.CreateDirectory(_directory);
+      Write(SessionFile(workspace.Path), snapshot);
+    }
+
+    _lastSession = snapshot;
+  }
+
+  /// <summary>Atomically replaces a snapshot only after the entire write succeeds.</summary>
+  /// <param name="file">Destination file.</param>
+  /// <param name="data">Serialized snapshot.</param>
+  private static void Write(string file, byte[] data)
+  {
     var temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
     try
     {
       File.WriteAllBytes(temporary, data);
       File.Move(temporary, file, true);
-      last = data;
     }
     finally
     {

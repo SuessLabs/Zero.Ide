@@ -147,6 +147,23 @@ public class WorkspaceSessionTests
     Assert.IsEmpty(Directory.GetFiles(Path.Combine(fixture.Path, "sessions"), "recovery-*.json"));
   });
 
+  /// <summary>Preserves independent sessions for solutions sharing one metadata folder.</summary>
+  [TestMethod]
+  public async Task SiblingSolutionsAsync()
+  {
+    using var fixture = new TemporaryDirectory();
+    using var store = new WorkspaceStateStore(Path.Combine(fixture.Path, "sessions"));
+    var first = new WorkspaceState(Path.Combine(fixture.Path, "App.zero"), "Debug", [], null, [], null, true);
+    var second = first with { Path = Path.Combine(fixture.Path, "Tools.zero"), Configuration = "Release" };
+    var clean = new RecoveryState(null, []);
+    await store.SaveAsync(first, clean);
+    await store.SaveAsync(second, clean);
+
+    Assert.AreEqual("Debug", (await store.LoadAsync(first.Path, true))?.Configuration);
+    Assert.AreEqual("Release", (await store.LoadAsync(second.Path, true))?.Configuration);
+    Assert.IsFalse(Directory.Exists(Path.Combine(fixture.Path, "sessions")));
+  }
+
   /// <summary>Reopens a solution with moved tools, the selected configuration and document locations.</summary>
   [TestMethod]
   public async Task RestoresSolutionAsync() =>
@@ -190,6 +207,12 @@ public class WorkspaceSessionTests
       ((IDockable)shell.SolutionExplorer.Owner!).Proportion = 0.32;
       Assert.IsTrue(await shell.CanCloseAsync());
     }
+
+    var metadata = Path.Combine(fixture.Path, ".zide");
+    var lines = File.ReadAllLines(Path.Combine(metadata, "layout.json"));
+    Assert.AreEqual("  \"App.zero\": {", lines[1]);
+    Assert.IsTrue(lines.Contains("    \"Configuration\": \"Release\","));
+    Assert.IsTrue(File.GetAttributes(metadata).HasFlag(FileAttributes.Hidden));
 
     using var restored = Create(fixture, dialogs);
     var window = new Window
