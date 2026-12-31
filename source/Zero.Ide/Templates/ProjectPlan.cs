@@ -90,7 +90,13 @@ internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IR
       throw new InvalidDataException($"Duplicate template file '{solutionFile}'.");
 
     if (git && ignore)
-      files.TryAdd(".gitignore", $"{ZeroCompilerProvider.OutputDirectoryName}/\nbin/\nobj/\n");
+    {
+      files.TryAdd(
+        ".gitignore",
+        $"{ZeroCompilerProvider.OutputDirectoryName}/\n" +
+        $"{ZeroCompilerProvider.ObjectDirectoryName}/\n" +
+        $"{WorkspaceStateStore.CacheFolder}/\n");
+    }
 
     return new ProjectPlan(destination, solutionFile, files, git, template.Workspaces);
 

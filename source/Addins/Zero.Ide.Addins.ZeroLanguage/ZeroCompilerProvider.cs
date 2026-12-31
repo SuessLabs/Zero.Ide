@@ -19,6 +19,9 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
   /// <summary>Directory beside the startup source that contains configuration-specific build artifacts.</summary>
   public const string OutputDirectoryName = "bin";
 
+  /// <summary>Directory for object file artifacts.</summary>
+  public const string ObjectDirectoryName = "obj";
+
   private const string LegacyBinaryExtension = ".bin";
 
   private const string StagingExtension = ".building";
