@@ -16,8 +16,11 @@ namespace Zero.Ide.Addins.ZeroLanguage;
 /// <summary>Builds ZASM with the configured Zero CLI and manages its executable and debug map artifacts.</summary>
 public sealed class ZeroCompilerProvider : ICompilerProvider
 {
-  public const string OutputDirectoryName = ".zeroide";
+  /// <summary>Directory beside the startup source that contains configuration-specific build artifacts.</summary>
+  public const string OutputDirectoryName = "bin";
+
   private const string LegacyBinaryExtension = ".bin";
+
   private const string StagingExtension = ".building";
 
   /// <inheritdoc />
@@ -167,7 +170,6 @@ public sealed class ZeroCompilerProvider : ICompilerProvider
       Path.GetDirectoryName(sourcePath)!,
       OutputDirectoryName,
       configuration,
-      Path.GetFileName(sourcePath),
       folder ?? string.Empty,
       name ?? Path.GetFileNameWithoutExtension(sourcePath));
   }

@@ -93,12 +93,12 @@ With the Zero CLI executable selected in **Tools > Options > Languages > Zero Co
 <Project>
   <Entry Path="main.zasm" Point="begin" />
   <IncludeDirectory Path="include" />
-  <Configuration Name="Profile" OutputName="Demo" OutputFolder="bin"
+  <Configuration Name="Profile" OutputName="Demo" OutputFolder="tools"
                  DebugSymbols="true" />
 </Project>
 ```
 
-[ZeroCompilerProvider](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/ZeroCompilerProvider.cs) uses a temporary source for the entry label, passes each include directory with `-I`, and requests symbols with `--debug`. It compiles to a staging file and inspects the generated format before publishing. A Windows PE build produces `.zeroide/Profile/main.zasm/bin/Demo.exe` relative to the startup source directory. Clean uses the same configuration and output settings to remove the generated files and associated debug maps.
+[ZeroCompilerProvider](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/ZeroCompilerProvider.cs) uses a temporary source for the entry label, passes each include directory with `-I`, and requests symbols with `--debug`. It compiles to a staging file and inspects the generated format before publishing. A Windows PE build produces `bin/Profile/tools/Demo.exe` relative to the startup source directory. Clean uses the same configuration and output settings to remove the generated files and associated debug maps.
 
 ## NSIS example
 
