@@ -15,6 +15,7 @@ namespace Zero.Ide.Services.Workspace;
 public sealed class RecentWorkspaceService
 {
   public const string RecentWorkspacesFile = "recent-workspaces.json";
+
   /// <summary>Maximum number of recent workspaces retained.</summary>
   private const int Limit = 10;
 

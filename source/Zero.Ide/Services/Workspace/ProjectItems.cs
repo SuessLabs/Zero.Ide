@@ -200,11 +200,11 @@ internal sealed class ProjectItems
   /// <returns>True if the item is excluded from the project tree.</returns>
   internal bool Excludes(string path)
   {
-    if (_patterns.Count == 0 && !path.Contains(WorkspaceStateStore.SolutionFolder, StringComparison.OrdinalIgnoreCase))
+    if (_patterns.Count == 0 && !path.Contains(WorkspaceStateStore.CacheFolder, StringComparison.OrdinalIgnoreCase))
       return false;
 
     var parts = Segments(Path.GetRelativePath(_directory, path));
-    return Array.Exists(parts, part => ProjectWorkspaceLoader.PathComparer.Equals(part, WorkspaceStateStore.SolutionFolder)) ||
+    return Array.Exists(parts, part => ProjectWorkspaceLoader.PathComparer.Equals(part, WorkspaceStateStore.CacheFolder)) ||
       _patterns.Exists(pattern => Matches(pattern, parts));
   }
 

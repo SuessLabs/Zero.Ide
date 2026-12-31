@@ -4,13 +4,15 @@ title: Zero IDE Cached Files
 
 # Zero IDE Cached Files
 
-Zero IDE stores solution layouts beside each solution and keeps private caches in the user's `LocalApplicationData` folder.
+Zero IDE stores session layouts beside the open solution or standalone project. Private recovery data stays in the user's `LocalApplicationData` folder.
 
 ## Workspace sessions and recovery
 
-For a solution such as `Projects/App.zero`, Zero IDE saves the session in `Projects/.zide/layout.json`. The hidden folder is excluded from Solution Explorer and workspace searches. The JSON uses two spaces per indentation level and has a separate entry for each solution filename in the directory. Add `.zide/` to your project's `.gitignore` to keep personal settings and absolute paths out of source control.
+Opening either `Projects/App.zero` or `Projects/App.zproj` directly saves the session in `Projects/.zide/layout.json`. Each filename has its own entry in the two-space-indented JSON. Projects loaded through a solution share that solution's session.
 
-Standalone project and folder sessions and crash recovery journals stay beside the user's settings in `Workspaces`. On Windows this is `%LOCALAPPDATA%\ZeroIDE\Workspaces\`. If a solution has no local layout entry, the IDE checks this location for its previous session and writes the new layout on the next checkpoint.
+Treat `.zide/` as a disposable cache. Close the IDE and delete the folder to reset all layouts in that directory. Zero IDE recreates it on the next checkpoint. The hidden folder is excluded from Solution Explorer and workspace searches. Add `.zide/` to your project's `.gitignore` to keep personal settings and absolute paths out of source control.
+
+Plain folder sessions and crash recovery journals stay beside the user's settings in `Workspaces`. On Windows this is `%LOCALAPPDATA%\ZeroIDE\Workspaces\`. Zero IDE migrates older project and solution sessions from this location and removes the old snapshot after writing the local cache.
 
 * Opening a solution, standalone project or folder restores its file-backed editor tabs, active editor, caret and scroll positions, expanded Solution Explorer branches and selected build configuration. Missing files and configurations are skipped.
 * The main dock layout remembers splits, proportions, tool tabs and pinned edges. Floating window coordinates and transient views such as diffs are outside the saved layout. Add-in panels must already be available to be placed.

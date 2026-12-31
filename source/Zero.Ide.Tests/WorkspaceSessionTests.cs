@@ -164,6 +164,61 @@ public class WorkspaceSessionTests
     Assert.IsFalse(Directory.Exists(Path.Combine(fixture.Path, "sessions")));
   }
 
+  /// <summary>Restores standalone project tabs and configuration from the disposable project cache.</summary>
+  [TestMethod]
+  public async Task RestoresStandaloneProjectAsync() =>
+    await HeadlessTest.RunAsync(async () =>
+  {
+    using var fixture = new TemporaryDirectory();
+    var project = Path.Combine(fixture.Path, "App.zproj");
+    var entry = Path.Combine(fixture.Path, "main.zasm");
+    var metadata = Path.Combine(fixture.Path, ".zide");
+    File.WriteAllText(project, """<Project><Entry Path="main.zasm"/></Project>""");
+    File.WriteAllText(entry, "first\nsecond");
+    var dialogs = Dialogs();
+    using (var shell = Create(fixture, dialogs))
+    {
+      await shell.OpenWorkspaceFileAsync(project);
+      await shell.OpenWorkspaceFileAsync(entry);
+      shell.Editor.CaretLine = 2;
+      shell.BuildConfiguration = "Release";
+      Assert.IsTrue(await shell.CanCloseAsync());
+    }
+
+    Assert.AreEqual("  \"App.zproj\": {", File.ReadAllLines(Path.Combine(metadata, "layout.json"))[1]);
+    using (var restored = Create(fixture, dialogs))
+    {
+      await restored.OpenWorkspaceFileAsync(project);
+      Assert.AreEqual("Release", restored.BuildConfiguration, restored.Status);
+      Assert.AreEqual(entry, restored.Editor.LocalFilePath);
+      Assert.AreEqual(2, restored.Editor.CaretLine);
+      Assert.IsFalse(restored.SolutionExplorer.Roots.Single().Children.Any(node => node.Path == metadata));
+    }
+  });
+
+  /// <summary>Checks migration, cache reset and regeneration after a damaged checkpoint.</summary>
+  [TestMethod]
+  public async Task ResetsProjectCacheAsync()
+  {
+    using var fixture = new TemporaryDirectory();
+    using var store = new WorkspaceStateStore(Path.Combine(fixture.Path, "sessions"));
+    var path = Path.Combine(fixture.Path, "App.zproj");
+    var clean = new RecoveryState(null, []);
+    await store.SaveAsync(new WorkspaceState(path, "Release", [], null, [], null), clean);
+    var migrated = await store.LoadAsync(path, true);
+    Assert.IsNotNull(migrated);
+    await store.SaveAsync(migrated with { Configuration = "Debug" }, clean);
+    var layout = Path.Combine(fixture.Path, ".zide", "layout.json");
+    File.Delete(layout);
+    Assert.IsNull(await store.LoadAsync(path, true));
+    await store.SaveAsync(migrated with { Configuration = "Debug" }, clean);
+    Assert.AreEqual("Debug", (await store.LoadAsync(path, true))?.Configuration);
+    File.WriteAllText(layout, "{");
+    Assert.IsNull(await store.LoadAsync(path, true));
+    await store.SaveAsync(migrated, clean);
+    Assert.AreEqual("Release", (await store.LoadAsync(path, true))?.Configuration);
+  }
+
   /// <summary>Reopens a solution with moved tools, the selected configuration and document locations.</summary>
   [TestMethod]
   public async Task RestoresSolutionAsync() =>

@@ -398,7 +398,7 @@ internal sealed partial class ProjectWorkspaceLoader
       foreach (var child in new DirectoryInfo(directory).EnumerateDirectories())
       {
         // Skip repository and IDE metadata when discovering projects.
-        if (child.Name is not (".git" or ".zeroide" or WorkspaceStateStore.SolutionFolder) && (child.Attributes & FileAttributes.ReparsePoint) == 0)
+        if (child.Name is not (".git" or ".zeroide" or WorkspaceStateStore.CacheFolder) && (child.Attributes & FileAttributes.ReparsePoint) == 0)
           CollectFiles(child.FullName, insideProject);
       }
     }
