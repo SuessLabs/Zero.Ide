@@ -24,6 +24,9 @@ namespace Zero.Ide.Services.Dialogs;
 /// <summary>Presents Prism dialogs and storage pickers owned by the main IDE window.</summary>
 public class EditorDialogService : IEditorDialogService
 {
+  /// <summary>Names the affirmative action for file recovery and reload prompts.</summary>
+  public const string AcceptKey = "acceptLabel";
+
   /// <summary>Identifies a deletion confirmation in the editor dialog.</summary>
   public const string ConfirmDeleteKey = "confirmDelete";
 
@@ -32,6 +35,9 @@ public class EditorDialogService : IEditorDialogService
 
   /// <summary>Identifies an update confirmation in the editor dialog.</summary>
   public const string ConfirmUpdateKey = "confirmUpdate";
+
+  /// <summary>Names the negative action for file recovery and reload prompts.</summary>
+  public const string DeclineKey = "declineLabel";
 
   /// <summary>The Prism parameter key carrying the initial filename and the confirmed replacement filename.</summary>
   public const string FileNameKey = "fileName";
@@ -88,6 +94,23 @@ public class EditorDialogService : IEditorDialogService
     ConfirmDeletionAsync("Delete folder",
       $"Permanently delete this folder and ALL its contents, including files not listed in the project?\n\n{path}" +
       "\n\nOpen tabs inside the folder will close. Other projects may lose access to these files.", hasUnsavedChanges);
+
+  /// <inheritdoc />
+  public async Task<bool?> ConfirmRecoveryAsync(string files) =>
+    await AskFileActionAsync("Recover unsaved documents",
+      $"Zero IDE closed unexpectedly. Restore these edits as unsaved tabs? No files will be overwritten.\n\n{files}",
+      "Recover", "Discard") switch
+    {
+      ButtonResult.Yes => true,
+      ButtonResult.No => false,
+      _ => null,
+    };
+
+  /// <inheritdoc />
+  public async Task<bool> ConfirmReloadAsync(string path) =>
+    await AskFileActionAsync("File changed on disk",
+      $"{path}\n\nThis file changed outside Zero IDE. Reloading discards your unsaved edits. Keep them to save a separate copy with Save As.",
+      "Reload", "Keep edits") == ButtonResult.Yes;
 
   /// <inheritdoc />
   public async Task<SaveChangesChoice> ConfirmSaveAsync(string fileName)
@@ -363,6 +386,25 @@ public class EditorDialogService : IEditorDialogService
     }
 
     return types;
+  }
+
+  /// <summary>Displays a named pair of file actions using the existing Prism editor dialog.</summary>
+  /// <param name="title">Dialog caption.</param>
+  /// <param name="message">Explanation of the affected files.</param>
+  /// <param name="accept">Affirmative action.</param>
+  /// <param name="decline">Negative action.</param>
+  private async Task<ButtonResult> AskFileActionAsync(string title, string message, string accept, string decline)
+  {
+    var result = await _dialogService.ShowDialogAsync(nameof(EditorDialogView), new DialogParameters
+    {
+      { TitleKey, title },
+      { MessageKey, message },
+      { AcceptKey, accept },
+      { DeclineKey, decline },
+      { KnownDialogParameters.WindowName, nameof(EditorDialogWindow) },
+    });
+
+    return result.Result;
   }
 
   /// <summary>Displays the destructive action and any unsaved changes warning.</summary>

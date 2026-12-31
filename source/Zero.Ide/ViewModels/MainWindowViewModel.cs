@@ -73,11 +73,13 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   /// <param name="executionCoordinator">The coordinator for build and run requests.</param>
   /// <param name="events">The service that distributes IDE events.</param>
   /// <param name="recentWorkspaces">The store for recently opened workspaces.</param>
+  /// <param name="workspaceState">Optional user-local session and recovery store.</param>
   public MainWindowViewModel(EditorViewModel editor, IEditorDialogService dialogs, ISettingsService? settings = null,
     ICompilerService? compilerService = null, IProgramRunner? programRunner = null, IUpdateService? updates = null,
     IDebugSession? debugSession = null, EditorExecutionCoordinator? executionCoordinator = null, IIdeEventService? events = null,
-    RecentWorkspaceService? recentWorkspaces = null)
+    RecentWorkspaceService? recentWorkspaces = null, WorkspaceStateStore? workspaceState = null)
   {
+    _sessions = workspaceState;
     _dialogs = dialogs;
     _settings = settings;
     _compilerService = compilerService;
@@ -462,6 +464,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   {
     if (_closingForUpdate)
     {
+      await EndSessionAsync(CaptureWorkspace());
       DockFactory.ApproveApplicationClose();
       return true;
     }
@@ -474,12 +477,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     try
     {
+      var session = CaptureWorkspace();
       if (!await ConfirmSaveAsync())
         return false;
 
       if (_debugSession is not null)
         await _debugSession.StopAsync();
 
+      await EndSessionAsync(session);
       DockFactory.ApproveApplicationClose();
       return true;
     }
@@ -548,7 +553,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     try
     {
-      return await ConfirmAndCloseDocumentsAsync(documents, properties);
+      if (!await ConfirmAndCloseDocumentsAsync(documents, properties))
+        return false;
+
+      await CheckpointAsync();
+      return true;
     }
     catch (Exception ex)
     {
@@ -903,7 +912,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     else if (_activeReadOnlyDocument is { } readOnlyDocument)
       DockFactory.RemoveReadOnlyDocument(readOnlyDocument);
     else if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
+    {
       RemoveDocument(document);
+      await CheckpointAsync();
+    }
   }
 
   /// <summary>Confirms the entire group before removing any tabs so cancellation keeps the group intact.</summary>
@@ -1245,6 +1257,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     Status = $"Saved {file.Name}";
+    if (_sessions != null)
+      await SaveCheckpointAsync(null, CaptureRecovery());
 
     return true;
   }

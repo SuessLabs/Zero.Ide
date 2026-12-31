@@ -43,9 +43,9 @@ See [Custom projects, templates, and language add-ins](ide-addins--custom-projec
    an open terminal.
 
 Use [Project Properties](ide-addins--project-config.md) to define named builds.
-Zero Assembly writes artifacts under `.zeroide/<configuration>/<source-file>/`
+Zero Assembly writes artifacts under `bin/<configuration>/`
 beside the source file. For a Debug build of this example, open
-`.zeroide/Debug/hello.zasm/hello.exe` from the terminal.
+`bin/Debug/hello.exe` from the terminal.
 If the compiler reports a missing header, check the selected compiler path and
 keep the installed `include` directory with the compiler distribution.
 

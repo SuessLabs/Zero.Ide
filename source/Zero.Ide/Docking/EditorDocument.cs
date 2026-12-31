@@ -42,10 +42,18 @@ public sealed class EditorDocument : Document, IDisposable
     get => _file;
     set
     {
+      DiskStamp = null;
+      DeclinedHash = null;
       _file = value;
       Editor.LocalFilePath = value?.TryGetLocalPath();
     }
   }
+
+  /// <summary>Gets or sets the version the user opted to keep separate from local edits.</summary>
+  internal byte[]? DeclinedHash { get; set; }
+
+  /// <summary>Gets or sets the last inspected disk version.</summary>
+  internal (DateTime Time, long Length)? DiskStamp { get; set; }
 
   internal Encoding FileEncoding { get; set; } = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 

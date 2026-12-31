@@ -191,12 +191,14 @@ public class BuildTests
       var source = Path.Combine(root, "sample.zasm");
       File.WriteAllText(source, "ret");
 
-      var debug = Path.Combine(root, ".zeroide", "Debug", "sample.zasm", "sample.exe");
-      var release = Path.Combine(root, ".zeroide", "Release", "sample.zasm", "sample.exe");
+      var debug = Path.Combine(root, "bin", "Debug", "sample.exe");
+      var release = Path.Combine(root, "bin", "Release", "sample.exe");
+      var sibling = Path.Combine(root, "bin", "Debug", "other.exe");
 
       Directory.CreateDirectory(Path.GetDirectoryName(debug)!);
       Directory.CreateDirectory(Path.GetDirectoryName(release)!);
       File.WriteAllText(debug, "debug");
+      File.WriteAllText(sibling, "other");
       File.WriteAllText(release, "release");
       File.WriteAllText(debug + DebugMap.Extension, "debug map");
       File.WriteAllText(release + DebugMap.Extension, "release map");
@@ -217,6 +219,7 @@ public class BuildTests
       Assert.IsFalse(File.Exists(debug + DebugMap.Extension));
       Assert.IsFalse(File.Exists(linuxDebug));
       Assert.IsFalse(File.Exists(legacyDebug));
+      Assert.AreEqual("other", File.ReadAllText(sibling));
       Assert.IsTrue(File.Exists(release));
       Assert.IsTrue(File.Exists(release + DebugMap.Extension));
       Assert.AreEqual("ret", File.ReadAllText(source));
@@ -291,6 +294,33 @@ public class BuildTests
       var warning = result.Diagnostics.Single(d => d.Severity == DiagnosticSeverity.Warning);
       Assert.AreEqual(2, warning.Line, result.Output);
       Assert.AreEqual(source, warning.FilePath);
+    }
+  }
+
+  /// <summary>Builds a Windows executable directly inside each configuration directory.</summary>
+  [TestMethod]
+  public async Task CompilerPublishesDirectlyToConfigurationAsync()
+  {
+    var root = Path.GetFullPath("../../../../", AppContext.BaseDirectory);
+    var compiler = Path.Combine(root, "libs/ZeroCompiler/output/Zero.Cli/Release/win-x64/native/zero.exe");
+    if (!OperatingSystem.IsWindows() || !File.Exists(compiler))
+      Assert.Inconclusive("Local Zero compiler unavailable.");
+
+    using var fixture = new TemporaryDirectory();
+    using var host = new AddinHost();
+    host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, Path.Combine(fixture.Path, "addins"));
+    var service = new CompilerService(host);
+    var source = Path.Combine(fixture.Path, "main.zasm");
+    await File.WriteAllTextAsync(source, "ret");
+
+    foreach (var configuration in new[] { "Debug", "Release" })
+    {
+      var result = await service.BuildAsync(compiler, source, configuration, false);
+      var folder = Path.Combine(fixture.Path, "bin", configuration);
+      Assert.IsTrue(result.Succeeded, result.Output);
+      Assert.AreEqual(Path.Combine(folder, "main.exe"), result.OutputPath);
+      Assert.IsTrue(File.Exists(result.OutputPath));
+      Assert.IsFalse(Directory.Exists(Path.Combine(folder, "main.zasm")));
     }
   }
 

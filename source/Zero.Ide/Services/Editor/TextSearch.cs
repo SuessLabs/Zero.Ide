@@ -240,7 +240,7 @@ internal sealed class TextSearch
         foreach (var entry in directory.EnumerateFileSystemInfos("*", options))
         {
           token.ThrowIfCancellationRequested();
-          if (entry.Name is ".git" or ".zeroide" or ".vs" || items?.Excludes(entry.FullName) == true)
+          if (entry.Name is ".git" or ".zeroide" or ".vs" or WorkspaceStateStore.CacheFolder || items?.Excludes(entry.FullName) == true)
             continue;
 
           if (entry is DirectoryInfo child)

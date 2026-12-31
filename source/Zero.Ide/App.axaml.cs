@@ -87,8 +87,10 @@ public partial class App : PrismApplication
     ////var settings = Container.Resolve<ISettingsService>();
     var settings = new IniSettingsService();
     containerRegistry.RegisterInstance<ISettingsService>(settings);
+    containerRegistry.RegisterInstance(new WorkspaceStateStore(
+      Path.Combine(Path.GetDirectoryName(settings.FilePath)!, WorkspaceStateStore.WorkspacesFolder)));
     containerRegistry.RegisterInstance(new RecentWorkspaceService(
-      Path.Combine(Path.GetDirectoryName(settings.FilePath)!, "recent-workspaces.json")));
+      Path.Combine(Path.GetDirectoryName(settings.FilePath)!, RecentWorkspaceService.RecentWorkspacesFile)));
 
     RequestedThemeVariant = IdeThemes.GetVariant(settings.Ide.Theme);
     settings.SettingsChanged += (_, _) => RequestedThemeVariant = IdeThemes.GetVariant(settings.Ide.Theme);

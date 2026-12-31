@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using Zero.Ide.Adapters;
 using Zero.Ide.Addins;
@@ -28,6 +29,7 @@ public partial class EditorView : UserControl
   private readonly EditorIntelliSense _intelliSense;
 
   private AvaloniaEditActions? _editorActions;
+  private bool _restoringPosition;
   private EditorViewModel? _viewModel;
 
   /// <summary>Creates an editor without an add-in host.</summary>
@@ -57,7 +59,19 @@ public partial class EditorView : UserControl
     Editor.TextArea.TextView.BackgroundRenderers.Add(new DiagnosticRenderer(() => _viewModel));
     Editor.TextArea.Caret.PositionChanged += (_, _) =>
     {
-      _viewModel?.CaretLine = Editor.TextArea.Caret.Line;
+      if (!_restoringPosition && _viewModel is { } model && Editor.Document == model.Document)
+      {
+        model.CaretLine = Editor.TextArea.Caret.Line;
+        model.CaretColumn = Editor.TextArea.Caret.Column;
+      }
+    };
+    Editor.TextArea.TextView.ScrollOffsetChanged += (_, _) =>
+    {
+      if (!_restoringPosition && _viewModel is { } model && Editor.Document == model.Document)
+      {
+        model.HorizontalOffset = Editor.TextArea.TextView.HorizontalOffset;
+        model.VerticalOffset = Editor.TextArea.TextView.VerticalOffset;
+      }
     };
 
     Editor.Options.CutCopyWholeLine = false;
@@ -141,6 +155,7 @@ public partial class EditorView : UserControl
 
     ApplySettings();
     UpdateHighlighting();
+    RestorePosition();
     RevealLocation();
   }
 
@@ -149,6 +164,9 @@ public partial class EditorView : UserControl
   /// <param name="e">The property changed event data.</param>
   private void OnDocumentChanged(object? sender, PropertyChangedEventArgs e)
   {
+    if (e.PropertyName == nameof(EditorViewModel.Position))
+      RestorePosition();
+
     if (e.PropertyName == nameof(EditorViewModel.PendingLocation))
       RevealLocation();
 
@@ -189,6 +207,34 @@ public partial class EditorView : UserControl
     Editor.CaretOffset = 0;
     Editor.ScrollTo(1, 1, AvaloniaEdit.Rendering.VisualYPosition.LineTop, 0, 0);
     Editor.TextArea.Focus();
+  }
+
+  /// <summary>Restores the bound tab after layout has measured the scrollable extent.</summary>
+  private void RestorePosition()
+  {
+    if (_editorActions == null || _viewModel is not { } model || model.PendingLocation != null)
+      return;
+
+    var position = model.Position;
+    _restoringPosition = true;
+    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+      _restoringPosition = false;
+      if (_editorActions == null || model != _viewModel || Editor.Document != model.Document || model.PendingLocation != null)
+        return;
+
+      var line = Editor.Document.GetLineByNumber(System.Math.Clamp(position.Line, 1, Editor.Document.LineCount));
+      Editor.CaretOffset = line.Offset + System.Math.Clamp(position.Column - 1, 0, line.Length);
+
+      foreach (var child in Editor.GetVisualDescendants())
+      {
+        if (child is ScrollViewer viewer)
+        {
+          viewer.Offset = new Vector(position.Horizontal, position.Vertical);
+          break;
+        }
+      }
+    }, Avalonia.Threading.DispatcherPriority.Loaded);
   }
 
   /// <summary>Waits for the selected dock tab to bind its document before scrolling.</summary>

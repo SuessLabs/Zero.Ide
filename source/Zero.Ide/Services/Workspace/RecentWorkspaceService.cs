@@ -14,6 +14,8 @@ namespace Zero.Ide.Services.Workspace;
 /// <summary>Tracks the last ten workspaces and optionally stores them between sessions.</summary>
 public sealed class RecentWorkspaceService
 {
+  public const string RecentWorkspacesFile = "recent-workspaces.json";
+
   /// <summary>Maximum number of recent workspaces retained.</summary>
   private const int Limit = 10;
 

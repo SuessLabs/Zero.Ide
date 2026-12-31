@@ -30,6 +30,9 @@ public class EditorDialogViewModel : ViewModelBase, IDialogAware
     }, ButtonResult.OK));
   }
 
+  /// <summary>Gets whether the prompt requires a user decision.</summary>
+  public string? AcceptLabel { get; private set; }
+
   /// <summary>Gets the command that cancels the prompt.</summary>
   public DelegateCommand CmdCancel { get; }
 
@@ -42,11 +45,12 @@ public class EditorDialogViewModel : ViewModelBase, IDialogAware
   /// <summary>Gets the command that returns an affirmative response.</summary>
   public DelegateCommand CmdSave { get; }
 
+  public string? DeclineLabel { get; private set; }
+
   /// <summary>Gets or sets the filename entered in the rename dialog, including its extension.</summary>
   public string FileName { get => _fileName; set => SetProperty(ref _fileName, value); }
 
-  /// <summary>Gets whether the prompt requires a user decision.</summary>
-  public bool IsConfirmation => IsSaveConfirmation || IsUpdateConfirmation || IsDeleteConfirmation || IsRename;
+  public bool IsConfirmation => IsFileAction || IsSaveConfirmation || IsUpdateConfirmation || IsDeleteConfirmation || IsRename;
 
   /// <summary>Gets whether the prompt asks to delete an item.</summary>
   public bool IsDeleteConfirmation
@@ -54,6 +58,8 @@ public class EditorDialogViewModel : ViewModelBase, IDialogAware
     get => _isDeleteConfirmation;
     private set => SetProperty(ref _isDeleteConfirmation, value);
   }
+
+  public bool IsFileAction => AcceptLabel != null;
 
   /// <summary>Gets whether the dialog is prompting for a replacement filename.</summary>
   public bool IsRename { get => _isRename; private set => SetProperty(ref _isRename, value); }
@@ -111,6 +117,12 @@ public class EditorDialogViewModel : ViewModelBase, IDialogAware
     IsRename = parameters.GetValue<bool>(EditorDialogService.RenameKey);
     FileName = parameters.GetValue<string>(EditorDialogService.FileNameKey) ?? string.Empty;
 
+    AcceptLabel = parameters.GetValue<string>(EditorDialogService.AcceptKey);
+    DeclineLabel = parameters.GetValue<string>(EditorDialogService.DeclineKey);
+
+    RaisePropertyChanged(nameof(AcceptLabel));
+    RaisePropertyChanged(nameof(DeclineLabel));
+    RaisePropertyChanged(nameof(IsFileAction));
     RaisePropertyChanged(nameof(IsConfirmation));
   }
 }

@@ -75,7 +75,7 @@ Project debugging keeps the selected configuration and forces symbols for that i
   <Entry Path="main.zasm" Point="begin" />
   <IncludeDirectory Path="include" />
   <Configuration Name="Profile" DebugSymbols="true"
-    OutputName="Demo" OutputFolder="bin" Arguments="--trace"
+    OutputName="Demo" OutputFolder="tools" Arguments="--trace"
     WorkingDirectory="." Environment="MODE=trace&#xA;LOG=verbose" />
   <Package Title="Demo" Version="1.0" Authors="Example" />
   <Dependencies>ExampleLib 1.0</Dependencies>
@@ -85,7 +85,7 @@ Project debugging keeps the selected configuration and forces symbols for that i
 </Project>
 ```
 
-For a Windows executable this produces `.zeroide/Profile/main.zasm/bin/Demo.exe` beside the startup source. Output names and subfolders follow configuration naming rules. Clean targets the selected artifact and its associated files. Debug generates symbols by default. Release and new named configurations default to symbols off.
+For a Windows executable this produces `bin/Profile/tools/Demo.exe` beside the startup source. Output names and subfolders follow configuration naming rules. Clean targets the selected artifact and its associated files. Debug generates symbols by default. Release and new named configurations default to symbols off.
 
 ### NSIS example (.nsisproj)
 

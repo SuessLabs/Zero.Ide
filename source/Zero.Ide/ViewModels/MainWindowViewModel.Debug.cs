@@ -74,6 +74,8 @@ public partial class MainWindowViewModel
       return;
 
     _disposed = true;
+    _checkpointTimer?.Stop();
+    _sessions?.Dispose();
     Search.Stop();
     SolutionExplorer.StopMonitoring();
 
