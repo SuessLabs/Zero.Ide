@@ -18,7 +18,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-$compilerRepo = Join-Path $repo 'libs/ZeroCompiler'
+$compilerRepo = Join-Path $repo 'libs/Zero.Language'
 . (Join-Path $PSScriptRoot 'dependencies.ps1')
 if (!$Destination) { $Destination = Join-Path $repo 'publish' }
 $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)

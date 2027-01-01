@@ -17,8 +17,12 @@ dotnet run --project source/Zero.Ide/Zero.Ide.csproj
 
 Open `source/Zero.Ide.slnx` to work on the IDE in Visual Studio. After pulling
 a submodule update, run `git submodule update --init --recursive`. To use
-another compiler checkout, set the MSBuild `ZeroCompilerSourceRoot` property
+another compiler checkout, set the MSBuild `ZeroLangSourceRoot` property
 to that checkout's `source` directory.
+
+The pinned compiler and debugger sources live in `libs/Zero.Language`. Reload
+an open solution after dependency-path changes so Visual Studio refreshes its
+project references and restore caches.
 
 When running the IDE during development, select your Zero CLI executable in
 **Tools > Options > Languages > Zero Compiler**.

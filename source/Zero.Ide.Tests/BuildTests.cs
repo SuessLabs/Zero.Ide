@@ -290,7 +290,7 @@ public class BuildTests
   public async Task CompilerPublishesDirectlyToConfigurationAsync()
   {
     var root = Path.GetFullPath("../../../../", AppContext.BaseDirectory);
-    var compiler = Path.Combine(root, "libs/ZeroCompiler/output/Zero.Cli/Release/win-x64/native/zero.exe");
+    var compiler = Path.Combine(root, "libs/Zero.Language/output/Zero.Cli/Release/win-x64/native/zero.exe");
     if (!OperatingSystem.IsWindows() || !File.Exists(compiler))
       Assert.Inconclusive("Local Zero compiler unavailable.");
 
@@ -320,7 +320,7 @@ public class BuildTests
   public async Task CompilerReportsIncludedFileAsync(bool nsis)
   {
     var root = Path.GetFullPath("../../../../", AppContext.BaseDirectory);
-    var path = Path.Combine(root, nsis ? "tools/nsis/3.11/nsis-3.11" : "libs/ZeroCompiler/output/Zero.Cli/Release/win-x64/native/zero.exe");
+    var path = Path.Combine(root, nsis ? "tools/nsis/3.11/nsis-3.11" : "libs/Zero.Language/output/Zero.Cli/Release/win-x64/native/zero.exe");
 
     if (!OperatingSystem.IsWindows() || !File.Exists(nsis ? Path.Combine(path, "makensis.exe") : path))
       Assert.Inconclusive("Local compiler binary unavailable.");

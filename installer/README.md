@@ -53,7 +53,7 @@ by Git. The installer checksum file covers installer packages, not the portable
 compiler executable. Standalone packaging can override `-Destination`.
 
 `publish.ps1` defaults to the host runtime and accepts `-Configuration`, `-Runtime`,
-`-IdeVersion`, and `-StageOnly`. It builds the compiler from `libs/ZeroCompiler`
+`-IdeVersion`, and `-StageOnly`. It builds the compiler from `libs/Zero.Language`
 and reads its version from that pinned checkout. The IDE has its own version in
 `source/Version.props`. Run the IDE tests before releasing.
 

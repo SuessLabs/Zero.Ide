@@ -2,5 +2,5 @@
 	path = libs/Lite.Addins
 	url = https://github.com/SuessLabs/Lite.Addins.git
 [submodule "libs/ZeroCompiler"]
-	path = libs/ZeroCompiler
+	path = libs/Zero.Language
 	url = https://github.com/SuessLabs/Zero.Language.git

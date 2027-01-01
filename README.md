@@ -38,7 +38,7 @@ dotnet run --project source/Zero.Ide/Zero.Ide.csproj
 
 Open `source/Zero.Ide.slnx` in Visual Studio. After pulling a dependency update, run `git submodule update --init --recursive`.
 
-The bundled Zero provider references the compiler and debugger through the pinned `libs/ZeroCompiler` submodule. Local overrides can set the MSBuild `ZeroCompilerSourceRoot` property to another compiler checkout's `source` directory.
+The bundled Zero provider references the compiler and debugger through the pinned `libs/Zero.Language` submodule. Local overrides can set the MSBuild `ZeroLangSourceRoot` property to another compiler checkout's `source` directory.
 
 See the [build guide](docs/ide/building.md) for configuration details.
 

@@ -68,7 +68,7 @@ The [Zero.Ide.Extensibility SDK](../../source/Zero.Ide.Extensibility/readme.md#s
 ## Project structure
 
 The standalone checkout uses `source/Zero.Ide.slnx`. Compiler and debugger
-projects are referenced from the pinned `libs/ZeroCompiler` submodule.
+projects are referenced from the pinned `libs/Zero.Language` submodule.
 Lite.Addins is maintained independently under `libs/Lite.Addins`.
 The IDE version and its PR merge automation belong to this repository.
 
