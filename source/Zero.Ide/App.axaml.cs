@@ -32,6 +32,7 @@ using Zero.Ide.Views.Options;
 
 namespace Zero.Ide;
 
+/// <summary>Initializes the Prism application, registers IDE services and dialogs and creates the main window.</summary>
 public partial class App : PrismApplication
 {
   public override void Initialize()

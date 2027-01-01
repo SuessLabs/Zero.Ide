@@ -72,6 +72,10 @@ public interface IEditorDialogService
   /// <returns>The entered filename, or null when canceled.</returns>
   Task<string?> RenameFileAsync(string fileName);
 
+  /// <summary>Prompts for a replacement identifier before previewing the affected files.</summary>
+  /// <param name="name">Current symbol name without language delimiters.</param>
+  Task<string?> RenameSymbolAsync(string name);
+
   /// <summary>Prompts for a destination for the active document.</summary>
   /// <param name="suggestedName">Proposed file name for the save picker.</param>
   /// <returns>The destination file, or null on cancellation.</returns>

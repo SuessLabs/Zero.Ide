@@ -1,7 +1,7 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: EditorDockFactory.Workspace.cs
 
-using System;
 using System.Collections.Generic;
 using Dock.Model.Controls;
 using Dock.Model.Core;
@@ -10,6 +10,7 @@ using Zero.Ide.Services.Workspace;
 
 namespace Zero.Ide.Docking;
 
+/// <summary>Captures tab order and dock proportions and rebuilds a saved layout by matching editor paths and tool identifiers.</summary>
 public sealed partial class EditorDockFactory
 {
   /// <summary>Captures proportional splits, tab ordering and the selected tab of each dock.</summary>

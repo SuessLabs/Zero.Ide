@@ -1,5 +1,6 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: WorkspaceSessionTests.cs
 
 using System;
 using System.IO;
@@ -147,55 +148,6 @@ public class WorkspaceSessionTests
     Assert.IsEmpty(Directory.GetFiles(Path.Combine(fixture.Path, "sessions"), "recovery-*.json"));
   });
 
-  /// <summary>Preserves independent sessions for solutions sharing one metadata folder.</summary>
-  [TestMethod]
-  public async Task SiblingSolutionsAsync()
-  {
-    using var fixture = new TemporaryDirectory();
-    using var store = new WorkspaceStateStore(Path.Combine(fixture.Path, "sessions"));
-    var first = new WorkspaceState(Path.Combine(fixture.Path, "App.zero"), "Debug", [], null, [], null, true);
-    var second = first with { Path = Path.Combine(fixture.Path, "Tools.zero"), Configuration = "Release" };
-    var clean = new RecoveryState(null, []);
-    await store.SaveAsync(first, clean);
-    await store.SaveAsync(second, clean);
-
-    Assert.AreEqual("Debug", (await store.LoadAsync(first.Path, true))?.Configuration);
-    Assert.AreEqual("Release", (await store.LoadAsync(second.Path, true))?.Configuration);
-    Assert.IsFalse(Directory.Exists(Path.Combine(fixture.Path, "sessions")));
-  }
-
-  /// <summary>Restores standalone project tabs and configuration from the disposable project cache.</summary>
-  [TestMethod]
-  public async Task RestoresStandaloneProjectAsync() =>
-    await HeadlessTest.RunAsync(async () =>
-  {
-    using var fixture = new TemporaryDirectory();
-    var project = Path.Combine(fixture.Path, "App.zproj");
-    var entry = Path.Combine(fixture.Path, "main.zasm");
-    var metadata = Path.Combine(fixture.Path, ".zide");
-    File.WriteAllText(project, """<Project><Entry Path="main.zasm"/></Project>""");
-    File.WriteAllText(entry, "first\nsecond");
-    var dialogs = Dialogs();
-    using (var shell = Create(fixture, dialogs))
-    {
-      await shell.OpenWorkspaceFileAsync(project);
-      await shell.OpenWorkspaceFileAsync(entry);
-      shell.Editor.CaretLine = 2;
-      shell.BuildConfiguration = "Release";
-      Assert.IsTrue(await shell.CanCloseAsync());
-    }
-
-    Assert.AreEqual("  \"App.zproj\": {", File.ReadAllLines(Path.Combine(metadata, "layout.json"))[1]);
-    using (var restored = Create(fixture, dialogs))
-    {
-      await restored.OpenWorkspaceFileAsync(project);
-      Assert.AreEqual("Release", restored.BuildConfiguration, restored.Status);
-      Assert.AreEqual(entry, restored.Editor.LocalFilePath);
-      Assert.AreEqual(2, restored.Editor.CaretLine);
-      Assert.IsFalse(restored.SolutionExplorer.Roots.Single().Children.Any(node => node.Path == metadata));
-    }
-  });
-
   /// <summary>Checks migration, cache reset and regeneration after a damaged checkpoint.</summary>
   [TestMethod]
   public async Task ResetsProjectCacheAsync()
@@ -204,17 +156,23 @@ public class WorkspaceSessionTests
     using var store = new WorkspaceStateStore(Path.Combine(fixture.Path, "sessions"));
     var path = Path.Combine(fixture.Path, "App.zproj");
     var clean = new RecoveryState(null, []);
+
     await store.SaveAsync(new WorkspaceState(path, "Release", [], null, [], null), clean);
     var migrated = await store.LoadAsync(path, true);
+
     Assert.IsNotNull(migrated);
+
     await store.SaveAsync(migrated with { Configuration = "Debug" }, clean);
     var layout = Path.Combine(fixture.Path, ".zide", "layout.json");
     File.Delete(layout);
     Assert.IsNull(await store.LoadAsync(path, true));
+
     await store.SaveAsync(migrated with { Configuration = "Debug" }, clean);
     Assert.AreEqual("Debug", (await store.LoadAsync(path, true))?.Configuration);
+
     File.WriteAllText(layout, "{");
     Assert.IsNull(await store.LoadAsync(path, true));
+
     await store.SaveAsync(migrated, clean);
     Assert.AreEqual("Release", (await store.LoadAsync(path, true))?.Configuration);
   }
@@ -322,6 +280,59 @@ public class WorkspaceSessionTests
       window.Close();
     }
   });
+
+  /// <summary>Restores standalone project tabs and configuration from the disposable project cache.</summary>
+  [TestMethod]
+  public async Task RestoresStandaloneProjectAsync() =>
+    await HeadlessTest.RunAsync(async () =>
+  {
+    using var fixture = new TemporaryDirectory();
+    var project = Path.Combine(fixture.Path, "App.zproj");
+    var entry = Path.Combine(fixture.Path, "main.zasm");
+    var metadata = Path.Combine(fixture.Path, ".zide");
+
+    File.WriteAllText(project, """<Project><Entry Path="main.zasm"/></Project>""");
+    File.WriteAllText(entry, "first\nsecond");
+    var dialogs = Dialogs();
+
+    using (var shell = Create(fixture, dialogs))
+    {
+      await shell.OpenWorkspaceFileAsync(project);
+      await shell.OpenWorkspaceFileAsync(entry);
+      shell.Editor.CaretLine = 2;
+      shell.BuildConfiguration = "Release";
+      Assert.IsTrue(await shell.CanCloseAsync());
+    }
+
+    Assert.AreEqual("  \"App.zproj\": {", File.ReadAllLines(Path.Combine(metadata, "layout.json"))[1]);
+    using (var restored = Create(fixture, dialogs))
+    {
+      await restored.OpenWorkspaceFileAsync(project);
+      Assert.AreEqual("Release", restored.BuildConfiguration, restored.Status);
+      Assert.AreEqual(entry, restored.Editor.LocalFilePath);
+      Assert.AreEqual(2, restored.Editor.CaretLine);
+      Assert.IsFalse(restored.SolutionExplorer.Roots.Single().Children.Any(node => node.Path == metadata));
+    }
+  });
+
+  /// <summary>Preserves independent sessions for solutions sharing one metadata folder.</summary>
+  [TestMethod]
+  public async Task SiblingSolutionsAsync()
+  {
+    using var fixture = new TemporaryDirectory();
+    using var store = new WorkspaceStateStore(Path.Combine(fixture.Path, "sessions"));
+
+    var first = new WorkspaceState(Path.Combine(fixture.Path, "App.zero"), "Debug", [], null, [], null, true);
+    var second = first with { Path = Path.Combine(fixture.Path, "Tools.zero"), Configuration = "Release" };
+    var clean = new RecoveryState(null, []);
+
+    await store.SaveAsync(first, clean);
+    await store.SaveAsync(second, clean);
+
+    Assert.AreEqual("Debug", (await store.LoadAsync(first.Path, true))?.Configuration);
+    Assert.AreEqual("Release", (await store.LoadAsync(second.Path, true))?.Configuration);
+    Assert.IsFalse(Directory.Exists(Path.Combine(fixture.Path, "sessions")));
+  }
 
   /// <summary>Creates an isolated workspace for one simulated IDE process.</summary>
   /// <param name="fixture">Temporary profile.</param>

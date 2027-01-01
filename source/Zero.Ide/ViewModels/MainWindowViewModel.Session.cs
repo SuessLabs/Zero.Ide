@@ -14,6 +14,7 @@ using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Saves workspace checkpoints, restores tabs, layout and build configuration, and recovers unsaved buffers after an interrupted session.</summary>
 public partial class MainWindowViewModel
 {
   private readonly WorkspaceStateStore? _sessions;

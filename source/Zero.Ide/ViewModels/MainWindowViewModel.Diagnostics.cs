@@ -15,6 +15,7 @@ using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Routes compiler output and diagnostics to Output, Error List and editor markers, and opens the source location of a selected diagnostic.</summary>
 public partial class MainWindowViewModel
 {
   private readonly IDisposable? _diagnosticsSubscription;

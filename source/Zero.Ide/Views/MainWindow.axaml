@@ -51,6 +51,11 @@
     <KeyBinding Command="{Binding Search.CmdFindPrevious}" Gesture="{x:Static shortcuts:EditorKeyGestures.FindPrevious}" />
     <KeyBinding Command="{Binding Search.CmdGoToLine}" Gesture="{x:Static shortcuts:EditorKeyGestures.GoToLine}" />
     <KeyBinding Command="{Binding Search.CmdGoToFile}" Gesture="{x:Static shortcuts:EditorKeyGestures.GoToFile}" />
+    <KeyBinding Command="{Binding CmdGoToDefinition}" Gesture="{x:Static shortcuts:EditorKeyGestures.GoToDefinition}" />
+    <KeyBinding Command="{Binding CmdFindAllReferences}" Gesture="{x:Static shortcuts:EditorKeyGestures.FindAllReferences}" />
+    <KeyBinding Command="{Binding CmdRenameSymbol}" Gesture="{x:Static shortcuts:EditorKeyGestures.RenameSymbol}" />
+    <KeyBinding Command="{Binding CmdNavigateBack}" Gesture="{x:Static shortcuts:EditorKeyGestures.NavigateBack}" />
+    <KeyBinding Command="{Binding CmdNavigateForward}" Gesture="{x:Static shortcuts:EditorKeyGestures.NavigateForward}" />
     <KeyBinding Command="{Binding CmdNextDiagnostic}" Gesture="{x:Static shortcuts:EditorKeyGestures.NextDiagnostic}" />
     <KeyBinding Command="{Binding CmdPreviousDiagnostic}" Gesture="{x:Static shortcuts:EditorKeyGestures.PreviousDiagnostic}" />
     <KeyBinding Command="{Binding CmdNew}" Gesture="{x:Static shortcuts:EditorKeyGestures.NewFile}" />
@@ -193,6 +198,22 @@
         <MenuItem Command="{Binding Search.CmdGoToFile}"
                   Header="Go To Fi_le…"
                   InputGesture="Ctrl+P" />
+        <Separator />
+        <MenuItem Command="{Binding CmdGoToDefinition}"
+                  Header="Go To _Definition"
+                  InputGesture="F12" />
+        <MenuItem Command="{Binding CmdFindAllReferences}"
+                  Header="Find All Re_ferences"
+                  InputGesture="Shift+F12" />
+        <MenuItem Command="{Binding CmdRenameSymbol}"
+                  Header="Rename S_ymbol…"
+                  InputGesture="F2" />
+        <MenuItem Command="{Binding CmdNavigateBack}"
+                  Header="Navigate Back"
+                  InputGesture="Alt+Left" />
+        <MenuItem Command="{Binding CmdNavigateForward}"
+                  Header="Navigate Forward"
+                  InputGesture="Alt+Right" />
       </MenuItem>
 
       <!-- View Menu -->

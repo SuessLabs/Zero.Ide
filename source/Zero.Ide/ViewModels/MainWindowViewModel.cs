@@ -35,7 +35,7 @@ using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
-/// <summary>Coordinates the active workspace, docked documents and shell commands.</summary>
+/// <summary>Wires shell commands and services, manages the active editor and document saves, and starts builds and runs.</summary>
 public partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
   private readonly ICompilerService? _compilerService;
@@ -97,6 +97,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     Search = new SearchViewModel(this);
     FindResults = new FindResultsViewModel(this);
+    CmdGoToDefinition = SymbolCommand(SymbolAction.Definition);
+    CmdFindAllReferences = SymbolCommand(SymbolAction.References);
+    CmdRenameSymbol = SymbolCommand(SymbolAction.Rename);
+    CmdNavigateBack = CreateCommand(() => NavigateHistoryAsync(_back, _forward), () => _back.Count > 0);
+    CmdNavigateForward = CreateCommand(() => NavigateHistoryAsync(_forward, _back), () => _forward.Count > 0);
     ErrorList = new ErrorListViewModel(OpenDiagnosticAsync);
 
     // File Menu Commands

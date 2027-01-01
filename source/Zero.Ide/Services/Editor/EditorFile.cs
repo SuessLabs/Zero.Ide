@@ -29,6 +29,22 @@ internal static class EditorFile
     return (text, reader.CurrentEncoding, contentsHash);
   }
 
+  /// <summary>Computes a baseline for detecting concurrent writes.</summary>
+  /// <param name="path">Local file path.</param>
+  /// <returns>The file's SHA-256 hash, or null when the file does not exist.</returns>
+  internal static async Task<byte[]?> ReadHashAsync(string path)
+  {
+    try
+    {
+      await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
+      return await SHA256.HashDataAsync(stream);
+    }
+    catch (FileNotFoundException)
+    {
+      return null;
+    }
+  }
+
   /// <summary>Writes through a temporary file while preserving symbolic links and checking the original contents.</summary>
   /// <param name="path">Local file path.</param>
   /// <param name="text">Document text to encode.</param>
@@ -66,22 +82,6 @@ internal static class EditorFile
     finally
     {
       File.Delete(temporary);
-    }
-  }
-
-  /// <summary>Computes a baseline for detecting concurrent writes.</summary>
-  /// <param name="path">Local file path.</param>
-  /// <returns>The file's SHA-256 hash, or null when the file does not exist.</returns>
-  private static async Task<byte[]?> ReadHashAsync(string path)
-  {
-    try
-    {
-      await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
-      return await SHA256.HashDataAsync(stream);
-    }
-    catch (FileNotFoundException)
-    {
-      return null;
     }
   }
 

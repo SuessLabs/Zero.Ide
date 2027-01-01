@@ -13,7 +13,7 @@ using Zero.Ide.Services.Workspace;
 
 namespace Zero.Ide.Services.Execution;
 
-/// <summary>Coordinates save, validation, compilation, and optional launch through explicit state transitions.</summary>
+/// <summary>Builds and runs the state machine for each execution mode and exports the same transitions for documentation.</summary>
 /// <param name="compiler">The service that compiles saved source files and optionally cleans existing output.</param>
 /// <param name="runner">The service used to launch output without debugging; required only for run mode.</param>
 /// <param name="events">The optional service that publishes observational execution and compiler notifications.</param>

@@ -10,7 +10,7 @@ using Zero.Ide.Models;
 
 namespace Zero.Ide.ViewModels;
 
-/// <summary>Tracks build and execution status in the shell.</summary>
+/// <summary>Updates toolbar status from Lite.EventIPC build and process events, tracking running applications until the last one exits.</summary>
 public partial class MainWindowViewModel
 {
   private readonly IDisposable? _buildStatusSubscription;

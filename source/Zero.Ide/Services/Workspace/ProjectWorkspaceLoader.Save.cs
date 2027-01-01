@@ -9,7 +9,7 @@ using Zero.Ide.Templates;
 
 namespace Zero.Ide.Services.Workspace;
 
-/// <summary>Persists solution and project changes, including file membership and startup selections.</summary>
+/// <summary>Writes manifest changes for file membership, folder moves, project properties and startup selections.</summary>
 internal sealed partial class ProjectWorkspaceLoader
 {
   /// <summary>Checks whether a local file belongs to a directory or one of its subdirectories.</summary>

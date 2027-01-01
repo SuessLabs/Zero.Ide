@@ -7,7 +7,7 @@ using Lite.StateMachine;
 
 namespace Zero.Ide.Services.Execution;
 
-/// <summary>Defines the private state types used by the execution graph.</summary>
+/// <summary>Defines the individual workflow states and selects the next transition after each step succeeds, fails or is canceled.</summary>
 public sealed partial class EditorExecutionCoordinator
 {
   /// <summary>2a/4a. Reports a canceled save or compilation and prevents launch.</summary>

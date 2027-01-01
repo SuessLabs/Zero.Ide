@@ -16,7 +16,7 @@ using Zero.Ide.Views.Addins;
 
 namespace Zero.Ide.Views;
 
-/// <summary>Integrates add-in contributions into the main window.</summary>
+/// <summary>Connects add-in contributions to the Tools menu, status bar and Welcome Page and opens the add-in manager.</summary>
 public partial class MainWindow
 {
   private readonly List<MenuItem> _addinMenuItems = [];
