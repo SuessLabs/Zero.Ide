@@ -28,6 +28,43 @@ namespace Zero.Ide.Tests;
 public class AddinManagementTests
 {
   [TestMethod]
+  public void LegacyStoreMigrationPreservesPreferences()
+  {
+    var fixture = Directory.CreateTempSubdirectory("zero-store-migration-");
+    try
+    {
+      var registry = Path.Combine(fixture.FullName, "registry");
+      var packages = Path.Combine(fixture.FullName, "packages");
+      using var host = new AddinHost();
+      host.Discover(registry, AppContext.BaseDirectory, packages);
+      using (var manager = host.OpenManagement())
+      {
+        foreach (var feed in manager.ReadRepositories())
+          manager.RemoveRepository(feed.Url);
+
+        var legacy = "https://addins.suesslabs.com/Stable/win64/0.5.0/main..mrep";
+        manager.SaveRepository(null, "My stable feed", legacy);
+        manager.SetRepositoryEnabled(legacy, false);
+        manager.SaveRepository(null, "Custom", "https://example.org/custom/");
+      }
+
+      using var local = new AddinRegistry(registry, AppContext.BaseDirectory, packages);
+      File.WriteAllText(Path.Combine(local.RegistryPath, "default-repositories-v1"), string.Empty);
+      using var reopened = host.OpenManagement();
+      var feeds = reopened.ReadRepositories();
+      Assert.HasCount(2, feeds);
+      var stable = feeds.Single(feed => feed.Url == "https://suesslabs.github.io/Zero/Stable/win64/1.0/main.mrep");
+      Assert.AreEqual("My stable feed", stable.Title);
+      Assert.IsFalse(stable.Enabled);
+      Assert.IsTrue(feeds.Any(feed => feed.Url == "https://example.org/custom/main.mrep"));
+    }
+    finally
+    {
+      fixture.Delete(true);
+    }
+  }
+
+  [TestMethod]
   public async Task FailedRefreshShowsRedStatusAndAllowsRetryAsync()
   {
     var fixture = Directory.CreateTempSubdirectory("zero-addin-refresh-test-");
@@ -273,7 +310,11 @@ public class AddinManagementTests
     Publish("1.0");
     using var manager = host.OpenManagement();
     var repositoryUrl = new Uri(Path.Combine(repository, "main.mrep")).AbsoluteUri;
-    manager.SaveRepository(null, "Test Repository", repositoryUrl);
+    var channels = new[] { "Stable", "Beta", "Alpha" };
+    CollectionAssert.AreEqual(
+      channels.Select(channel => $"https://suesslabs.github.io/Zero/{channel}/win64/1.0/main.mrep").ToArray(),
+      manager.ReadRepositories().Select(repository => repository.Url).ToArray());
+    manager.SaveRepository(null, "Test Repository", new Uri(repository).AbsoluteUri);
     Assert.IsNull(manager.RefreshRepositories(repositoryUrl));
 
     Assert.HasCount(4, manager.Read().Repositories);

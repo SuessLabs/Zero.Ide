@@ -19,11 +19,9 @@ public sealed class AddinManagement : IDisposable
 {
   private const string ZeroLanguageId = "Zero.Ide.Addins.ZeroLanguage";
   private const string DefaultRepositoryTitle = "Zero IDE Extensions Repository";
-  private const string MainRepositoryFile = $"main.{RepositoryExt}";
-  private const string RepositoryDefaultAddinManagerVer = "0.5.0";
-  private const string RepositoryDefaultPlatform = "win64";
+  private const string MainRepositoryFile = $"main{RepositoryExt}";
   private const string RepositoryExt = ".mrep";
-  private const string RepositoryUrlRoot = "https://addins.suesslabs.com";
+  private const string RepositoryUrlRoot = "https://suesslabs.github.io/Zero";
 
   private static readonly HttpClient Downloads = new();
   private readonly AddinRegistry _registry;
@@ -193,32 +191,39 @@ public sealed class AddinManagement : IDisposable
     }
   }
 
-  private void AddDefaultRepository(string channel, string title, bool enabled, string platform = "win64", string addinMngrVer = "0.5.0")
-  {
-    var url = GetRepositoryUrl(channel, platform, addinMngrVer);
-
-    var existing = Array.Find(_setup.Repositories.GetRepositories(), repository => repository.Url == url);
-    if (existing is not null || !_setup.Repositories.ContainsRepository(url))
-      StoreRepository(title, url, existing?.Enabled ?? enabled);
-  }
-
   private bool CanUninstall(Addin? addin) => addin is not null && addin.Description.CanUninstall &&
     Addin.GetIdName(addin.Id) != ZeroLanguageId && IsChildPath(_setup.InstallDirectory, addin.AddinFile);
 
-  private string GetRepositoryUrl(string channel, string platform = RepositoryDefaultPlatform, string addinMngrVer = RepositoryDefaultAddinManagerVer) =>
-    $"{RepositoryUrlRoot}/{channel}/{platform}/{addinMngrVer}/{MainRepositoryFile}";
-
   private void InitializeRepositories()
   {
+    var host = Array.Find(_registry.GetAddinRoots(), root => Addin.GetIdName(root.Id) == "Zero.Ide");
+    var compatibility = host?.Version ?? "1.0";
     var marker = Path.Combine(_registry.RegistryPath, "default-repositories-v1");
-    if (File.Exists(marker))
+    // The original marker was empty. Keep removed channels removed on upgrades.
+    var previous = File.Exists(marker) ? File.ReadAllText(marker) : null;
+    if (previous == compatibility)
       return;
 
-    AddDefaultRepository("Stable", DefaultRepositoryTitle, true);
-    AddDefaultRepository("Beta", DefaultRepositoryTitle + " (Beta)", true);
-    AddDefaultRepository("Alpha", DefaultRepositoryTitle + " (Alpha)", false);
+    void Configure(string channel, string title, bool enabled)
+    {
+      var url = $"{RepositoryUrlRoot}/{channel}/win64/{compatibility}/{MainRepositoryFile}";
+      var oldUrl = previous == ""
+        ? $"https://addins.suesslabs.com/{channel}/win64/0.5.0/main..mrep"
+        : $"{RepositoryUrlRoot}/{channel}/win64/{previous}/{MainRepositoryFile}";
+      var old = Array.Find(ReadRepositories(), repository => repository.Url == oldUrl);
+      if (previous is not null && old is null)
+        return;
 
-    File.WriteAllText(marker, string.Empty);
+      if (!_setup.Repositories.ContainsRepository(url))
+        StoreRepository(old?.Title ?? title, url, old?.Enabled ?? enabled);
+      if (old is not null)
+        RemoveRepository(oldUrl);
+    }
+
+    Configure("Stable", DefaultRepositoryTitle, true);
+    Configure("Beta", DefaultRepositoryTitle + " (Beta)", true);
+    Configure("Alpha", DefaultRepositoryTitle + " (Alpha)", false);
+    File.WriteAllText(marker, compatibility);
   }
 
   private async Task InstallAsync(IAddinRepositoryEntry? entry, string? sourcePath)
