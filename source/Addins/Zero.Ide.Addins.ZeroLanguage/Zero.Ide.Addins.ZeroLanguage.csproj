@@ -6,7 +6,7 @@
     <EmbeddedResource Include="Zasm.xshd" LogicalName="Zero.Ide.Addins.ZeroLanguage.Zasm.xshd" />
     <InternalsVisibleTo Include="Zero.Ide.Tests" />
     <ProjectReference Include="../../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" />
-    <ProjectReference Include="$(ZeroCompilerSourceRoot)/Zero/Zero.csproj" />
+    <ProjectReference Include="$(ZeroLangSourceRoot)/Zero/Zero.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Templates/**/*.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
