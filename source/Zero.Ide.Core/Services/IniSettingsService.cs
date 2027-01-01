@@ -1,14 +1,15 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: IniSettingsService.cs
 
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using Zero.Ide.Models;
+using Zero.Ide.Core.Models;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Core.Services;
 
 public sealed class IniSettingsService : ISettingsService
 {
@@ -39,6 +40,9 @@ public sealed class IniSettingsService : ISettingsService
 
       Ide = new IdeSettings
       {
+        VisualStudioKeyboard = ReadBoolean(Get(values, "Keyboard", "VisualStudioBased", ""), false),
+        ZeroShortcuts = Get(values, "Keyboard", "Zero", ""),
+        VisualStudioShortcuts = Get(values, "Keyboard", "VisualStudio", ""),
         CheckForUpdatesOnStartup = ReadBoolean(Get(values, "Environment", "CheckForUpdatesOnStartup", ""), defaults.CheckForUpdatesOnStartup),
         IncludePrereleaseUpdates = ReadBoolean(Get(values, "Environment", "IncludePrereleaseUpdates", ""), defaults.IncludePrereleaseUpdates),
         Theme = ReadTheme(Get(values, "Appearance", "Theme", "")),
@@ -104,6 +108,9 @@ public sealed class IniSettingsService : ISettingsService
     Set(values, "Editor", "ShowLineNumbers", settings.ShowLineNumbers.ToString().ToLowerInvariant());
     Set(values, "Editor", "WordWrap", settings.WordWrap.ToString().ToLowerInvariant());
     Set(values, "CodeCleanup", "TrimTrailingWhitespaceOnSave", settings.TrimTrailingWhitespaceOnSave.ToString().ToLowerInvariant());
+    Set(values, "Keyboard", "VisualStudioBased", settings.VisualStudioKeyboard.ToString().ToLowerInvariant());
+    Set(values, "Keyboard", "Zero", settings.ZeroShortcuts);
+    Set(values, "Keyboard", "VisualStudio", settings.VisualStudioShortcuts);
 
     foreach (var page in addinOptions)
       foreach (var field in page.Value)

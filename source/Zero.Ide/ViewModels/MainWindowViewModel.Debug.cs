@@ -55,11 +55,8 @@ public partial class MainWindowViewModel
 
   /// <summary>Gets the caption for the current debug action.</summary>
   public string DebugPlayLabel => IsDebugRunning ? "Pause debugging" :
-    IsDebugging
-    ? "Continue debugging (F5)"
-    : (RunProjectOnF5
-      ? "Start debugging"
-      : "Start debugging (F5)");
+    (IsDebugging ? "Continue debugging" : "Start debugging") +
+    (DebugContinueGesture is { } gesture ? $" ({gesture})" : "");
 
   /// <summary>Gets whether a debug session is starting, running or paused.</summary>
   public bool IsDebugging => _debugSnapshot.State is DebugState.Starting or DebugState.Running or DebugState.Paused;
@@ -74,6 +71,7 @@ public partial class MainWindowViewModel
       return;
 
     _disposed = true;
+    _settings?.SettingsChanged -= OnSettingsChanged;
     _checkpointTimer?.Stop();
     _sessions?.Dispose();
     Search.Stop();

@@ -15,7 +15,7 @@ using Avalonia.VisualTree;
 using Prism.Dialogs;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.Pomodoro;
-using Zero.Ide.Services;
+using Zero.Ide.Core.Services;
 using Zero.Ide.ViewModels.Options;
 using Zero.Ide.Views.Options;
 

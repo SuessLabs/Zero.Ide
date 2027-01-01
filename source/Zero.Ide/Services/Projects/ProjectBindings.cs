@@ -1,10 +1,12 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: ProjectBindings.cs
 
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using Zero.Ide.Extensibility.Editor;
 using Zero.Ide.Extensibility.Projects;
 using Zero.Ide.Services.Workspace;
 
@@ -16,6 +18,7 @@ internal sealed class ProjectBindings
   private readonly Dictionary<string, IProjectBinding> _compilers = new(StringComparer.OrdinalIgnoreCase);
   private readonly IProjectBinding? _default;
   private readonly Dictionary<string, ProjectFileType> _files = new(StringComparer.OrdinalIgnoreCase);
+  private readonly Dictionary<string, IEditorProductivityProvider> _productivity = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, IProjectBinding> _projects = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, ISymbolProvider> _symbols = new(StringComparer.OrdinalIgnoreCase);
 
@@ -54,8 +57,13 @@ internal sealed class ProjectBindings
 
         foreach (var file in types)
         {
-          if (_files.TryAdd(file.Extension, file) && binding is ISymbolProvider provider)
-            _symbols.Add(file.Extension, provider);
+          if (_files.TryAdd(file.Extension, file))
+          {
+            if (binding is ISymbolProvider provider)
+              _symbols.Add(file.Extension, provider);
+            if (binding is IEditorProductivityProvider productivity)
+              _productivity.Add(file.Extension, productivity);
+          }
 
           if (file.Buildable)
             _compilers.Add(file.Extension, binding);
@@ -95,6 +103,10 @@ internal sealed class ProjectBindings
   /// <param name="extension">Source suffix with its leading dot.</param>
   /// <returns>The registered file type, or null for an unknown suffix.</returns>
   internal ProjectFileType? FileType(string extension) => _files.GetValueOrDefault(extension);
+
+  /// <summary>Finds the folding and snippet provider for a registered source or header.</summary>
+  /// <param name="path">File name supplied by the active editor.</param>
+  internal IEditorProductivityProvider? Productivity(string path) => _productivity.GetValueOrDefault(Path.GetExtension(path));
 
   /// <summary>Finds the binding that reads a project manifest.</summary>
   /// <param name="extension">Project suffix with its leading dot.</param>

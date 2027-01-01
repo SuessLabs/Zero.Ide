@@ -1,5 +1,6 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: MainWindowViewModel.cs
 
 using System;
 using System.Collections.Generic;
@@ -15,13 +16,14 @@ using Prism.Commands;
 using Zero.Dbg;
 using Zero.Ide.Addins;
 using Zero.Ide.Commands;
+using Zero.Ide.Core.Models;
+using Zero.Ide.Core.Services;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Projects;
 using Zero.Ide.Input;
 using Zero.Ide.Models;
-using Zero.Ide.Services;
 using Zero.Ide.Services.Build;
 using Zero.Ide.Services.Dialogs;
 using Zero.Ide.Services.Editor;
@@ -82,6 +84,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     _sessions = workspaceState;
     _dialogs = dialogs;
     _settings = settings;
+    var preferences = settings?.Ide ?? IdeSettings.Default;
+    Shortcuts = KeyboardShortcuts.Read(preferences, preferences.VisualStudioKeyboard);
     _compilerService = compilerService;
     _events = events;
     _executionCoordinator = executionCoordinator ?? (compilerService is null ? null : new EditorExecutionCoordinator(compilerService, programRunner, events));
@@ -89,7 +93,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     _updates = updates;
     RecentWorkspaces = recentWorkspaces ?? new RecentWorkspaceService();
 
-    settings?.SettingsChanged += (_, _) => NotifyThemeChanged();
+    settings?.SettingsChanged += OnSettingsChanged;
 
     // -----------------------------
     // Wire-up menu/toolbar commands
@@ -100,6 +104,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     CmdGoToDefinition = SymbolCommand(SymbolAction.Definition);
     CmdFindAllReferences = SymbolCommand(SymbolAction.References);
     CmdRenameSymbol = SymbolCommand(SymbolAction.Rename);
+    CmdToggleBookmark = EditorCommand(() => Editor.ToggleBookmark(Editor.CaretLine));
+    CmdNextBookmark = EditorCommand(() => NavigateBookmark(1));
+    CmdPreviousBookmark = EditorCommand(() => NavigateBookmark(-1));
+    CmdClearBookmarks = EditorCommand(ClearBookmarks);
+    CmdToggleFold = LanguageCommand(() => Editor.Fold(null));
+    CmdFoldAll = LanguageCommand(() => Editor.Fold(true));
+    CmdUnfoldAll = LanguageCommand(() => Editor.Fold(false));
+    CmdInsertSnippet = LanguageCommand(() => Editor.InsertSnippet(), requiresWrite: true);
     CmdNavigateBack = CreateCommand(() => NavigateHistoryAsync(_back, _forward), () => _back.Count > 0);
     CmdNavigateForward = CreateCommand(() => NavigateHistoryAsync(_forward, _back), () => _forward.Count > 0);
     ErrorList = new ErrorListViewModel(OpenDiagnosticAsync);
@@ -365,8 +377,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   /// <summary>Gets the command that selects the system theme.</summary>
   public DelegateCommand CmdThemeSystem { get; }
 
-  /// <summary>Gets the F5 gesture when it starts or continues debugging.</summary>
-  public KeyGesture? DebugContinueGesture => RunProjectOnF5 ? null : EditorKeyGestures.CompileBuildAndRun;
+  /// <summary>Gets the active start shortcut when it starts or continues debugging.</summary>
+  public KeyGesture? DebugContinueGesture => RunProjectOnF5 ? null : Shortcuts["CompileBuildAndRun"];
 
   /// <summary>Gets the factory managing the shell docking layout.</summary>
   public EditorDockFactory DockFactory { get; }
@@ -416,8 +428,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   /// <summary>Gets the root of the docking layout.</summary>
   public IRootDock Layout { get; }
 
-  /// <summary>Gets the F5 gesture when it runs the startup project without debugging.</summary>
-  public KeyGesture? ProjectRunGesture => RunProjectOnF5 ? EditorKeyGestures.CompileBuildAndRun : null;
+  /// <summary>Gets the active start shortcut when it runs the startup project without debugging.</summary>
+  public KeyGesture? ProjectRunGesture => RunProjectOnF5 ? Shortcuts["CompileBuildAndRun"] : null;
+
+  /// <summary>Gets active shortcuts for menu hints and keyboard routing in all editor windows.</summary>
+  public IReadOnlyDictionary<string, KeyGesture?> Shortcuts { get; private set; }
 
   /// <summary>Gets the workspace tree and its commands.</summary>
   public SolutionExplorerViewModel SolutionExplorer { get; }
@@ -1060,6 +1075,20 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       if (sender is EditorDocument document)
         DockFactory.UpdateWindowTitle(document);
     }
+  }
+
+  /// <summary>Refreshes menu hints, window shortcuts and theme selections after applying settings.</summary>
+  /// <param name="sender">Settings service publishing the changes.</param>
+  /// <param name="args">Settings change notification.</param>
+  private void OnSettingsChanged(object? sender, EventArgs args)
+  {
+    if (_settings == null)
+      return;
+
+    Shortcuts = KeyboardShortcuts.Read(_settings.Ide, _settings.Ide.VisualStudioKeyboard);
+    RaisePropertyChanged(nameof(Shortcuts));
+    RaiseStartGesturesChanged();
+    NotifyThemeChanged();
   }
 
   /// <summary>Prompts for a file to open.</summary>

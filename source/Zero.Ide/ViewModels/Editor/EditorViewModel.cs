@@ -5,17 +5,17 @@ using System;
 using System.Collections.Generic;
 using AvaloniaEdit.Document;
 using Prism.Commands;
+using Zero.Ide.Core.Models;
+using Zero.Ide.Core.Services;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Formatting;
-using Zero.Ide.Models;
-using Zero.Ide.Services;
 using Zero.Ide.Services.Editor;
 using Zero.Ide.Services.Workspace;
 
 namespace Zero.Ide.ViewModels.Editor;
 
 /// <summary>Tracks a text document, its saved state, editor commands and breakpoints.</summary>
-public class EditorViewModel : ViewModelBase, IDisposable
+public partial class EditorViewModel : ViewModelBase, IDisposable
 {
   private readonly List<TextAnchor> _breakpoints = [];
   private readonly ISettingsService? _settingsService;
@@ -241,6 +241,8 @@ public class EditorViewModel : ViewModelBase, IDisposable
   public void Load(string text, string fileName)
   {
     _breakpoints.Clear();
+    _bookmarks.Clear();
+    CollapsedHeadings.Clear();
 
     _executableLines = null;
     ExecutionLine = 0;
@@ -447,6 +449,7 @@ public class EditorViewModel : ViewModelBase, IDisposable
       Diagnostics = [];
 
     _breakpoints.RemoveAll(anchor => anchor.IsDeleted);
+    _bookmarks.RemoveAll(anchor => anchor.IsDeleted);
     BreakpointRevision++;
     _executableLines = null;
 

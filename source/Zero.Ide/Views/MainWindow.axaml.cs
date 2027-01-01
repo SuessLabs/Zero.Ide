@@ -1,5 +1,6 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: MainWindow.axaml.cs
 
 using System;
 using System.Diagnostics;
@@ -7,6 +8,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Zero.Ide.Input;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Views;
@@ -59,7 +61,10 @@ public partial class MainWindow : Window
   protected override void OnOpened(EventArgs e)
   {
     if (DataContext is MainWindowViewModel shell)
+    {
       shell.WelcomePageRequested += ShowWelcomePage;
+      KeyboardShortcuts.Attach(this, shell);
+    }
 
     base.OnOpened(e);
 

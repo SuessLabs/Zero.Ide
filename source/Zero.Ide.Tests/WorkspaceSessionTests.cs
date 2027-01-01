@@ -300,6 +300,7 @@ public class WorkspaceSessionTests
       await shell.OpenWorkspaceFileAsync(project);
       await shell.OpenWorkspaceFileAsync(entry);
       shell.Editor.CaretLine = 2;
+      shell.CmdToggleBookmark.Execute();
       shell.BuildConfiguration = "Release";
       Assert.IsTrue(await shell.CanCloseAsync());
     }
@@ -311,6 +312,7 @@ public class WorkspaceSessionTests
       Assert.AreEqual("Release", restored.BuildConfiguration, restored.Status);
       Assert.AreEqual(entry, restored.Editor.LocalFilePath);
       Assert.AreEqual(2, restored.Editor.CaretLine);
+      Assert.IsTrue(restored.Editor.HasBookmark(2));
       Assert.IsFalse(restored.SolutionExplorer.Roots.Single().Children.Any(node => node.Path == metadata));
     }
   });

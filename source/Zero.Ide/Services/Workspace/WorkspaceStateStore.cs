@@ -1,5 +1,6 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: WorkspaceStateStore.cs
 
 using System;
 using System.Collections.Generic;
@@ -33,7 +34,8 @@ internal sealed record WorkspaceState(string Path, string Configuration, List<Wo
 /// <summary>Identifies a file and its last editor position.</summary>
 /// <param name="Path">Absolute path of the file to reopen.</param>
 /// <param name="Position">Caret and scroll offsets to restore after opening the file.</param>
-internal sealed record WorkspaceTab(string Path, EditorPosition Position);
+/// <param name="Bookmarks">One-based bookmarked lines, or null for sessions saved before bookmark support.</param>
+internal sealed record WorkspaceTab(string Path, EditorPosition Position, List<int>? Bookmarks = null);
 
 /// <summary>Records the dock tree using stable tool keys and paths instead of serializing live view models.</summary>
 /// <param name="Kind">Node type used to rebuild the layout (horizontal, vertical, documents, tools or tab).</param>

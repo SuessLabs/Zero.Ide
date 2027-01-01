@@ -31,10 +31,10 @@ The comparison includes bundled add-ins. VS Code entries reflect the desktop ins
 | Error List and docked Output | ✅ | ✅ | ✅ Problems and Output | ✅ |
 | Find in Files | ✅ | ✅ | ✅ | ✅ |
 | Go To Definition and Find All References | ✅ | ✅ | ✅ | ✅ |
-| Code folding and refactoring | ✅ | ✅ | ✅ | 🟡 Rename |
+| Code folding and refactoring | ✅ | ✅ | ✅ | 🟡 Folding and symbol rename |
 | Integrated terminal | Varies by version | ✅ | ✅ | ❌ |
 | Test Explorer | ✅ | ✅ | ✅ Test UI¹ | ❌ |
-| Custom keyboard shortcuts | ✅ | ✅ | ✅ | ❌ |
+| Custom keyboard shortcuts | ✅ | ✅ | ✅ | ✅ |
 | Saved window layouts | ✅ | ✅ | ✅ | ✅ |
 | Document recovery | ✅ | ✅ | ✅ | ✅ |
 | Project build dependencies | ✅ | ✅ | 🟡 Task ordering | ❌ |
@@ -102,9 +102,11 @@ See [Code intelligence](index.md#code-intelligence) for shortcuts, supported sym
 ### 5. Editor productivity
 
 * [x] Support syntax highlighting and document formatting.
-* [ ] Add code folding, snippets and bookmarks.
+* [x] Add code folding, snippets and bookmarks.
 * [x] Add Go To Line and quick file navigation.
-* [ ] Support user-defined keyboard shortcuts.
+* [x] Support user-defined keyboard shortcuts.
+
+See [Editor productivity](index.md#editor-productivity) for the command list, keyboard profiles and add-in contract.
 
 ### 6. Debugging
 

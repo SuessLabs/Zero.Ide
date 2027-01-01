@@ -68,6 +68,40 @@ Rename requires one unambiguous declaration. External imports and configured pro
 
 Language add-ins opt in by implementing [ISymbolProvider](../../source/Zero.Ide.Extensibility/Projects/ISymbolProvider.cs) on their registered project binding. The host queries the binding for all registered source and header extensions. Return ordered, non-overlapping UTF-16 spans for each identifier. Use the same `Kind` for declarations and uses in the same namespace, and a distinct value for each local scope. See the [Zero binding](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/ZeroProjectBinding.Symbols.cs) and [NSIS binding](../../source/Addins/Zero.Ide.Addins.NsisLanguage/NsisProjectBinding.Symbols.cs).
 
+## Editor productivity
+
+Use **Tools > Options > Environment > Keyboard** to choose **Zero IDE** (the default) or **Visual Studio Based**. Select a command, focus the shortcut field and press the desired combination. **Clear** removes the assignment. **Reset Profile** restores the selected profile's defaults. **Apply** updates the menus and all open IDE windows immediately. **OK** also closes Options. Each profile keeps its own overrides in the `[Keyboard]` section of `settings.ini`.
+
+| Command | Zero IDE | Visual Studio Based |
+| --- | --- | --- |
+| Insert Snippet | Ctrl+J | Ctrl+J |
+| Toggle Folding | Ctrl+M | Ctrl+M |
+| Collapse All / Expand All | Ctrl+Shift+M / Ctrl+Alt+M | Ctrl+Shift+M / Ctrl+Alt+M |
+| Toggle Bookmark | Ctrl+F2 | Ctrl+F2 |
+| Next / Previous Bookmark | Alt+F2 / Alt+Shift+F2 | F2 / Shift+F2 |
+| Clear All Bookmarks | Ctrl+Shift+F2 | Ctrl+Shift+F2 |
+| Build / Rebuild | Ctrl+B / Ctrl+Shift+B | Ctrl+Shift+B / Ctrl+Alt+B |
+| Save All / Save As | Ctrl+Alt+S / Ctrl+Shift+S | Ctrl+Shift+S / Ctrl+Alt+S |
+| Go To File | Ctrl+P | Ctrl+T |
+| Rename Symbol | F2 | Ctrl+R |
+
+Each command accepts one key combination. Use a function key or a key with Ctrl, Alt or Meta. The dialog rejects duplicate assignments and reserves common editing shortcuts. The Visual Studio Based profile adapts commands to single combinations.
+
+### Outlining and snippets
+
+Under **Edit > Outlining**, toggle the block containing the caret or collapse and expand the entire document. You can also click the folding margin. The Zero add-in folds instructions under labels. NSIS supports nested sections, section groups, functions, macros and conditional directives.
+
+Choose **Edit > Insert Snippet** with an empty selection to browse templates. Type a complete shortcut and press **Ctrl+J** to expand it directly. The editor preserves the surrounding indentation and line endings. Undo removes the expansion in one step.
+
+* Zero Assembly offers `proc`, `loop`, `str` and `target`.
+* NSIS offers `section`, `function`, `macro` and `ifdef`.
+
+Language add-ins implement [IEditorProductivityProvider](../../source/Zero.Ide.Extensibility/Editor/IEditorProductivityProvider.cs) on their registered project binding. Return nested or disjoint fold ranges measured in UTF-16 offsets. Snippet bodies use line feeds for new lines, tabs for indentation levels and an optional `$end$` marker for the final caret position.
+
+### Bookmarks
+
+Use **Edit > Bookmarks** to mark the current line, navigate in either direction or clear marks across open documents. A blue gutter marker follows the line as you edit. Navigation wraps across open tabs. The workspace session saves bookmark line numbers for the tabs it restores.
+
 ## Debug a program
 
 Set a breakpoint on an instruction with `F9`, then press `F5` to start

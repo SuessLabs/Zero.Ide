@@ -1,7 +1,7 @@
 // Copyright Xeno Innovations, Inc. 2026
 // See the LICENSE file in the project root for more information.
 
-namespace Zero.Ide.Models;
+namespace Zero.Ide.Core.Models;
 
 /// <summary>Specifies how the IDE selects its color palette.</summary>
 public enum IdeTheme
