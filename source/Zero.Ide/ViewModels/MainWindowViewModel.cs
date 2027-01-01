@@ -54,6 +54,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private string _buildConfiguration = BuildConstants.DebugConfiguration;
   private string _buildOutput = string.Empty;
   private EditorBuildState _buildState;
+  private string? _chordPrompt;
   private bool _closingForUpdate;
   private IdeCommandService? _commands;
   private bool _isBusy;
@@ -378,7 +379,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public DelegateCommand CmdThemeSystem { get; }
 
   /// <summary>Gets the active start shortcut when it starts or continues debugging.</summary>
-  public KeyGesture? DebugContinueGesture => RunProjectOnF5 ? null : Shortcuts["CompileBuildAndRun"];
+  public KeyboardShortcut? DebugContinueGesture => RunProjectOnF5 ? null : Shortcuts["CompileBuildAndRun"];
 
   /// <summary>Gets the factory managing the shell docking layout.</summary>
   public EditorDockFactory DockFactory { get; }
@@ -429,16 +430,16 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public IRootDock Layout { get; }
 
   /// <summary>Gets the active start shortcut when it runs the startup project without debugging.</summary>
-  public KeyGesture? ProjectRunGesture => RunProjectOnF5 ? Shortcuts["CompileBuildAndRun"] : null;
+  public KeyboardShortcut? ProjectRunGesture => RunProjectOnF5 ? Shortcuts["CompileBuildAndRun"] : null;
 
   /// <summary>Gets active shortcuts for menu hints and keyboard routing in all editor windows.</summary>
-  public IReadOnlyDictionary<string, KeyGesture?> Shortcuts { get; private set; }
+  public IReadOnlyDictionary<string, KeyboardShortcut?> Shortcuts { get; private set; }
 
   /// <summary>Gets the workspace tree and its commands.</summary>
   public SolutionExplorerViewModel SolutionExplorer { get; }
 
   /// <summary>Gets the current shell status message.</summary>
-  public string Status { get => _status; private set => SetProperty(ref _status, value); }
+  public string Status { get => _chordPrompt ?? _status; private set => SetProperty(ref _status, value); }
 
   /// <summary>Gets the window title including the active document name.</summary>
   public string Title => ActiveDocument is { } document ? $"{document.DisplayTitle} — Zero IDE" : "Zero IDE";
@@ -612,6 +613,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
       RemoveDocument(document);
     }
+  }
+
+  /// <summary>Temporarily shows a pending chord without overwriting the latest shell status.</summary>
+  /// <param name="prefix">First keystroke, or null to restore normal status reporting.</param>
+  internal void ShowChordPrompt(KeyGesture? prefix)
+  {
+    _chordPrompt = prefix == null ? null : $"{prefix} pressed. Waiting for the second key… (Esc to cancel)";
+    RaisePropertyChanged(nameof(Status));
   }
 
   /// <summary>Connects project text and change notifications before docking the editor.</summary>

@@ -4,7 +4,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Windows.Input;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -19,12 +18,15 @@ namespace Zero.Ide.Input;
 /// <param name="Default">Zero IDE gesture.</param>
 /// <param name="Resolve">Looks up the command in the current shell.</param>
 /// <param name="VisualStudio">Alternative gesture for Visual Studio Based, or null to share the Zero default.</param>
-internal sealed record ShortcutDefinition(string Id, string Title, KeyGesture Default,
-  Func<MainWindowViewModel, ICommand> Resolve, KeyGesture? VisualStudio = null);
+internal sealed record ShortcutDefinition(string Id, string Title, KeyboardShortcut Default,
+  Func<MainWindowViewModel, ICommand> Resolve, KeyboardShortcut? VisualStudio = null);
 
 /// <summary>Shares the command catalog and live keyboard bindings between docked and floating windows.</summary>
 internal static class KeyboardShortcuts
 {
+  /// <summary>Maximum interval between steps in both the recorder and window router.</summary>
+  internal const int ChordTimeoutMs = 3000;
+
   internal static readonly ShortcutDefinition[] Commands =
   [
     new("Find", "Find", EditorKeyGestures.Find, s => s.Search.CmdFind),
@@ -54,11 +56,11 @@ internal static class KeyboardShortcuts
     new("DebugStepOver", "Step over", EditorKeyGestures.DebugStepOver, s => s.CmdDebugStepOver),
     new("DebugToggleBreakpoint", "Toggle breakpoint", EditorKeyGestures.DebugToggleBreakpoint, s => s.CmdToggleBreakpoint),
     new("DebugStopDebugging", "Stop debugging", EditorKeyGestures.DebugStopDebugging, s => s.CmdDebugStop),
-    new("ToggleBookmark", "Toggle Bookmark", KeyGesture.Parse("Ctrl+F2"), s => s.CmdToggleBookmark),
+    new("ToggleBookmark", "Toggle Bookmark", new KeyboardShortcut(KeyGesture.Parse("Ctrl+K"), KeyGesture.Parse("Ctrl+K")), s => s.CmdToggleBookmark),
     new("NextBookmark", "Next Bookmark", KeyGesture.Parse("Alt+F2"), s => s.CmdNextBookmark, KeyGesture.Parse("F2")),
     new("PreviousBookmark", "Previous Bookmark", KeyGesture.Parse("Alt+Shift+F2"), s => s.CmdPreviousBookmark, KeyGesture.Parse("Shift+F2")),
     new("ClearBookmarks", "Clear Bookmarks", KeyGesture.Parse("Ctrl+Shift+F2"), s => s.CmdClearBookmarks),
-    new("ToggleFold", "Toggle Fold", KeyGesture.Parse("Ctrl+M"), s => s.CmdToggleFold),
+    new("ToggleFold", "Toggle Fold", new KeyboardShortcut(KeyGesture.Parse("Ctrl+M"), KeyGesture.Parse("Ctrl+M")), s => s.CmdToggleFold),
     new("FoldAll", "Fold All", KeyGesture.Parse("Ctrl+Shift+M"), s => s.CmdFoldAll),
     new("UnfoldAll", "Unfold All", KeyGesture.Parse("Ctrl+Alt+M"), s => s.CmdUnfoldAll),
     new("InsertSnippet", "Insert Snippet", KeyGesture.Parse("Ctrl+J"), s => s.CmdInsertSnippet),
@@ -69,68 +71,33 @@ internal static class KeyboardShortcuts
   /// <summary>Installs only IDE-owned bindings and refreshes them whenever Options applies a keyboard change.</summary>
   /// <param name="window">Main window or floating dock host.</param>
   /// <param name="shell">Owner of the shared command instances.</param>
-  internal static void Attach(Window window, MainWindowViewModel shell)
-  {
-    var installed = new List<KeyBinding>();
-    Update();
-    shell.PropertyChanged += Changed;
-    window.Closed += (_, _) => shell.PropertyChanged -= Changed;
+  internal static void Attach(Window window, MainWindowViewModel shell) => _ = new ShortcutRouter(window, shell);
 
-    void Changed(object? sender, PropertyChangedEventArgs args)
-    {
-      if (args.PropertyName == nameof(shell.Shortcuts))
-        Update();
-    }
+  /// <summary>Identifies modifier key events that should leave the pending chord unchanged.</summary>
+  /// <param name="key">Key reported by the window or recorder.</param>
+  internal static bool IsModifier(Key key) =>
+    key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin;
 
-    void Update()
-    {
-      foreach (var binding in installed)
-        window.KeyBindings.Remove(binding);
-
-      installed.Clear();
-      foreach (var command in Commands)
-      {
-        if (shell.Shortcuts[command.Id] is not { } gesture)
-          continue;
-
-        var binding = new KeyBinding { Gesture = gesture, Command = command.Resolve(shell) };
-        installed.Add(binding);
-        window.KeyBindings.Add(binding);
-      }
-    }
-  }
-
-  /// <summary>Parses a single shortcut while protecting text input and native editing commands.</summary>
+  /// <summary>Parses a single gesture or a comma-separated two-step chord.</summary>
   /// <param name="text">Gesture text, or an empty string to clear a binding.</param>
-  internal static KeyGesture? Parse(string text)
+  internal static KeyboardShortcut? Parse(string text)
   {
     if (string.IsNullOrWhiteSpace(text))
       return null;
 
-    var gesture = KeyGesture.Parse(text.Trim());
-    var key = gesture.Key;
-    var modifiers = gesture.KeyModifiers;
+    var parts = text.Split(',', StringSplitOptions.TrimEntries);
+    if (parts.Length > 2 || Array.Exists(parts, string.IsNullOrEmpty))
+      throw new ArgumentException("Enter one or two shortcut steps.");
 
-    // Reject non-combined key functions.
-    if (!Enum.IsDefined(key) ||
-        key is Key.None or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin ||
-        (key is < Key.F1 or > Key.F24 && (modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == 0))
-    {
-      throw new ArgumentException("Use a function key or combine a key with Ctrl, Alt or Meta.");
-    }
-
-    if (modifiers == KeyModifiers.Control && key is Key.A or Key.C or Key.V or Key.X or Key.Y or Key.Z or Key.Space)
-      throw new ArgumentException($"{gesture} is reserved for editing.");
-
-    return gesture;
+    return new KeyboardShortcut(ParseStep(parts[0], true), parts.Length == 2 ? ParseStep(parts[1], false) : null);
   }
 
   /// <summary>Resolves a profile, falling back to defaults if the settings were edited incorrectly.</summary>
   /// <param name="settings">Saved keyboard profiles.</param>
   /// <param name="visualStudio">Whether to read the Visual Studio Based profile.</param>
-  internal static Dictionary<string, KeyGesture?> Read(IdeSettings settings, bool visualStudio)
+  internal static Dictionary<string, KeyboardShortcut?> Read(IdeSettings settings, bool visualStudio)
   {
-    var result = new Dictionary<string, KeyGesture?>();
+    var result = new Dictionary<string, KeyboardShortcut?>();
     foreach (var command in Commands)
       result.Add(command.Id, visualStudio ? command.VisualStudio ?? command.Default : command.Default);
 
@@ -140,12 +107,25 @@ internal static class KeyboardShortcuts
 
     try
     {
+      var custom = new HashSet<string>();
+      var singles = new HashSet<KeyGesture>();
       foreach (var pair in encoded.Split(';', StringSplitOptions.RemoveEmptyEntries))
       {
         var parts = pair.Split('=', 2);
         if (parts.Length == 2 && result.ContainsKey(parts[0]))
-          result[parts[0]] = Parse(parts[1]);
+        {
+          var shortcut = Parse(parts[1]);
+          result[parts[0]] = shortcut;
+          custom.Add(parts[0]);
+          if (shortcut is { Second: null })
+            singles.Add(shortcut.First);
+        }
       }
+
+      // Preserve older custom single shortcuts that now occupy a default chord prefix.
+      foreach (var command in Commands)
+        if (!custom.Contains(command.Id) && result[command.Id] is { Second: not null } chord && singles.Contains(chord.First))
+          result[command.Id] = null;
 
       Validate(result);
       return result;
@@ -156,13 +136,47 @@ internal static class KeyboardShortcuts
     }
   }
 
-  /// <summary>Rejects duplicate assignments before any changes are saved.</summary>
+  /// <summary>Rejects duplicate shortcuts and standalone gestures that also start a chord.</summary>
   /// <param name="map">Proposed assignments for one profile.</param>
-  internal static void Validate(IReadOnlyDictionary<string, KeyGesture?> map)
+  internal static void Validate(IReadOnlyDictionary<string, KeyboardShortcut?> map)
   {
-    var assigned = new Dictionary<KeyGesture, string>();
+    var assigned = new Dictionary<KeyboardShortcut, string>();
+    var prefixes = new HashSet<KeyGesture>();
     foreach (var command in Commands)
-      if (map[command.Id] is { } gesture && !assigned.TryAdd(gesture, command.Title))
+    {
+      if (map[command.Id] is not { } gesture)
+        continue;
+
+      if (!assigned.TryAdd(gesture, command.Title))
         throw new ArgumentException($"{gesture} is assigned to both {assigned[gesture]} and {command.Title}.");
+
+      if (gesture.Second != null)
+        prefixes.Add(gesture.First);
+    }
+
+    foreach (var first in prefixes)
+      if (assigned.TryGetValue(new KeyboardShortcut(first), out var title))
+        throw new ArgumentException($"{first} is assigned to {title} and also starts a chord.");
+  }
+
+  /// <summary>Validates a gesture, reserving ordinary text input and native editing keys outside a chord.</summary>
+  /// <param name="text">One key combination.</param>
+  /// <param name="first">Whether this gesture can start a shortcut.</param>
+  private static KeyGesture ParseStep(string text, bool first)
+  {
+    var gesture = KeyGesture.Parse(text);
+    var key = gesture.Key;
+    var modifiers = gesture.KeyModifiers;
+
+    if (!Enum.IsDefined(key) || IsModifier(key) || key is Key.None or Key.Escape or Key.Enter or Key.Tab ||
+        (first && key is < Key.F1 or > Key.F24 && (modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) == 0))
+    {
+      throw new ArgumentException("Use a function key or combine a key with Ctrl, Alt or Meta.");
+    }
+
+    if (first && modifiers == KeyModifiers.Control && key is Key.A or Key.C or Key.V or Key.X or Key.Y or Key.Z or Key.Space)
+      throw new ArgumentException($"{gesture} is reserved for editing.");
+
+    return gesture;
   }
 }
