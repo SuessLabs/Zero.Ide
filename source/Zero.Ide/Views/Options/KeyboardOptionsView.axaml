@@ -5,12 +5,18 @@
              x:DataType="vm:KeyboardOptionsViewModel">
   <StackPanel Spacing="10">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-      <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Profiles}"
-                SelectedIndex="{Binding Profile, Mode=TwoWay}" AutomationProperties.Name="Keyboard profile" />
-      <Button Grid.Column="1" Content="Reset Profile" Command="{Binding CmdReset}" />
+      <ComboBox HorizontalAlignment="Stretch"
+                AutomationProperties.Name="Keyboard profile"
+                ItemsSource="{Binding Profiles}"
+                SelectedIndex="{Binding Profile, Mode=TwoWay}" />
+      <Button Content="Reset Profile"
+              Grid.Column="1"
+              Command="{Binding CmdReset}" />
     </Grid>
-    <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}"
-             Height="218" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+    <ListBox Height="218"
+             ItemsSource="{Binding Rows}"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             SelectedItem="{Binding Selected, Mode=TwoWay}">
       <ListBox.Styles>
         <Style Selector="ListBoxItem">
           <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -22,16 +28,23 @@
         <DataTemplate x:DataType="vm:ShortcutRow">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1" Text="{Binding Gesture, TargetNullValue=Unassigned}" Opacity="0.8" />
+            <TextBlock Text="{Binding Gesture, TargetNullValue=Unassigned}"
+                       Grid.Column="1"
+                       Opacity="0.8" />
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <TextBlock Text="Select a command, then click below and press a shortcut." TextWrapping="Wrap" />
+    <TextBlock Text="Select a command and press a shortcut below. For a chord, press the second combination within 3 seconds." TextWrapping="Wrap" />
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-      <TextBox x:Name="Capture" IsReadOnly="True" Text="{Binding Selected.Gesture, Mode=OneWay}"
-               Watermark="Press shortcut keys" AutomationProperties.Name="Shortcut keys" />
-      <Button Grid.Column="1" Content="Clear" Command="{Binding CmdClear}" />
+      <TextBox Text="{Binding Selected.Gesture, Mode=OneWay}"
+               x:Name="Capture"
+               AutomationProperties.Name="Shortcut keys"
+               IsReadOnly="True"
+               Watermark="Press shortcut keys" />
+      <Button Content="Clear"
+              Grid.Column="1"
+              Command="{Binding CmdClear}" />
     </Grid>
   </StackPanel>
 </UserControl>

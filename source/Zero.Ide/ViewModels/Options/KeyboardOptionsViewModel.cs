@@ -2,6 +2,7 @@
 // See the LICENSE file in the project root for more information.
 // File: KeyboardOptionsViewModel.cs
 
+using System;
 using System.Collections.Generic;
 using Avalonia.Input;
 using Prism.Commands;
@@ -14,8 +15,11 @@ namespace Zero.Ide.ViewModels.Options;
 public sealed class KeyboardOptionsViewModel : ViewModelBase
 {
   private readonly List<ShortcutRow>[] _profiles = [[], []];
+
+  private KeyGesture? _first;
   private int _profile;
   private ShortcutRow? _selected;
+  private long _started;
 
   /// <summary>Initializes profile defaults and commands for clearing and resetting assignments.</summary>
   public KeyboardOptionsViewModel()
@@ -23,6 +27,7 @@ public sealed class KeyboardOptionsViewModel : ViewModelBase
     CmdClear = new DelegateCommand(() => Assign(null));
     CmdReset = new DelegateCommand(() =>
     {
+      EndCapture();
       foreach (var row in Rows)
         row.Gesture = row.Default;
     });
@@ -56,20 +61,47 @@ public sealed class KeyboardOptionsViewModel : ViewModelBase
   public IReadOnlyList<ShortcutRow> Rows => _profiles[Profile];
 
   /// <summary>Gets or sets the command receiving the next captured key.</summary>
-  public ShortcutRow? Selected { get => _selected; set => SetProperty(ref _selected, value); }
+  public ShortcutRow? Selected
+  {
+    get => _selected;
+    set
+    {
+      if (SetProperty(ref _selected, value))
+        EndCapture();
+    }
+  }
 
   /// <summary>Changes the selected draft assignment without publishing it to running editor windows.</summary>
   /// <param name="gesture">Captured combination, or null to unbind.</param>
-  internal void Assign(KeyGesture? gesture)
+  internal void Assign(KeyboardShortcut? gesture)
   {
+    EndCapture();
     Selected?.Gesture = gesture;
+  }
+
+  /// <summary>Records a single gesture immediately or completes a chord while the first step is pending.</summary>
+  /// <param name="gesture">New key combination recorded for the selected command.</param>
+  internal void Capture(KeyGesture gesture)
+  {
+    if (Selected == null)
+      return;
+
+    if (_first != null && Environment.TickCount64 - _started < KeyboardShortcuts.ChordTimeoutMs)
+      Assign(new KeyboardShortcut(_first, gesture));
+    else
+    {
+      Assign(new KeyboardShortcut(gesture));
+      _first = gesture;
+      _started = Environment.TickCount64;
+    }
   }
 
   /// <summary>Validates the profile and saves only assignments that differ from its defaults.</summary>
   /// <param name="index">Profile index in the order displayed in Options.</param>
   internal string Encode(int index)
   {
-    var map = new Dictionary<string, KeyGesture?>();
+    EndCapture();
+    var map = new Dictionary<string, KeyboardShortcut?>();
     var edits = new List<string>();
     foreach (var row in _profiles[index])
     {
@@ -88,6 +120,9 @@ public sealed class KeyboardOptionsViewModel : ViewModelBase
     KeyboardShortcuts.Validate(map);
     return string.Join(';', edits);
   }
+
+  /// <summary>Finishes a single-step assignment when focus moves or settings are applied.</summary>
+  internal void EndCapture() => _first = null;
 
   /// <summary>Rebuilds both drafts from persisted settings.</summary>
   /// <param name="settings">Saved keyboard preferences.</param>
@@ -115,18 +150,18 @@ public sealed class KeyboardOptionsViewModel : ViewModelBase
 /// <param name="title">Human-readable command title.</param>
 /// <param name="preset">Original shortcut for the selected profile.</param>
 /// <remarks>It's only used here, can keep it in this file.</remarks>
-public sealed class ShortcutRow(string id, string title, KeyGesture preset) : ViewModelBase
+public sealed class ShortcutRow(string id, string title, KeyboardShortcut preset) : ViewModelBase
 {
-  private KeyGesture? _gesture;
+  private KeyboardShortcut? _gesture;
 
   /// <summary>Gets or sets the pending key combination.</summary>
-  public KeyGesture? Gesture { get => _gesture; internal set => SetProperty(ref _gesture, value); }
+  public KeyboardShortcut? Gesture { get => _gesture; internal set => SetProperty(ref _gesture, value); }
 
   /// <summary>Gets the name displayed beside the assignment.</summary>
   public string Title => title;
 
   /// <summary>Gets the current profile's default gesture.</summary>
-  internal KeyGesture Default => preset;
+  internal KeyboardShortcut Default => preset;
 
   /// <summary>Gets the INI command key.</summary>
   internal string Id => id;

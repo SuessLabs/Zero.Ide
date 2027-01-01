@@ -75,9 +75,9 @@ Use **Tools > Options > Environment > Keyboard** to choose **Zero IDE** (the def
 | Command | Zero IDE | Visual Studio Based |
 | --- | --- | --- |
 | Insert Snippet | Ctrl+J | Ctrl+J |
-| Toggle Folding | Ctrl+M | Ctrl+M |
+| Toggle Folding | Ctrl+M, Ctrl+M | Ctrl+M, Ctrl+M |
 | Collapse All / Expand All | Ctrl+Shift+M / Ctrl+Alt+M | Ctrl+Shift+M / Ctrl+Alt+M |
-| Toggle Bookmark | Ctrl+F2 | Ctrl+F2 |
+| Toggle Bookmark | Ctrl+K, Ctrl+K | Ctrl+K, Ctrl+K |
 | Next / Previous Bookmark | Alt+F2 / Alt+Shift+F2 | F2 / Shift+F2 |
 | Clear All Bookmarks | Ctrl+Shift+F2 | Ctrl+Shift+F2 |
 | Build / Rebuild | Ctrl+B / Ctrl+Shift+B | Ctrl+Shift+B / Ctrl+Alt+B |
@@ -85,7 +85,9 @@ Use **Tools > Options > Environment > Keyboard** to choose **Zero IDE** (the def
 | Go To File | Ctrl+P | Ctrl+T |
 | Rename Symbol | F2 | Ctrl+R |
 
-Each command accepts one key combination. Use a function key or a key with Ctrl, Alt or Meta. The dialog rejects duplicate assignments and reserves common editing shortcuts. The Visual Studio Based profile adapts commands to single combinations.
+Each command accepts a single combination or a two-step chord. For example, hold **Ctrl**, press and release **K**, then press **K** again to toggle a bookmark. The status bar shows when the IDE is waiting for the second step. Press **Esc** to cancel or wait three seconds.
+
+In the shortcut field, press both combinations within three seconds to record a chord. Start with a function key or a key with Ctrl, Alt or Meta. Chords can share a first step when their second steps differ. A standalone shortcut cannot also start a chord. If an existing single-key assignment occupies a new default chord prefix, the IDE keeps the custom assignment and leaves that chord unassigned.
 
 ### Outlining and snippets
 
