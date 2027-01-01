@@ -53,7 +53,7 @@ by Git. The installer checksum file covers installer packages, not the portable
 compiler executable. Standalone packaging can override `-Destination`.
 
 `publish.ps1` defaults to the host runtime and accepts `-Configuration`, `-Runtime`,
-`-IdeVersion`, and `-StageOnly`. It builds the compiler from `libs/ZeroCompiler`
+`-IdeVersion`, and `-StageOnly`. It builds the compiler from `libs/Zero.Language`
 and reads its version from that pinned checkout. The IDE has its own version in
 `source/Version.props`. Run the IDE tests before releasing.
 
@@ -89,7 +89,7 @@ duplicates, and remove an entry only if Zero added it. Reopen terminals afterwar
 PowerShell is used for PATH operations, without any downloaded NSIS plug-ins.
 
 The Windows setup wizard has an optional **Check for updates** page. Its button
-queries the latest stable GitHub release at `SuessLabs/ZeroCompiler`, compares the
+queries the latest stable GitHub release at `SuessLabs/Zero.Language`, compares the
 matching Windows x64 installer asset against this package's version, and offers
 to open the release download page. CLI and IDE versions are compared independently.
 Checking never downloads or runs another installer. Click Next to use the bundled

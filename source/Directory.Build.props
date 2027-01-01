@@ -2,7 +2,7 @@
   <Import Project="$(MSBuildThisFileDirectory)Version.props" />
 
   <PropertyGroup>
-    <ZeroCompilerSourceRoot Condition="'$(ZeroCompilerSourceRoot)' == ''">$(MSBuildThisFileDirectory)../libs/ZeroCompiler/source</ZeroCompilerSourceRoot>
+    <ZeroLangSourceRoot Condition="'$(ZeroLangSourceRoot)' == ''">$(MSBuildThisFileDirectory)../libs/Zero.Language/source</ZeroLangSourceRoot>
     <Company>Xeno Innovations, Inc.</Company>
     <Authors>Damian Suess</Authors>
     <Copyright>Copyright © Xeno Innovations, Inc. 2001-$([System.DateTime]::Now.ToString(yyyy))</Copyright>
