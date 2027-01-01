@@ -207,17 +207,18 @@ public sealed class AddinManagement : IDisposable
     void Configure(string channel, string title, bool enabled)
     {
       var url = $"{RepositoryUrlRoot}/{channel}/win64/{compatibility}/{MainRepositoryFile}";
-      var oldUrl = previous == ""
-        ? $"https://addins.suesslabs.com/{channel}/win64/0.5.0/main..mrep"
-        : $"{RepositoryUrlRoot}/{channel}/win64/{previous}/{MainRepositoryFile}";
-      var old = Array.Find(ReadRepositories(), repository => repository.Url == oldUrl);
+      var old = previous == ""
+        ? Array.Find(ReadRepositories(), repository =>
+            repository.Url.StartsWith($"https://addins.suesslabs.com/{channel}/win64/0.5.0/", StringComparison.Ordinal))
+        : Array.Find(ReadRepositories(), repository =>
+            repository.Url == $"{RepositoryUrlRoot}/{channel}/win64/{previous}/{MainRepositoryFile}");
       if (previous is not null && old is null)
         return;
 
       if (!_setup.Repositories.ContainsRepository(url))
         StoreRepository(old?.Title ?? title, url, old?.Enabled ?? enabled);
       if (old is not null)
-        RemoveRepository(oldUrl);
+        RemoveRepository(old.Url);
     }
 
     Configure("Stable", DefaultRepositoryTitle, true);

@@ -42,7 +42,7 @@ public class AddinManagementTests
         foreach (var feed in manager.ReadRepositories())
           manager.RemoveRepository(feed.Url);
 
-        var legacy = "https://addins.suesslabs.com/Stable/win64/0.5.0/main..mrep";
+        var legacy = "https://addins.suesslabs.com/Stable/win64/0.5.0/main.mrep";
         manager.SaveRepository(null, "My stable feed", legacy);
         manager.SetRepositoryEnabled(legacy, false);
         manager.SaveRepository(null, "Custom", "https://example.org/custom/");
