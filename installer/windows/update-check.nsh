@@ -62,7 +62,7 @@ Function CheckForUpdates
     ${NSD_SetText} $UpdateStatusLabel "Zero ${PRODUCT} $1 is available. This installer contains ${VERSION}. You can continue with this package or download the newer version."
     MessageBox MB_YESNO|MB_ICONINFORMATION "Zero ${PRODUCT} $1 is available. Open the release download page?" IDNO done
 !if "${PRODUCT}" == "Cli"
-    ExecShell "open" "https://github.com/SuessLabs/ZeroCompiler/releases/latest"
+    ExecShell "open" "https://github.com/SuessLabs/Zero.Language/releases/latest"
 !else
     ExecShell "open" "https://github.com/SuessLabs/Zero.Ide/releases/latest"
 !endif

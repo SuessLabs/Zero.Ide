@@ -2,9 +2,9 @@
 
 ![Zero IDE logo with Azure and Electric Violet badge](docs/images/zero-logo.png)
 
-[Zero IDE](https://github.com/SuessLabs/Zero.Ide) is an extensable IDE for the [Zero programming language](https://github.com/SuessLabs/ZeroCompiler). Featuring dockable windows, syntax highlighting, build/run/debug commands, and add-ins.
+[Zero IDE](https://github.com/SuessLabs/Zero.Ide) is an extensable IDE for the [Zero programming language](https://github.com/SuessLabs/Zero.Language). Featuring dockable windows, syntax highlighting, build/run/debug commands, and add-ins.
 
-The [Zero programming language and compiler project](https://github.com/SuessLabs/ZeroCompiler) (_AKA: Null Compiler_). **Zero** is a simple, fast, and efficient programming language for the x86-64 architecture.
+The [Zero programming language and compiler project](https://github.com/SuessLabs/Zero.Language) (_AKA: Null Compiler_). **Zero** is a simple, fast, and efficient programming language for the x86-64 architecture.
 
 ## Zero Language Suite
 
@@ -18,7 +18,7 @@ The [Zero programming language and compiler project](https://github.com/SuessLab
 
 Read the [Zero IDE documentation](https://suesslabs.github.io/Zero.Ide/) or browse
 its [Markdown source](docs/index.md). The
-[Zero Assembly Programmers Guide](https://suesslabs.github.io/ZeroCompiler/zasm/)
+[Zero Assembly Programmers Guide](https://suesslabs.github.io/Zero.Language/zasm/)
 covers the assembly language, compiler, and debugger.
 
 To publish the Jekyll site on GitHub Pages, select `master` and `/docs` under

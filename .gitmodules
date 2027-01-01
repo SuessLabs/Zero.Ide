@@ -3,4 +3,4 @@
 	url = https://github.com/SuessLabs/Lite.Addins.git
 [submodule "libs/ZeroCompiler"]
 	path = libs/ZeroCompiler
-	url = https://github.com/SuessLabs/ZeroCompiler.git
+	url = https://github.com/SuessLabs/Zero.Language.git

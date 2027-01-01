@@ -63,7 +63,7 @@ function Invoke-ZeroInstallerUpdateCheck([string]$Product, [string]$CurrentVersi
   try
   {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $repository = if ($Product -eq 'Ide') { 'Zero.Ide' } else { 'ZeroCompiler' }
+    $repository = if ($Product -eq 'Ide') { 'Zero.Ide' } else { 'Zero.Language' }
     $release = Invoke-RestMethod -Uri "https://api.github.com/repos/SuessLabs/$repository/releases/latest" -Headers @{
       Accept = 'application/vnd.github+json'
       'User-Agent' = 'Zero-Installer-Update-Check'

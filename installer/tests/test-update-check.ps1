@@ -42,9 +42,19 @@ try
 {
   Invoke-ZeroInstallerUpdateCheck Cli '1.2.3.4' $resultFile
   if ((Get-Content $resultFile) -notcontains 'Status=Unavailable') { throw 'Offline fallback failed.' }
-  function Invoke-RestMethod { return @{ draft = $false; prerelease = $false; assets = @((New-Asset 'Zero.IDE-1.2.3.5-win-x64-Setup.exe')) } }
+  function Invoke-RestMethod {
+    param([string]$Uri, $Headers, $TimeoutSec, $ErrorAction)
+    $script:requestedUri = $Uri
+    return @{ draft = $false; prerelease = $false; assets = @((New-Asset 'Zero.IDE-1.2.3.5-win-x64-Setup.exe')) }
+  }
   Invoke-ZeroInstallerUpdateCheck Ide '1.2.3.4' $resultFile
   if ((Get-Content $resultFile) -notcontains 'Status=Available' -or (Get-Content $resultFile) -notcontains 'LatestVersion=1.2.3.5') { throw 'Result serialization failed.' }
+  if ($script:requestedUri -ne 'https://api.github.com/repos/SuessLabs/Zero.Ide/releases/latest') { throw 'IDE update check used the wrong repository.' }
+  Invoke-ZeroInstallerUpdateCheck Cli '1.2.3.4' $resultFile
+  if ($script:requestedUri -ne 'https://api.github.com/repos/SuessLabs/Zero.Language/releases/latest') { throw 'Compiler update check used the wrong repository.' }
+  $installerPage = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../windows/update-check.nsh') -Raw
+  if (!$installerPage.Contains('https://github.com/SuessLabs/Zero.Language/releases/latest') -or
+      !$installerPage.Contains('https://github.com/SuessLabs/Zero.Ide/releases/latest')) { throw 'Installer download links used the wrong repositories.' }
 }
 finally { if (Test-Path -LiteralPath $resultFile) { Remove-Item -LiteralPath $resultFile } }
 Write-Host 'Installer update checks passed (version ordering, independent products, stable assets, missing assets, offline fallback, and result serialization).'

@@ -36,7 +36,7 @@ See [Custom projects, templates, and language add-ins](ide-addins--custom-projec
 
 1. Create a writable folder named `HelloZero`, then select it with **File > Open Folder...**.
 2. Choose **File > New...** (`Ctrl+N`), select **ZASM > Console source**, enter `hello` and click **Create**.
-3. Choose **File > Save As...** and save `hello.zasm` in the folder. See [Hello, Zero Assembly](https://suesslabs.github.io/ZeroCompiler/zasm/zasm-01-05-hello-zero-assembly.html) for the language walkthrough.
+3. Choose **File > Save As...** and save `hello.zasm` in the folder. See [Hello, Zero Assembly](https://suesslabs.github.io/Zero.Language/zasm/zasm-01-05-hello-zero-assembly.html) for the language walkthrough.
 4. Choose **Build > Build** (`Ctrl+B`). Open **Build > Build Output...** to see the compiler's output and diagnostics.
 5. Choose **Build > Run Without Debugging** to launch the program. To keep
    console output visible after it exits, run the generated executable from
@@ -114,5 +114,5 @@ and `Shift+F5` to stop the session.
 
 Standalone debugging uses Debug. Projects keep the selected configuration and generate a debug map. Save changes to included headers
 before starting. Source editors are read-only during the session. See the
-[debugger guide](https://suesslabs.github.io/ZeroCompiler/debugger/) for
+[debugger guide](https://suesslabs.github.io/Zero.Language/debugger/) for
 source maps and current debugger capabilities.

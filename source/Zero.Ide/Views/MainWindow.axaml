@@ -315,7 +315,7 @@
                   Tag="https://suesslabs.github.io/Zero.Ide/" />
         <MenuItem Click="OnHelpLinkClickAsync"
                   Header="Zero _Language"
-                  Tag="https://suesslabs.github.io/ZeroCompiler/" />
+                  Tag="https://suesslabs.github.io/Zero.Language/" />
         <Separator />
         <MenuItem Command="{Binding CmdCheckForUpdates}" Header="Check for _Updates..." />
         <Separator />
