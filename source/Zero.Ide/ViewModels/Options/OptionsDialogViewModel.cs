@@ -1,5 +1,6 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: OptionsDialogViewModel.cs
 
 using System;
 using System.Collections.Generic;
@@ -33,7 +34,7 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
 
     var sections = new Dictionary<string, List<OptionsCategory>>(StringComparer.OrdinalIgnoreCase)
     {
-      [ToolsOptionsCategory.Environment] = [new("general", "General", General)],
+      [ToolsOptionsCategory.Environment] = [new("general", "General", General), new("keyboard", "Keyboard", Keyboard)],
       [ToolsOptionsCategory.TextEditor] =
       [
         new("appearance", "Appearance", Editor.Appearance),
@@ -113,6 +114,9 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
   /// <summary>Gets whether a file or folder picker is open.</summary>
   public bool IsBrowsing { get => _isBrowsing; private set => SetProperty(ref _isBrowsing, value); }
 
+  /// <summary>Gets the keyboard profile and shortcut assignments being edited.</summary>
+  public KeyboardOptionsViewModel Keyboard { get; } = new();
+
   /// <summary>Gets the title of the selected options page.</summary>
   public string PageTitle => SelectedCategory?.Title ?? "Options";
 
@@ -150,6 +154,7 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
   public void OnDialogOpened(IDialogParameters parameters)
   {
     var settings = _settings.Ide;
+    Keyboard.Load(settings);
     General.CheckForUpdatesOnStartup = settings.CheckForUpdatesOnStartup;
     General.IncludePrereleaseUpdates = settings.IncludePrereleaseUpdates;
 
@@ -252,6 +257,9 @@ public class OptionsDialogViewModel : ViewModelBase, IDialogAware
 
       var settings = _settings.Ide with
       {
+        VisualStudioKeyboard = Keyboard.Profile == 1,
+        ZeroShortcuts = Keyboard.Encode(0),
+        VisualStudioShortcuts = Keyboard.Encode(1),
         CheckForUpdatesOnStartup = General.CheckForUpdatesOnStartup,
         IncludePrereleaseUpdates = General.IncludePrereleaseUpdates,
         Theme = Editor.Appearance.SelectedTheme.Value,

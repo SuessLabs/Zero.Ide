@@ -5,6 +5,10 @@
              x:Class="Zero.Ide.Views.Options.OptionsDialogView"
              x:DataType="options:OptionsDialogViewModel">
   <UserControl.DataTemplates>
+    <DataTemplate DataType="options:KeyboardOptionsViewModel">
+      <pages:KeyboardOptionsView />
+    </DataTemplate>
+
     <DataTemplate DataType="options:GeneralOptionsViewModel">
       <pages:GeneralOptionsView />
     </DataTemplate>

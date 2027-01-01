@@ -5,7 +5,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Avalonia.Input;
 using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
 using Dock.Model.Core;
@@ -627,39 +626,7 @@ public sealed partial class EditorDockFactory : Factory
     window.Opened += (_, _) => layout = window.Window?.Layout as IRootDock;
     window.Closed += (_, _) => ReleaseWindowTools(layout);
 
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.Find, Command = _owner.Search.CmdFind });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.Replace, Command = _owner.Search.CmdReplace });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.FindInFiles, Command = _owner.Search.CmdFindInFiles });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.ReplaceInFiles, Command = _owner.Search.CmdReplaceInFiles });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.FindNext, Command = _owner.Search.CmdFindNext });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.FindPrevious, Command = _owner.Search.CmdFindPrevious });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.GoToLine, Command = _owner.Search.CmdGoToLine });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.GoToFile, Command = _owner.Search.CmdGoToFile });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.GoToDefinition, Command = _owner.CmdGoToDefinition });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.FindAllReferences, Command = _owner.CmdFindAllReferences });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.RenameSymbol, Command = _owner.CmdRenameSymbol });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.NavigateBack, Command = _owner.CmdNavigateBack });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.NavigateForward, Command = _owner.CmdNavigateForward });
-
-    // Native floating windows have a separate input route from MainWindow.
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.NewFile, Command = _owner.CmdNew });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.OpenFile, Command = _owner.CmdOpen });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.Save, Command = _owner.CmdSave });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.SaveAs, Command = _owner.CmdSaveAs });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.SaveAll, Command = _owner.CmdSaveAll });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CloseDocument, Command = _owner.CmdCloseDocument });
-
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.NextDiagnostic, Command = _owner.CmdNextDiagnostic });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.PreviousDiagnostic, Command = _owner.CmdPreviousDiagnostic });
-
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuild, Command = _owner.CmdBuild });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileRebuild, Command = _owner.CmdRebuild });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuildAndRun, Command = _owner.CmdStart });
-
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepOver, Command = _owner.CmdDebugStepOver });
-    ////window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepInto, Command = _owner.CmdDebugStepInto });    // F11
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugToggleBreakpoint, Command = _owner.CmdToggleBreakpoint });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStopDebugging, Command = _owner.CmdDebugStop });
+    KeyboardShortcuts.Attach(window, _owner);
 
     return window;
   }

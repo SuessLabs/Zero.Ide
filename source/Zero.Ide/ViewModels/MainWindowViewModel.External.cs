@@ -138,12 +138,14 @@ public partial class MainWindowViewModel
       }
 
       var position = editor.Position;
+      var bookmarks = editor.BookmarkLines();
       var lines = new List<int>();
       foreach (var anchor in editor.Breakpoints)
         if (!anchor.IsDeleted)
           lines.Add(anchor.Line);
 
       editor.Load(snapshot.Text, file.Name);
+      editor.RestoreBookmarks(bookmarks);
       foreach (var line in lines)
         if (line <= editor.Document.LineCount)
           editor.ToggleBreakpoint(line);

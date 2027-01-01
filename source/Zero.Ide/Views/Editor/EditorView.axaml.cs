@@ -1,5 +1,6 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: EditorView.axaml.cs
 
 using System.ComponentModel;
 using Avalonia;
@@ -50,7 +51,7 @@ public partial class EditorView : UserControl
 
     _changeMargin = new ChangeMargin(() => _addins?.GetEditorChangeBaselineProvider());
 
-    ToolTip.SetTip(_debugMargin, "Click to toggle a breakpoint (F9)");
+    ToolTip.SetTip(_debugMargin, "Click to toggle a breakpoint");
 
     Editor.TextArea.LeftMargins.Insert(0, _debugMargin);
     Editor.TextArea.LeftMargins.Insert(1, _changeMargin);
@@ -104,6 +105,7 @@ public partial class EditorView : UserControl
   protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
   {
     _intelliSense.Close();
+    DisconnectProductivity();
     _changeMargin.Connect(null);
     _viewModel?.PropertyChanged -= OnDocumentChanged;
 
@@ -137,6 +139,7 @@ public partial class EditorView : UserControl
   /// <summary>Reconnects the view to the current editor data context.</summary>
   private void ConnectViewModel()
   {
+    DisconnectProductivity();
     if (!ReferenceEquals(_viewModel, DataContext))
       _intelliSense.Close();
 
@@ -154,6 +157,7 @@ public partial class EditorView : UserControl
       _changeMargin.Connect(_viewModel);
 
     ApplySettings();
+    ConnectProductivity();
     UpdateHighlighting();
     RestorePosition();
     RevealLocation();
@@ -172,6 +176,9 @@ public partial class EditorView : UserControl
 
     if (e.PropertyName == nameof(EditorViewModel.Diagnostics))
       Editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
+
+    if (e.PropertyName == nameof(EditorViewModel.Bookmarks))
+      _debugMargin.InvalidateVisual();
 
     if (e.PropertyName is nameof(EditorViewModel.Breakpoints) or nameof(EditorViewModel.ExecutionLine))
     {
@@ -197,6 +204,9 @@ public partial class EditorView : UserControl
 
     if (e.PropertyName is nameof(EditorViewModel.FileName) or nameof(EditorViewModel.IsDebugReadOnly))
       _intelliSense.Close();
+
+    if (e.PropertyName is nameof(EditorViewModel.Document) or nameof(EditorViewModel.FileName))
+      ConnectProductivity();
 
     if (e.PropertyName == nameof(EditorViewModel.FileName))
       UpdateHighlighting();
@@ -254,6 +264,10 @@ public partial class EditorView : UserControl
 
       var line = Editor.Document.GetLineByNumber(item.Line);
       var offset = line.Offset + System.Math.Clamp(item.Column - 1, 0, line.Length);
+
+      if (Folding != null)
+        foreach (var region in Folding.GetFoldingsContaining(offset))
+          region.IsFolded = false;
 
       Editor.Select(offset, System.Math.Min(item.Length, Editor.Document.TextLength - offset));
       Editor.ScrollToLine(item.Line);

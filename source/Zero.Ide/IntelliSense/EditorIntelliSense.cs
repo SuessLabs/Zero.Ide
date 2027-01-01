@@ -16,12 +16,13 @@ using Zero.Ide.Extensibility.Editor;
 
 namespace Zero.Ide.IntelliSense;
 
-internal sealed class EditorIntelliSense
+/// <summary>Manages language completion, hover descriptions and the shared completion popup.</summary>
+internal sealed partial class EditorIntelliSense
 {
   private readonly TextEditor _editor;
+  private readonly Func<string?>? _getDocumentPath;
   private readonly Func<IEditorIntelliSenseProvider?> _getProvider;
   private readonly Func<string?>? _readProjectEntryText;
-  private readonly Func<string?>? _getDocumentPath;
   private CompletionWindow? _completion;
 
   public EditorIntelliSense(TextEditor editor, Func<IEditorIntelliSenseProvider?> getProvider,

@@ -1,5 +1,6 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: MainWindowViewModel.Session.cs
 
 using System;
 using System.Collections.Generic;
@@ -145,7 +146,7 @@ public partial class MainWindowViewModel
     var tabs = new List<WorkspaceTab>();
     foreach (var document in DockFactory.OrderedEditors())
       if (document.Editor.LocalFilePath is { } path && ContainsWorkspaceFile(root, path))
-        tabs.Add(new WorkspaceTab(path, document.Editor.Position));
+        tabs.Add(new WorkspaceTab(path, document.Editor.Position, document.Editor.BookmarkLines()));
 
     var expanded = new List<string>();
     CollectExpanded(root, "", expanded);
@@ -253,6 +254,7 @@ public partial class MainWindowViewModel
 
             document = FindSourceDocument(tab.Path);
             document?.Editor.RestorePosition(tab.Position);
+            document?.Editor.RestoreBookmarks(tab.Bookmarks);
           }
 
           if (PathComparer.Equals(tab.Path, state.Active))
