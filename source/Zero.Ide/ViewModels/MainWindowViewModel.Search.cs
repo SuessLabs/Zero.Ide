@@ -14,6 +14,7 @@ using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Captures search scopes and unsaved buffers, opens matches and applies reviewed replacements to editor tabs and closed files.</summary>
 public partial class MainWindowViewModel
 {
   /// <summary>Gets the command that restores the results tab.</summary>
@@ -41,11 +42,44 @@ public partial class MainWindowViewModel
 
     try
     {
+      // Reject stale previews before editing the first file. Each write also rechecks its own snapshot.
+      SearchSource? previous = null;
+      foreach (var hit in hits)
+      {
+        var source = hit.Source;
+        if (source == previous)
+          continue;
+
+        previous = source;
+
+        // An open tab may contain unsaved edits, so validate the preview against its live buffer.
+        if (FindSearchTab(source) is { } open)
+        {
+          // Reject edits if the tab became read-only, its text changed or it was saved under a different path.
+          if (open.Editor.IsDebugReadOnly ||
+              open.Editor.Text != source.Text ||
+              (Path.IsPathFullyQualified(source.Path) && !PathComparer.Equals(source.Path, open.Editor.LocalFilePath)))
+          {
+            throw new IOException($"Changed or read-only file: {source.Path}. Search again.");
+          }
+        }
+        // For a closed file, require a matching disk hash and check that the file is still writable.
+        else if (source.Hash == null ||
+          await EditorFile.ReadHashAsync(source.Path) is not { } hash ||
+                 !hash.AsSpan().SequenceEqual(source.Hash) ||
+                 File.GetAttributes(source.Path).HasFlag(FileAttributes.ReadOnly))
+        {
+          throw new IOException($"Changed or read-only file: {source.Path}. Search again.");
+        }
+      }
+
+      // Apply each file's replacements in one undo group for an open tab or one disk write for a closed file.
       while (count < hits.Count)
       {
         var source = hits[count].Source;
         var end = count + 1;
 
+        // Advance to the first hit outside this file so [count, end) contains all its edits.
         while (end < hits.Count && hits[end].Source == source)
           end++;
 
@@ -157,6 +191,7 @@ public partial class MainWindowViewModel
     IsBusy = true;
     try
     {
+      var origin = CurrentLocation();
       var document = FindSearchTab(hit.Source);
       if (document == null && Path.IsPathFullyQualified(hit.Path) && await _dialogs.GetLocalFileAsync(hit.Path) is { } file)
       {
@@ -173,6 +208,14 @@ public partial class MainWindowViewModel
 
       if (!hit.IsFile)
         document.Editor.NavigateTo(hit.Line, hit.Column, hit.Length);
+
+      if (origin != null && origin != CurrentLocation())
+      {
+        Remember(_back, origin.Value);
+
+        _forward.Clear();
+        UpdateHistoryCommands();
+      }
     }
     catch (Exception ex)
     {

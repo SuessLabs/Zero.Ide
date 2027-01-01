@@ -12,7 +12,7 @@ using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
-/// <summary>Coordinates project settings tabs, XML editors and document formatting.</summary>
+/// <summary>Coordinates project properties drafts with XML editors, checks for conflicting saves and applies project formatting preferences.</summary>
 public partial class MainWindowViewModel
 {
   private readonly List<ProjectPropertiesDocument> _properties = [];

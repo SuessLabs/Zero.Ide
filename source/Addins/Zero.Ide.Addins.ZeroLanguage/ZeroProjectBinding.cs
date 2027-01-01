@@ -10,8 +10,8 @@ using Zero.Ide.Extensibility.Projects;
 
 namespace Zero.Ide.Addins.ZeroLanguage;
 
-/// <summary>Registers the Zero project format, compiler inputs and assembly debugger support.</summary>
-public sealed class ZeroProjectBinding : IProjectBinding
+/// <summary>Registers Zero source and header types and reads the startup file, entry label and include directories from a project.</summary>
+public sealed partial class ZeroProjectBinding : IProjectBinding, ISymbolProvider
 {
   /// <summary>Zero assembly source accepted by the CLI.</summary>
   public const string Assembly = ".zasm";

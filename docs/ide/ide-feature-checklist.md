@@ -30,8 +30,8 @@ The comparison includes bundled add-ins. VS Code entries reflect the desktop ins
 | Themes and update checks | ✅ | ✅ | ✅ | ✅ |
 | Error List and docked Output | ✅ | ✅ | ✅ Problems and Output | ✅ |
 | Find in Files | ✅ | ✅ | ✅ | ✅ |
-| Go To Definition and Find All References | ✅ | ✅ | ✅ | ❌ |
-| Code folding and refactoring | ✅ | ✅ | ✅ | ❌ |
+| Go To Definition and Find All References | ✅ | ✅ | ✅ | ✅ |
+| Code folding and refactoring | ✅ | ✅ | ✅ | 🟡 Rename |
 | Integrated terminal | Varies by version | ✅ | ✅ | ❌ |
 | Test Explorer | ✅ | ✅ | ✅ Test UI¹ | ❌ |
 | Custom keyboard shortcuts | ✅ | ✅ | ✅ | ❌ |
@@ -92,10 +92,12 @@ See [Workspace sessions and recovery](ide-cached-files.md#workspace-sessions-and
 ### 4. Code intelligence
 
 * [x] Provide code completion through language add-ins.
-* [ ] Index procedures, labels, variables and imports across project files.
-* [ ] Add [Go To Definition and Find All References](https://learn.microsoft.com/en-us/visualstudio/ide/navigating-code).
-* [ ] Support backward and forward navigation.
-* [ ] Preview symbol renames across files.
+* [x] Index procedures, labels, variables and imports across project files.
+* [x] Add [Go To Definition and Find All References](https://learn.microsoft.com/en-us/visualstudio/ide/navigating-code).
+* [x] Support backward and forward navigation.
+* [x] Preview symbol renames across files.
+
+See [Code intelligence](index.md#code-intelligence) for shortcuts, supported symbols and rename safeguards.
 
 ### 5. Editor productivity
 

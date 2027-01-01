@@ -17,6 +17,7 @@ internal sealed class ProjectBindings
   private readonly IProjectBinding? _default;
   private readonly Dictionary<string, ProjectFileType> _files = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, IProjectBinding> _projects = new(StringComparer.OrdinalIgnoreCase);
+  private readonly Dictionary<string, ISymbolProvider> _symbols = new(StringComparer.OrdinalIgnoreCase);
 
   /// <summary>Registers valid bindings in extension order without allowing later contributions to hijack a suffix.</summary>
   /// <param name="bindings">Enabled project bindings supplied by Lite.Addins.</param>
@@ -29,9 +30,12 @@ internal sealed class ProjectBindings
         var extension = binding.ProjectExtension;
         var types = new List<ProjectFileType>(binding.FileTypes);
         var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         Validate(extension);
+
         if (_files.ContainsKey(extension))
           throw new InvalidDataException($"A source type already uses {extension}.");
+
         foreach (var file in types)
         {
           Validate(file.Extension);
@@ -44,12 +48,15 @@ internal sealed class ProjectBindings
 
         var isDefault = binding.IsDefault;
         _projects.Add(extension, binding);
+
         if (isDefault)
           _default ??= binding;
 
         foreach (var file in types)
         {
-          _files.TryAdd(file.Extension, file);
+          if (_files.TryAdd(file.Extension, file) && binding is ISymbolProvider provider)
+            _symbols.Add(file.Extension, provider);
+
           if (file.Buildable)
             _compilers.Add(file.Extension, binding);
         }
@@ -100,4 +107,8 @@ internal sealed class ProjectBindings
   /// <exception cref="InvalidOperationException">No compiler handles the selected file.</exception>
   internal IProjectBinding RequireCompiler(string path) => Compiler(path) ??
     throw new InvalidOperationException($"No compiler is registered for '{Path.GetExtension(path)}'. Enable a compatible compiler add-in.");
+
+  /// <summary>Resolves the symbol provider registered for a source or header file.</summary>
+  /// <param name="path">Source path supplied by the editor or workspace.</param>
+  internal ISymbolProvider? Symbols(string path) => _symbols.GetValueOrDefault(Path.GetExtension(path));
 }

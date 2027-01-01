@@ -18,7 +18,7 @@ using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
-/// <summary>Manages workspace navigation and project file operations.</summary>
+/// <summary>Opens, switches and closes workspaces, manages Solution Explorer file operations and selects startup projects and files.</summary>
 public partial class MainWindowViewModel
 {
   private (string Path, DateTime LastWrite, string Text)? _intelliSenseEntry;
@@ -934,6 +934,7 @@ public partial class MainWindowViewModel
 
     _manifestOpen = manifestOpen;
     _intelliSenseEntry = null;
+    _symbols = new();
 
     RaisePropertyChanged(nameof(HasBuildTarget));
     RaiseStartGesturesChanged();
@@ -1061,6 +1062,9 @@ public partial class MainWindowViewModel
     _diagnosticsId = Guid.Empty;
     Search.Stop();
     FindResults.Show([], "No search yet.", false);
+    _back.Clear();
+    _forward.Clear();
+    UpdateHistoryCommands();
     SetDiagnostics([]);
     BuildOutput = string.Empty;
     SolutionExplorer.ClearWorkspace();

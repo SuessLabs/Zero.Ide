@@ -31,11 +31,22 @@ internal enum PhaseState
 /// <remarks>Used to indicate which operation to apply to the timer state.</remarks>
 internal enum TimerAction
 {
+  /// <summary>Starts a focus session when the timer is idle.</summary>
   Start,
+
+  /// <summary>Starts a short break when the timer is idle.</summary>
   ShortBreak,
+
+  /// <summary>Starts a long break when the timer is idle.</summary>
   LongBreak,
+
+  /// <summary>Suspends the current focus session or break and preserves its remaining time.</summary>
   Pause,
+
+  /// <summary>Continues the paused phase from its remaining time.</summary>
   Resume,
+
+  /// <summary>Ends the running or paused phase and resets the timer to idle.</summary>
   Stop
 }
 

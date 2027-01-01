@@ -16,10 +16,19 @@ namespace Zero.Ide.Services.Editor;
 /// <summary>Identifies the sources used by the shared search tool.</summary>
 public enum SearchScope
 {
+  /// <summary>Searches the active editor buffer, including unsaved changes.</summary>
   CurrentDocument,
+
+  /// <summary>Searches all open editor buffers, including untitled documents.</summary>
   OpenDocuments,
+
+  /// <summary>Searches the selected project, falling back to the active file's project or the startup project.</summary>
   CurrentProject,
+
+  /// <summary>Searches the entire open solution, standalone project or workspace folder.</summary>
   Workspace,
+
+  /// <summary>Searches the physical folder selected in Solution Explorer and its subfolders.</summary>
   SelectedFolder,
 }
 
@@ -72,20 +81,35 @@ public sealed class SearchHit
   /// <param name="start">Offset of the line start.</param>
   /// <param name="replacement">Expanded replacement text, if previewing edits.</param>
   internal SearchHit(SearchSource source, Match? match, int line, int start, string? replacement)
+    : this(source, match?.Index ?? 0, match?.Length ?? 0, line, start, replacement, match == null)
+  {
+  }
+
+  /// <summary>Creates a navigable span for a search or language-provided occurrence.</summary>
+  /// <param name="source">Indexed document snapshot.</param>
+  /// <param name="offset">Zero-based start of the span.</param>
+  /// <param name="length">Number of characters to select.</param>
+  /// <param name="line">One-based line number.</param>
+  /// <param name="start">Offset of the line start.</param>
+  /// <param name="replacement">Proposed edit, or null for navigation.</param>
+  /// <param name="isFile">Whether this result represents a whole file.</param>
+  internal SearchHit(SearchSource source, int offset, int length, int line, int start, string? replacement, bool isFile = false)
   {
     Source = source;
-    IsFile = match == null;
-    Offset = match?.Index ?? 0;
-    Length = match?.Length ?? 0;
+    IsFile = isFile;
+    Offset = offset;
+    Length = length;
     Line = line;
     Column = Offset - start + 1;
     Replacement = replacement;
+
     var left = Math.Max(start, Offset - 70);
     var excerpt = source.Text.AsSpan(left, Math.Min(220, source.Text.Length - left));
     var end = excerpt.IndexOfAny('\r', '\n');
-    Preview = match is null ? Path : replacement is null
+
+    Preview = isFile ? Path : replacement is null
       ? (end < 0 ? excerpt : excerpt[..end]).Trim().ToString()
-      : $"{match.Value}  →  {replacement}";
+      : $"{source.Text.Substring(offset, length)}  →  {replacement}";
   }
 
   public int Column { get; }
@@ -110,6 +134,67 @@ internal sealed class TextSearch
   private const int MaxBytes = 16 * 1024 * 1024;
   internal int Skipped { get; private set; }
   internal bool Truncated { get; private set; }
+
+  /// <summary>Reads a bounded text file, rejecting binary content and invalid encodings.</summary>
+  /// <param name="path">Local file found in the requested scope.</param>
+  internal static SearchSource Read(string path)
+  {
+    if (new FileInfo(path).Length > MaxBytes)
+      throw new IOException("File exceeds the search limit.");
+
+    var bytes = File.ReadAllBytes(path);
+    using var reader = new StreamReader(new MemoryStream(bytes), new UTF8Encoding(false, true));
+    var text = reader.ReadToEnd();
+
+    if (text.Contains('\0') || reader.CurrentEncoding.GetByteCount(text) + reader.CurrentEncoding.GetPreamble().Length != bytes.Length)
+      throw new IOException("Binary file or unsupported encoding.");
+
+    return new SearchSource(path, null, text, reader.CurrentEncoding, SHA256.HashData(bytes));
+  }
+
+  /// <summary>Yields each scope member once, including files in unexpanded folder nodes.</summary>
+  /// <param name="token">Cancellation during folder traversal.</param>
+  internal IEnumerable<string> Candidates(CancellationToken token)
+  {
+    foreach (var path in Paths)
+    {
+      if (Open.ContainsKey(path) || !Path.IsPathFullyQualified(path) || !File.Exists(path))
+      {
+        yield return path;
+        continue;
+      }
+
+      if (Path.GetFileName(path) != ".git" && !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+        yield return path;
+    }
+
+    var options = new EnumerationOptions
+    {
+      IgnoreInaccessible = true,
+      AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System | FileAttributes.Hidden,
+    };
+
+    foreach (var (folder, items) in Folders)
+    {
+      var pending = new Stack<DirectoryInfo>();
+      pending.Push(new DirectoryInfo(folder));
+      while (pending.TryPop(out var directory))
+      {
+        token.ThrowIfCancellationRequested();
+        foreach (var entry in directory.EnumerateFileSystemInfos("*", options))
+        {
+          token.ThrowIfCancellationRequested();
+          if (entry.Name is ".git" or ".zeroide" or ".vs" or WorkspaceStateStore.CacheFolder || items?.Excludes(entry.FullName) == true)
+            continue;
+
+          if (entry is DirectoryInfo child)
+            pending.Push(child);
+          else if (items?.Includes(entry.FullName) != false && Paths.Add(entry.FullName))
+            yield return entry.FullName;
+        }
+      }
+    }
+  }
 
   /// <summary>Finds occurrences without accessing live editor controls or following directory links.</summary>
   /// <param name="query">Search options captured on submission.</param>
@@ -189,66 +274,5 @@ internal sealed class TextSearch
     }
 
     return results;
-  }
-
-  /// <summary>Reads a bounded text file, rejecting binary content and invalid encodings.</summary>
-  /// <param name="path">Local file found in the requested scope.</param>
-  private static SearchSource Read(string path)
-  {
-    if (new FileInfo(path).Length > MaxBytes)
-      throw new IOException("File exceeds the search limit.");
-
-    var bytes = File.ReadAllBytes(path);
-    using var reader = new StreamReader(new MemoryStream(bytes), new UTF8Encoding(false, true));
-    var text = reader.ReadToEnd();
-
-    if (text.Contains('\0') || reader.CurrentEncoding.GetByteCount(text) + reader.CurrentEncoding.GetPreamble().Length != bytes.Length)
-      throw new IOException("Binary file or unsupported encoding.");
-
-    return new SearchSource(path, null, text, reader.CurrentEncoding, SHA256.HashData(bytes));
-  }
-
-  /// <summary>Yields each scope member once, including files in unexpanded folder nodes.</summary>
-  /// <param name="token">Cancellation during folder traversal.</param>
-  private IEnumerable<string> Candidates(CancellationToken token)
-  {
-    foreach (var path in Paths)
-    {
-      if (Open.ContainsKey(path) || !Path.IsPathFullyQualified(path) || !File.Exists(path))
-      {
-        yield return path;
-        continue;
-      }
-
-      if (Path.GetFileName(path) != ".git" && !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
-        yield return path;
-    }
-
-    var options = new EnumerationOptions
-    {
-      IgnoreInaccessible = true,
-      AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System | FileAttributes.Hidden,
-    };
-
-    foreach (var (folder, items) in Folders)
-    {
-      var pending = new Stack<DirectoryInfo>();
-      pending.Push(new DirectoryInfo(folder));
-      while (pending.TryPop(out var directory))
-      {
-        token.ThrowIfCancellationRequested();
-        foreach (var entry in directory.EnumerateFileSystemInfos("*", options))
-        {
-          token.ThrowIfCancellationRequested();
-          if (entry.Name is ".git" or ".zeroide" or ".vs" or WorkspaceStateStore.CacheFolder || items?.Excludes(entry.FullName) == true)
-            continue;
-
-          if (entry is DirectoryInfo child)
-            pending.Push(child);
-          else if (items?.Includes(entry.FullName) != false && Paths.Add(entry.FullName))
-            yield return entry.FullName;
-        }
-      }
-    }
   }
 }

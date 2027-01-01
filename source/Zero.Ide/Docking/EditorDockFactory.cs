@@ -1,5 +1,6 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: EditorDockFactory.cs
 
 using System;
 using System.Collections.Generic;
@@ -17,7 +18,7 @@ using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Docking;
 
-/// <summary>Coordinates document tabs, tool panes, and floating windows with the IDE shell.</summary>
+/// <summary>Creates the live docking layout and manages document tabs, tool visibility, focus and floating window lifetimes.</summary>
 public sealed partial class EditorDockFactory : Factory
 {
   private readonly HashSet<IDockWindow> _approvedWindows = [];
@@ -634,6 +635,11 @@ public sealed partial class EditorDockFactory : Factory
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.FindPrevious, Command = _owner.Search.CmdFindPrevious });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.GoToLine, Command = _owner.Search.CmdGoToLine });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.GoToFile, Command = _owner.Search.CmdGoToFile });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.GoToDefinition, Command = _owner.CmdGoToDefinition });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.FindAllReferences, Command = _owner.CmdFindAllReferences });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.RenameSymbol, Command = _owner.CmdRenameSymbol });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.NavigateBack, Command = _owner.CmdNavigateBack });
+    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.NavigateForward, Command = _owner.CmdNavigateForward });
 
     // Native floating windows have a separate input route from MainWindow.
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.NewFile, Command = _owner.CmdNew });
@@ -652,7 +658,6 @@ public sealed partial class EditorDockFactory : Factory
 
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepOver, Command = _owner.CmdDebugStepOver });
     ////window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepInto, Command = _owner.CmdDebugStepInto });    // F11
-    ////window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepOut, Command = _owner.CmdDebugStepOut });      // F12
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugToggleBreakpoint, Command = _owner.CmdToggleBreakpoint });
     window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStopDebugging, Command = _owner.CmdDebugStop });
 

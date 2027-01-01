@@ -49,6 +49,25 @@ beside the source file. For a Debug build of this example, open
 If the compiler reports a missing header, check the selected compiler path and
 keep the installed `include` directory with the compiler distribution.
 
+## Code intelligence
+
+Place the caret on a symbol and choose a command from **Edit**.
+
+| Shortcut | Command | Result |
+| --- | --- | --- |
+| F12 | Go To Definition | Opens the declaration or lists multiple candidates in Find Results. |
+| Shift+F12 | Find All References | Lists declarations and uses. Double-click a row to jump to it. |
+| F2 | Rename Symbol | Previews a new identifier in Find Results. Choose **Apply All** to confirm. |
+| Alt+Left / Alt+Right | Navigate Back / Forward | Revisits earlier locations after a jump. |
+
+The IDE indexes the active file's project on demand, including linked files and collapsed folders. An open folder supplies the scope when working without a manifest. A standalone file uses its own buffer. Unsaved editor text takes precedence over disk contents.
+
+The Zero language add-in recognizes assembly labels, named `db` data and imports. The NSIS add-in recognizes functions, variables, defines, macros and jump labels. The index uses source tokens and does not expand macros or evaluate conditional compilation. Review the matches before applying a rename.
+
+Rename requires one unambiguous declaration. External imports and configured project entry points are protected. Open documents remain unsaved and support Undo. Closed files are written directly with their original encoding. If a file changes after preview, run the command again. The IDE checks each write separately, so a failure during application can leave earlier files changed.
+
+Language add-ins opt in by implementing [ISymbolProvider](../../source/Zero.Ide.Extensibility/Projects/ISymbolProvider.cs) on their registered project binding. The host queries the binding for all registered source and header extensions. Return ordered, non-overlapping UTF-16 spans for each identifier. Use the same `Kind` for declarations and uses in the same namespace, and a distinct value for each local scope. See the [Zero binding](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/ZeroProjectBinding.Symbols.cs) and [NSIS binding](../../source/Addins/Zero.Ide.Addins.NsisLanguage/NsisProjectBinding.Symbols.cs).
+
 ## Debug a program
 
 Set a breakpoint on an instruction with `F9`, then press `F5` to start

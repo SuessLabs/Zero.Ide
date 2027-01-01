@@ -19,7 +19,7 @@ using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
-/// <summary>Coordinates debugger commands and source locations.</summary>
+/// <summary>Controls debugger sessions, maps breakpoints to executable lines and follows the paused instruction in the editor.</summary>
 public partial class MainWindowViewModel
 {
   private readonly IDisposable? _debugStateSubscription;

@@ -11,7 +11,7 @@ using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Views;
 
-/// <summary>Hosts the IDE menus, toolbars, status bar and docking layout.</summary>
+/// <summary>Handles window startup, activation and shutdown, including startup files, external change checks and close confirmation.</summary>
 public partial class MainWindow : Window
 {
   private bool _allowClose;

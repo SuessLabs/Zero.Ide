@@ -15,7 +15,7 @@ using Zero.Ide.Templates;
 
 namespace Zero.Ide.Services.Workspace;
 
-/// <summary>Loads a Zero solution or registered standalone project for Solution Explorer.</summary>
+/// <summary>Reads solution and project manifests, resolves paths through registered bindings and builds the Solution Explorer tree.</summary>
 /// <param name="bindings">Project formats discovered in the current add-in registry.</param>
 /// <param name="addins">Optional registry, defaulting to the IDE add-in host.</param>
 internal sealed partial class ProjectWorkspaceLoader(ProjectBindings bindings, AddinHost? addins = null)

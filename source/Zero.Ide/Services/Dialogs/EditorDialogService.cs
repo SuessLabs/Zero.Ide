@@ -196,19 +196,12 @@ public class EditorDialogService : IEditorDialogService
   /// <summary>Prompts for a new filename using the shared Prism editor dialog.</summary>
   /// <param name="fileName">The filename to prepopulate, including its extension.</param>
   /// <returns>The entered filename on confirmation, or null when canceled.</returns>
-  public async Task<string?> RenameFileAsync(string fileName)
-  {
-    var result = await _dialogService.ShowDialogAsync(nameof(EditorDialogView), new DialogParameters
-    {
-      { TitleKey, "Rename file" },
-      { MessageKey, "Enter a new filename, including its extension:" },
-      { RenameKey, true },
-      { FileNameKey, fileName },
-      { KnownDialogParameters.WindowName, nameof(EditorDialogWindow) },
-      { KnownDialogParameters.ShowNonModal, false },
-    });
-    return result.Result == ButtonResult.OK ? result.Parameters.GetValue<string>(FileNameKey) : null;
-  }
+  public Task<string?> RenameFileAsync(string fileName) =>
+    PromptRenameAsync("Rename file", "Enter a new filename, including its extension:", fileName);
+
+  /// <inheritdoc />
+  public Task<string?> RenameSymbolAsync(string name) =>
+    PromptRenameAsync("Rename symbol", $"New name for '{name}' (preview changes before applying)", name);
 
   /// <inheritdoc />
   public Task<IStorageFile?> SaveFileAsync(string suggestedName)
@@ -426,6 +419,24 @@ public class EditorDialogService : IEditorDialogService
     });
 
     return result.Result == ButtonResult.Yes;
+  }
+
+  /// <summary>Displays the shared rename prompt.</summary>
+  /// <param name="title">Dialog caption.</param>
+  /// <param name="message">Instructions specific to the rename target.</param>
+  /// <param name="fileName">Initial editable name.</param>
+  private async Task<string?> PromptRenameAsync(string title, string message, string fileName)
+  {
+    var result = await _dialogService.ShowDialogAsync(nameof(EditorDialogView), new DialogParameters
+    {
+      { TitleKey, title },
+      { MessageKey, message },
+      { RenameKey, true },
+      { FileNameKey, fileName },
+      { KnownDialogParameters.WindowName, nameof(EditorDialogWindow) },
+      { KnownDialogParameters.ShowNonModal, false },
+    });
+    return result.Result == ButtonResult.OK ? result.Parameters.GetValue<string>(FileNameKey) : null;
   }
 
   /// <summary>Shows the editor dialog with the specified title, message, and save confirmation option.</summary>

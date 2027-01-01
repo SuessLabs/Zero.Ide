@@ -15,7 +15,7 @@ using Zero.Ide.Services.Projects;
 
 namespace Zero.Ide.Services.Execution;
 
-/// <summary>Executes actions and reports progress for a single build request.</summary>
+/// <summary>Holds the inputs and results of one execution request and performs its save, validation, compilation and launch steps.</summary>
 public sealed partial class EditorExecutionCoordinator
 {
   /// <summary>Holds one workflow's mutable results and executes stage actions on its captured synchronization context.</summary>

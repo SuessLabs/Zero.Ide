@@ -10,6 +10,7 @@ using Zero.Ide.Services.Editor;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Checks open files for external edits or deletion and coordinates reloading, keeping unsaved changes or saving a separate copy.</summary>
 public partial class MainWindowViewModel
 {
   private bool _checkingFiles;

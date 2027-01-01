@@ -9,35 +9,50 @@ using Zero.Ide.Extensibility.Editor;
 
 namespace Zero.Ide.Addins.ZeroLanguage;
 
-internal static class ZasmOperandCompletion
+/// <summary>Suggests assembly operands based on the instruction, operand position and compilation target.</summary>
+internal static partial class ZasmOperandCompletion
 {
   private const StringComparison Comparison = StringComparison.OrdinalIgnoreCase;
   private const string Quoted = """(?:"(?:[^"\r\n]|"")*"?|'(?:[^'\r\n]|'')*'?)""";
-  private static readonly Regex Comments = new(Quoted + @"|(?<comment>/\*[\s\S]*?(?:\*/|\z)|(?:;|//)[^\r\n]*)");
   private static readonly string[] Extended32 = ["r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"];
-  private static readonly Regex OperandSeparators = new(Quoted + @"|(?<comma>,)");
 
   private static readonly string[] Registers64 =
     ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"];
 
-  private static readonly Regex TargetDirective = new(
-      @"^[ \t]*" + Keyword.Target + @"(?=[ \t\r\n]|$)[ \t]*(?<target>[^\r\n]*)",
-    RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
   private static readonly string[] WindowsRegisters = ["eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp"];
 
+  /// <summary>Combines the operand forms that IntelliSense can suggest for the current instruction and operand position.</summary>
   [Flags]
   private enum Form
   {
+    /// <summary>No operand completions are available at this position.</summary>
     None = 0,
+
+    /// <summary>A 32-bit register supported by the current target.</summary>
     R32 = 1,
+
+    /// <summary>A 64-bit register supported by the current target.</summary>
     R64 = 2,
+
+    /// <summary>A bracketed memory operand addressed by a register or symbol.</summary>
     Memory = 4,
+
+    /// <summary>A bracketed symbol or imported function used as an indirect call target.</summary>
     AbsolutePointer = 8,
+
+    /// <summary>A label used directly as an address or branch target.</summary>
     Label = 16,
+
+    /// <summary>An immediate integer value.</summary>
     Integer = 32,
+
+    /// <summary>A quoted UTF-8 string for a byte data declaration.</summary>
     QuotedString = 64,
+
+    /// <summary>An unsigned 8-bit interrupt vector for the INT instruction.</summary>
     Interrupt = 128,
+
+    /// <summary>An unsigned 16-bit count of stack bytes to release on return with RET.</summary>
     Cleanup = 256,
   }
 
@@ -160,7 +175,7 @@ internal static class ZasmOperandCompletion
   {
     var index = 0;
     var first = string.Empty;
-    foreach (Match match in OperandSeparators.Matches(line, start))
+    foreach (Match match in OperandSeparatorRegex().Matches(line, start))
     {
       if (!match.Groups["comma"].Success)
         continue;
@@ -180,7 +195,7 @@ internal static class ZasmOperandCompletion
   private static string? FindTarget(string source)
   {
     string? target = null;
-    foreach (Match match in TargetDirective.Matches(source))
+    foreach (Match match in TargetDirectiveRegex().Matches(source))
     {
       var declared = match.Groups["target"].Value.Trim();
       if (target is not null && !target.Equals(declared, Comparison))
@@ -228,6 +243,27 @@ internal static class ZasmOperandCompletion
     };
   }
 
-  private static string StripComments(string source) => Comments.Replace(source, static match =>
-    match.Groups["comment"].Success ? Regex.Replace(match.Value, @"[^\r\n]", " ") : match.Value);
+  private static string StripComments(string source) => SourceCommentRegex().Replace(source, static match =>
+    match.Groups["comment"].Success ? CommentCharacterRegex().Replace(match.Value, " ") : match.Value);
+
+  /// <summary>Identifies comment characters to replace with spaces while preserving line breaks and source offsets.</summary>
+  /// <returns>A cached regex that matches one character other than a carriage return or line feed.</returns>
+  [GeneratedRegex(@"[^\r\n]")]
+  private static partial Regex CommentCharacterRegex();
+
+  /// <summary>Distinguishes operand separators from commas inside quoted strings.</summary>
+  /// <returns>A cached regex whose <c>comma</c> group captures only unquoted commas.</returns>
+  [GeneratedRegex(Quoted + @"|(?<comma>,)")]
+  private static partial Regex OperandSeparatorRegex();
+
+  /// <summary>Distinguishes assembly comments from comment delimiters inside quoted strings.</summary>
+  /// <returns>A cached regex whose <c>comment</c> group captures line and block comments, including unfinished blocks.</returns>
+  [GeneratedRegex(Quoted + @"|(?<comment>/\*[\s\S]*?(?:\*/|\z)|(?:;|//)[^\r\n]*)")]
+  private static partial Regex SourceCommentRegex();
+
+  /// <summary>Reads the target directive used to select platform-specific operand suggestions.</summary>
+  /// <returns>A cached, case-insensitive regex whose <c>target</c> group captures the directive value through the end of the line.</returns>
+  [GeneratedRegex(@"^[ \t]*" + Keyword.Target + @"(?=[ \t\r\n]|$)[ \t]*(?<target>[^\r\n]*)",
+    RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+  private static partial Regex TargetDirectiveRegex();
 }
