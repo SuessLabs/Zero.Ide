@@ -5,8 +5,8 @@
 using System.Collections.Generic;
 using Avalonia.Input;
 using Prism.Commands;
+using Zero.Ide.Core.Models;
 using Zero.Ide.Input;
-using Zero.Ide.Models;
 
 namespace Zero.Ide.ViewModels.Options;
 

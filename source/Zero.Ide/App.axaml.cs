@@ -12,7 +12,6 @@ using Zero.Dbg;
 using Zero.Ide.Addins;
 using Zero.Ide.Core.Services;
 using Zero.Ide.Docking;
-using Zero.Ide.Services;
 using Zero.Ide.Services.Build;
 using Zero.Ide.Services.Debugging;
 using Zero.Ide.Services.Dialogs;

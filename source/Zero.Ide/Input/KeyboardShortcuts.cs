@@ -8,7 +8,7 @@ using System.ComponentModel;
 using System.Windows.Input;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Zero.Ide.Models;
+using Zero.Ide.Core.Models;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Input;

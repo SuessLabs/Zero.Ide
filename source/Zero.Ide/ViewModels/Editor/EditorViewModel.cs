@@ -5,10 +5,10 @@ using System;
 using System.Collections.Generic;
 using AvaloniaEdit.Document;
 using Prism.Commands;
+using Zero.Ide.Core.Models;
+using Zero.Ide.Core.Services;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Formatting;
-using Zero.Ide.Models;
-using Zero.Ide.Services;
 using Zero.Ide.Services.Editor;
 using Zero.Ide.Services.Workspace;
 

@@ -7,9 +7,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using Zero.Ide.Models;
+using Zero.Ide.Core.Models;
 
-namespace Zero.Ide.Services;
+namespace Zero.Ide.Core.Services;
 
 public sealed class IniSettingsService : ISettingsService
 {

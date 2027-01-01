@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Zero.Ide.Core.Models;
 using Zero.Ide.Models;
 
 namespace Zero.Ide.Themes;

@@ -23,7 +23,7 @@ Related types live alongside their owners.
 * [AddinContext](../Addins/AddinContext.cs) in `Zero.Ide.Addins` exposes the SDK's `IIdeExtensionContext` to extensions.
 * [IdeCommandService](../Commands/IdeCommandService.cs) in `Zero.Ide.Commands` connects SDK command requests to the shell.
 * [Event payloads](../Events/) live in `Zero.Ide.Events`. Retain the subscription token and dispose it when the listener closes. Dispatch UI changes to the Avalonia UI thread.
-* [ISettingsService](../../Zero.Ide.Core/Services/ISettingsService.cs) and [IniSettingsService](../../Zero.Ide.Core/Services/IniSettingsService.cs) retain the `Zero.Ide.Services` namespace in `Zero.Ide.Core`.
+* [ISettingsService](../../Zero.Ide.Core/Services/ISettingsService.cs) and [IniSettingsService](../../Zero.Ide.Core/Services/IniSettingsService.cs) belong to `Zero.Ide.Core.Services`. Their settings types, [IdeSettings](../../Zero.Ide.Core/Models/IdeSettings.cs) and [IdeTheme](../../Zero.Ide.Core/Models/IdeTheme.cs), belong to `Zero.Ide.Core.Models`.
 
 ## Following an operation
 

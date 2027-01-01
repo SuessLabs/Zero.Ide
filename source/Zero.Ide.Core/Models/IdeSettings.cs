@@ -4,7 +4,7 @@
 
 using System;
 
-namespace Zero.Ide.Models;
+namespace Zero.Ide.Core.Models;
 
 /// <summary>Stores the user's IDE preferences shared by the shell and editor views.</summary>
 public sealed record IdeSettings

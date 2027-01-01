@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using Zero.Ide.Core.Models;
 using Zero.Ide.Models;
 using Zero.Ide.Themes;
 

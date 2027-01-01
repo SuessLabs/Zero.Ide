@@ -13,9 +13,9 @@ using AvaloniaEdit;
 using Zero.Ide.Adapters;
 using Zero.Ide.Addins;
 using Zero.Ide.Controls;
+using Zero.Ide.Core.Models;
 using Zero.Ide.Highlighting;
 using Zero.Ide.IntelliSense;
-using Zero.Ide.Models;
 using Zero.Ide.Themes;
 using Zero.Ide.ViewModels.Editor;
 
