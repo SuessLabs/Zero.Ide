@@ -54,3 +54,9 @@ When upgrading, remove any separate `Zero.Ide.Extensibility` package reference. 
 * Private managed references copied to the output root are included automatically. To ship a resource, set `CopyToOutputDirectory="PreserveNewest"` on its project item. Only mark files you intend to distribute. The SDK adds runtime imports for these files.
 * The SDK excludes its shared contracts, Avalonia, MicroCom.Runtime and Lite.Addins from automatic reference packaging. Native libraries and runtime-specific dependency selection require manual handling.
 * Run `dotnet pack -c Release` for an installable `.mpack`. Use `-o` to direct the package to a CI artifact directory.
+
+## Repository download integrity
+
+The official Zero store requires HTTPS and a `PackageSha256` property in each feed entry. Zero IDE verifies the downloaded archive before opening it, including updates and dependencies. Refresh the feed if a cached entry lacks its checksum. A mismatch stops installation and leaves the installed version intact.
+
+For compatibility, third-party feeds can omit the checksum. If supplied, it must be a single, unlocalized SHA-256 value with 64 hexadecimal digits. Local packages installed from disk have no feed digest. Verify them separately against a trusted source. Repository authors should publish each version at an immutable URL and keep it available.

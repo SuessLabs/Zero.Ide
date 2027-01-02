@@ -3,8 +3,11 @@
 
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -23,10 +26,73 @@ using Zero.Ide.Views.Addins;
 
 namespace Zero.Ide.Tests;
 
+/// <summary>Verifies repository settings, package integrity and the installation lifecycle.</summary>
 [TestClass]
 [DoNotParallelize]
 public class AddinManagementTests
 {
+  /// <summary>Requires checksums and HTTPS for the store while allowing unsigned legacy repositories.</summary>
+  [TestMethod]
+  public void StoreChecksumPolicy()
+  {
+    var official = new Uri("https://suesslabs.github.io/Zero/Stable/win64/1.0/root.mrep");
+    var custom = new Uri("https://example.org/root.mrep");
+    var asset = new Uri("https://github.com/test/addin/releases/download/v1/Example.mpack");
+    var header = new Lite.Addins.Setup.AddinInfo();
+    Assert.IsNull(AddinManagement.ReadPackageChecksum(custom, asset, header));
+    Assert.ThrowsExactly<InvalidDataException>(() => AddinManagement.ReadPackageChecksum(official, asset, header));
+    header.Properties.SetPropertyValue(AddinManagement.PackageSha256, new string('z', 64));
+    Assert.ThrowsExactly<InvalidDataException>(() => AddinManagement.ReadPackageChecksum(custom, asset, header));
+    var digest = new string('a', 64);
+    header.Properties.SetPropertyValue(AddinManagement.PackageSha256, digest);
+    Assert.AreEqual(digest, AddinManagement.ReadPackageChecksum(official, asset, header));
+    Assert.ThrowsExactly<InvalidDataException>(() =>
+      AddinManagement.ReadPackageChecksum(official, new Uri("http://example.org/package.mpack"), header));
+  }
+
+  /// <summary>Checks a dependency before installing a local package that references it.</summary>
+  [TestMethod]
+  public async Task CorruptDependencyBlocksLocalInstallAsync()
+  {
+    const string dependency = "Test.Dependency";
+    using var fixture = new Helpers.TemporaryDirectory();
+    var cache = Path.Combine(fixture.Path, "cache");
+    var packages = Path.Combine(fixture.Path, "packages");
+    using var host = new AddinHost();
+    host.Discover(cache, AppContext.BaseDirectory, packages);
+    using var manager = host.OpenManagement();
+    var package = Path.Combine(fixture.Path, "parent.mpack");
+    using (var archive = ZipFile.Open(package, ZipArchiveMode.Create))
+    {
+      using var header = new StreamWriter(archive.CreateEntry("addin.info").Open());
+      header.Write($$"""
+        <Addin id="Test.Parent" version="1.0">
+          <Dependencies><Addin id="{{dependency}}" version="1.0" /></Dependencies>
+        </Addin>
+        """);
+    }
+
+    var feed = Path.Combine(fixture.Path, "main.mrep");
+    File.WriteAllText(Path.Combine(fixture.Path, "dependency.mpack"), "bad data");
+    File.WriteAllText(feed, $$"""
+      <Repository>
+        <Addin>
+          <Url>dependency.mpack</Url>
+          <Addin>
+            <Id>{{dependency}}</Id><Version>1.0</Version>
+            <Properties><Property name="{{AddinManagement.PackageSha256}}">{{new string('0', 64)}}</Property></Properties>
+          </Addin>
+        </Addin>
+      </Repository>
+      """);
+    var address = new Uri(feed).AbsoluteUri;
+    manager.SaveRepository(null, "Dependency feed", address);
+    Assert.IsNull(manager.RefreshRepositories(address));
+    var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => manager.InstallFileAsync(package));
+    StringAssert.Contains(error.Message, "SHA-256");
+    Assert.IsFalse(manager.Read().Installed.Any(entry => entry.Id.StartsWith("Test.", StringComparison.Ordinal)));
+  }
+
   [TestMethod]
   public void LegacyStoreMigrationPreservesPreferences()
   {
@@ -334,7 +400,24 @@ public class AddinManagementTests
     Assert.IsTrue(Installed().Enabled);
 
     Publish("2.0");
+    var index = Path.Combine(repository, "root.mrep");
+    var xml = XDocument.Load(index);
+    var update = xml.Root!.Elements("Addin").Single(item => item.Element("Addin")!.Element("Version")!.Value == "2.0");
+    var path = Path.Combine(repository, update.Element("Url")!.Value);
+    var bytes = File.ReadAllBytes(path);
+    var properties = update.Element("Addin")!.Element("Properties")!;
+    properties.Elements("Property").Where(p => (string?)p.Attribute("name") == AddinManagement.PackageSha256).Remove();
+    properties.Add(new XElement("Property", new XAttribute("name", AddinManagement.PackageSha256),
+      Convert.ToHexStringLower(SHA256.HashData(bytes))));
+    xml.Save(index);
     Assert.IsNull(manager.RefreshRepositories(repositoryUrl));
+
+    // Even an unreadable ZIP must fail on the digest before the installed version changes.
+    File.WriteAllText(path, "corrupt");
+    var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => manager.InstallAsync(manager.Read().Updates.Single()));
+    StringAssert.Contains(error.Message, "SHA-256");
+    Assert.AreEqual("1.0", Installed().Version);
+    File.WriteAllBytes(path, bytes);
     await manager.InstallAsync(manager.Read().Updates.Single());
 
     Assert.AreEqual("2.0", Installed().Version);

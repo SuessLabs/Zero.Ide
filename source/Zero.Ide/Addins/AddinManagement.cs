@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Lite.Addins;
@@ -21,7 +22,11 @@ public sealed class AddinManagement : IDisposable
   private const string DefaultRepositoryTitle = "Zero IDE Extensions Repository";
   private const string MainRepositoryFile = $"main{RepositoryExt}";
   private const string RepositoryExt = ".mrep";
+  /// <summary>Names the feed property holding the approved digest of the entire archive.</summary>
+  internal const string PackageSha256 = "PackageSha256";
+  private const string HexDigits = "0123456789abcdefABCDEF";
   private const string RepositoryUrlRoot = "https://suesslabs.github.io/Zero";
+  private static readonly Uri OfficialStore = new(RepositoryUrlRoot + "/");
 
   private static readonly HttpClient Downloads = new();
   private readonly AddinRegistry _registry;
@@ -248,6 +253,8 @@ public sealed class AddinManagement : IDisposable
 
     var available = _setup.Repositories.GetAvailableAddins();
     var verified = new List<StagedPackage>();
+
+    // <summary>Stage and verify the selected add-in and every resolved dependency before installing anything.</summary>
     foreach (Package package in packages)
     {
       if (local is not null && ReferenceEquals(package, local.Package))
@@ -267,7 +274,8 @@ public sealed class AddinManagement : IDisposable
       if (!(packageUri.Scheme is "http" or "https" || (repositoryUri.IsFile && packageUri.IsFile)))
         throw new InvalidOperationException("The repository returned an unsupported package URL.");
 
-      var downloaded = await staging.StageAsync(packageUri);
+      var expected = ReadPackageChecksum(repositoryUri, packageUri, repositoryEntry.Addin);
+      var downloaded = await staging.StageAsync(packageUri, expected);
       if (!downloaded.Package.Equals(package))
         throw new InvalidDataException("The package identity differs from its repository entry.");
       if (!IsCompatibleWithIde(downloaded.Header))
@@ -314,6 +322,36 @@ public sealed class AddinManagement : IDisposable
     progress.ThrowIfFailed();
     if (!result)
       throw new InvalidOperationException("The add-in installation failed.");
+  }
+
+  /// <summary>Requires HTTPS and a checksum for official feeds and validates any digest supplied by a custom feed.</summary>
+  /// <returns>The expected SHA-256 value, or null for a legacy third-party entry without a digest.</returns>
+  internal static string? ReadPackageChecksum(Uri repository, Uri package, IAddinHeader header)
+  {
+    var official = repository.Host.Equals(OfficialStore.Host, StringComparison.OrdinalIgnoreCase) &&
+      repository.AbsolutePath.StartsWith(OfficialStore.AbsolutePath, StringComparison.OrdinalIgnoreCase);
+    if (official && (repository.Scheme != Uri.UriSchemeHttps || package.Scheme != Uri.UriSchemeHttps))
+      throw new InvalidDataException("Zero store feeds and packages must use HTTPS.");
+
+    string? digest = null;
+
+    // <summary>Reject ambiguous or localized checksums before downloading package data.</summary>
+    foreach (var property in header.Properties)
+    {
+      if (property.Name != PackageSha256)
+        continue;
+
+      if (digest != null || !string.IsNullOrEmpty(property.Locale) ||
+          property.Value is not { Length: SHA256.HashSizeInBytes * 2 } value || value.AsSpan().ContainsAnyExcept(HexDigits))
+        throw new InvalidDataException($"Invalid SHA-256 metadata for {header.Id}.");
+
+      digest = value;
+    }
+
+    if (official && digest == null)
+      throw new InvalidDataException($"Missing SHA-256 checksum for {header.Id}. Refresh the store and try again.");
+
+    return digest;
   }
 
   private bool IsCompatibleWithIde(IAddinHeader header)
@@ -406,12 +444,21 @@ public sealed class AddinManagement : IDisposable
 
     public void Dispose() => _directory.Delete(true);
 
-    public async Task<StagedPackage> StageAsync(Uri uri)
+    /// <summary>Downloads a private copy and checks the feed digest before parsing any archive entries.</summary>
+    public async Task<StagedPackage> StageAsync(Uri uri, string? expectedSha256 = null)
     {
       var file = Path.Combine(_directory.FullName, $"{Guid.NewGuid():N}.mpack");
       await using (var input = uri.IsFile ? File.OpenRead(uri.LocalPath) : await Downloads.GetStreamAsync(uri))
       await using (var output = File.Create(file))
         await input.CopyToAsync(output);
+
+      if (expectedSha256 != null)
+      {
+        await using var stream = File.OpenRead(file);
+        var digest = await SHA256.HashDataAsync(stream);
+        if (!Convert.ToHexString(digest).Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
+          throw new InvalidDataException($"SHA-256 checksum mismatch for {uri.GetLeftPart(UriPartial.Path)}.");
+      }
 
       using (var archive = ZipFile.OpenRead(file))
       {
