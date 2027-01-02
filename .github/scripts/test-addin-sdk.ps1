@@ -102,6 +102,8 @@ try {
   if (!$LASTEXITCODE -or $log -notmatch 'Unknown extension node') {
     throw "Expected a manifest error. $log" }
 
+  # GitHub Actions propagates the last native exit code, including this expected rejection.
+  $global:LASTEXITCODE = 0
   Write-Host 'External add-in package tests passed.'
 }
 finally
