@@ -107,6 +107,10 @@ jobs:
         if: steps.merge.outputs.pr_number != ''
         run: ./publish.ps1 -Runtime win-x64
 
+      - name: Test published add-in packages
+        if: steps.merge.outputs.pr_number != ''
+        run: ./.github/scripts/test-addin-sdk.ps1 -UsePublishedPackages
+
       - name: Publish IDE GitHub Release
         if: steps.merge.outputs.pr_number != ''
         env:
@@ -123,7 +127,9 @@ jobs:
           Compress-Archive -Path "$portable/*" -DestinationPath $archive
           $installers = @(Get-ChildItem publish -Filter '*-win-x64-Setup.exe' -File)
           if ($installers.Count -ne 2) { throw 'Expected IDE and bundled compiler installers.' }
-          $assets = @($archive, 'publish/SHA256SUMS') + @($installers.FullName)
+          $packages = @(Get-ChildItem publish/nuget -Filter '*.nupkg' -File)
+          if ($packages.Count -ne 3) { throw 'Expected the add-in SDK, templates and extensibility packages.' }
+          $assets = @($archive, 'publish/SHA256SUMS') + @($installers.FullName) + @($packages.FullName)
           gh release view $env:RELEASE_TAG --json tagName 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:RELEASE_TAG @assets --clobber

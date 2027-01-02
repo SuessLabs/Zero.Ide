@@ -6,6 +6,8 @@ The IDE and add-ins both reference the SDK. The SDK has no project reference to 
 
 ## Getting started
 
+For a standalone project, use the [Zero IDE add-in templates and packaging SDK](https://github.com/SuessLabs/Zero.Ide/blob/master/docs/ide/external-addins.md). The steps below describe the in-repository sample.
+
 1. Start with the [Build Monitor sample](../Addins/Zero.Ide.Addins.Sample/Zero.Ide.Addins.Sample.csproj). Its project references the SDK directly.
 2. Choose an [Extension Point](../../docs/ide/ide-addins.md#ide-extension-points) and implement its public contract. For example, a formatter implements [ICodeFormatter](Formatting/ICodeFormatter.cs) or derives from [WhitespaceFormatter](Formatting/WhitespaceFormatter.cs).
 3. Register the implementation in the add-in's `.addin.xml` manifest. The [sample manifest](../Addins/Zero.Ide.Addins.Sample/Sample.addin.xml) shows the assembly import, host dependency, and command registration.
@@ -61,13 +63,13 @@ This namespace change affects compiled add-ins. Update imports using the table a
 
 Use the existing [Zero.Ide.Extensibility project](Zero.Ide.Extensibility.csproj) as the source of a NuGet package with the same name. This lets bundled add-ins use project references and third-party add-ins use a versioned package built from the same public contracts. A second project that duplicates the contracts would create another API to maintain.
 
-To build a local package from the repository root, run the following command.
+To build all three packages in `publish/nuget` from the repository root, run
 
 ```powershell
-dotnet pack source/Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj -c Release -o output/sdk-packages
+./publish.ps1 -NuGetOnly
 ```
 
-For an external add-in, configure the output directory above as a local NuGet source and keep a source for Avalonia and its dependencies available. In the add-in project, reference the package version you built. For example, if the package version is `0.5.1.48`, use the following reference.
+For an external add-in, configure `publish/nuget` as a local NuGet source and keep a source for Avalonia and its dependencies available. The packaging SDK brings in these contracts automatically. For a contracts-only reference, use the version you built.
 
 ```xml
 <ItemGroup>
@@ -84,7 +86,7 @@ The package includes this README and the SDK's XML documentation alongside the `
 * Build a sample outside this repository using only the package reference. Load it into the target IDE and verify that it uses the host's shared SDK and Avalonia assemblies. Avoid shipping duplicate copies of host-provided assemblies in the installed add-in.
 * Test compatibility with previously released add-ins before changing existing interfaces, public type names, or extension paths.
 
-Consider a separate package if there is a concrete need for an independently usable API, such as a UI-free contract library for compiler and project providers. A project template for creating add-ins could also have its own package and reference this SDK.
+Run `./.github/scripts/test-addin-sdk.ps1 -UsePublishedPackages` to test the packages in an isolated directory.
 
 ## Further reading
 

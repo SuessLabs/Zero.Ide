@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- This package exposes MSBuild targets and a tool, with no lib assembly. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <Description>Build and package C# add-ins for Zero IDE.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludePackager</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" Private="false" />
+    <PackageReference Include="Lite.Addins.Setup" PrivateAssets="all" GeneratePathProperty="true" />
+    <None Include="../Zero.Ide/Addins/Zero.Ide.addin.xml" Link="Zero.Ide.addin.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Zero.Ide.Addin.Sdk.targets" Pack="true" PackagePath="build/" />
+    <None Include="$(PkgLite_Addins_Setup)/LICENSE;$(PkgLite_Addins_Setup)/AUTHORS;$(PkgLite_Addins_Setup)/PACKAGE-LICENSE.txt;$(PkgLite_Addins_Setup)/THIRD-PARTY-NOTICES.txt"
+          Pack="true" PackagePath="licenses/Lite.Addins/" />
+    <None Include="$(PkgLite_Addins_Setup)/licenses/*.txt" Pack="true" PackagePath="licenses/Lite.Addins/licenses/" />
+    <None Update="readme.md" Pack="true" PackagePath="$(PackageReadmeFile)" />
+  </ItemGroup>
+  <!-- Ship the executable, its runtime dependencies and the host manifest with the SDK. -->
+  <Target Name="IncludePackager">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(TargetPath);$(TargetDir)$(TargetName).deps.json;$(TargetDir)$(TargetName).runtimeconfig.json;$(TargetDir)Zero.Ide.addin.xml;$(TargetDir)Lite.Addins.dll;$(TargetDir)Lite.Addins.Setup.dll" PackagePath="tools/net10.0/" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -4,6 +4,8 @@ title: Zero IDE Add-ins
 
 # Zero IDE Add-ins
 
+Start with the [external add-in guide](external-addins.md) to create, package, and install a C# add-in with the .NET SDK.
+
 Zero IDE makes use of the Lite.Addins library, a hard-fork of the vererable Mono.Addins, making improvements upon the legacy system.
 
 ## Add-in naming conventions

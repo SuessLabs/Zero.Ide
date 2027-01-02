@@ -41,6 +41,12 @@ jobs:
       - name: Install .NET 10 SDK
         run: ./.github/scripts/install-dotnet.ps1
 
+      - name: Test artifact cleanup
+        run: ./.github/scripts/test-artifact-cleanup.ps1
+
+      - name: Pack and test external add-in templates
+        run: ./.github/scripts/test-addin-sdk.ps1
+
       - name: Build IDE
         run: ./build.ps1
 

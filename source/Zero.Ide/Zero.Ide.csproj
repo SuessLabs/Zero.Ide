@@ -14,13 +14,11 @@
 
   <ItemGroup Condition="'$(Configuration)' == 'DebugAddins'">
     <ProjectReference Include="$(LiteAddinsProject)" />
-    <ProjectReference Include="$([System.IO.Path]::GetDirectoryName('$(LiteAddinsProject)'))/../Lite.Addins.CecilReflector/Lite.Addins.CecilReflector.csproj" />
     <ProjectReference Include="$([System.IO.Path]::GetDirectoryName('$(LiteAddinsProject)'))/../Lite.Addins.Setup/Lite.Addins.Setup.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)' != 'DebugAddins'">
     <PackageReference Include="Lite.Addins" />
-    <PackageReference Include="Lite.Addins.CecilReflector" />
     <PackageReference Include="Lite.Addins.Setup" />
   </ItemGroup>
 
