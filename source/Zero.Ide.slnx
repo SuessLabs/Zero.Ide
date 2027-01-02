@@ -20,6 +20,10 @@
   <Folder Name="/Tests/">
     <Project Path="Zero.Ide.Tests/Zero.Ide.Tests.csproj" />
   </Folder>
+  <Folder Name="/Addin Development/">
+    <Project Path="Zero.Ide.Addin.Sdk/Zero.Ide.Addin.Sdk.csproj" />
+    <Project Path="Zero.Ide.Addin.Templates/Zero.Ide.Addin.Templates.csproj" />
+  </Folder>
   <Folder Name="/Addins/">
     <Project Path="Addins/Zero.Ide.Addins.Git/Zero.Ide.Addins.Git.csproj" />
     <Project Path="Addins/Zero.Ide.Addins.Sample/Zero.Ide.Addins.Sample.csproj" />
@@ -39,11 +43,6 @@
       <BuildType Solution="DebugAddins|*" Project="Debug" />
     </Project>
     <Project Path="../libs/Lite.Addins/source/Lite.Addins/Lite.Addins.csproj">
-      <BuildType Solution="DebugAddins|*" Project="Debug" />
-      <Build Solution="Debug|*" Project="false" />
-      <Build Solution="Release|*" Project="false" />
-    </Project>
-    <Project Path="../libs/Lite.Addins/source/Lite.Addins.CecilReflector/Lite.Addins.CecilReflector.csproj">
       <BuildType Solution="DebugAddins|*" Project="Debug" />
       <Build Solution="Debug|*" Project="false" />
       <Build Solution="Release|*" Project="false" />

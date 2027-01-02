@@ -146,8 +146,9 @@ matching Zero IDE's .NET 10 host.
 See the [core project](https://github.com/SuessLabs/Lite.Addins/blob/develop/Lite.Addins/Lite.Addins.csproj)
 and [framework targets](https://github.com/SuessLabs/Lite.Addins/blob/develop/TargetFrameworks.props).
 
-The build references the fork's core and Cecil reflector projects under
-`libs/Lite.Addins`. Initialize the submodule before building:
+The DebugAddins configuration references the fork's core and setup projects under
+`libs/Lite.Addins`. Lite.Addins reads add-in metadata with `System.Reflection.Metadata`.
+Initialize the submodule before building.
 
 ```shell
 git submodule update --init --recursive

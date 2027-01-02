@@ -26,6 +26,8 @@ To publish the Jekyll site on GitHub Pages, select `master` and `/docs` under
 
 ## Getting started
 
+To create a C# add-in without cloning the IDE, follow the [external add-in guide](docs/ide/external-addins.md).
+
 Install the .NET 10 SDK and PowerShell 7.2 or later, then run
 
 ```powershell

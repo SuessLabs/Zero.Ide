@@ -41,6 +41,11 @@ internal sealed class IdeCommandService(MainWindowViewModel shell) : IIdeCommand
     [IdeCommandId.FileSaveSolutionAs] = shell.CmdSaveSolutionAs,
     [IdeCommandId.FileExit] = shell.CmdExit,
     [IdeCommandId.ViewBuildOutput] = shell.CmdBuildOutput,
+    [IdeCommandId.ViewShowBottomPanel] = new DelegateCommand<Tuple<string, string, Func<Avalonia.Controls.Control>>>(
+      request => shell.DockFactory.ShowBottomPanel(request.Item1, request.Item2, request.Item3),
+      request => request != null),
+    [IdeCommandId.WorkspaceGetSolution] = new DelegateCommand<Action<string?, Func<IEnumerable<string>>>>(
+      receive => shell.SolutionExplorer.GetSolution(receive), receive => receive != null),
     [IdeCommandId.ViewShowSolutionExplorer] = shell.CmdShowSolutionExplorer,
     [IdeCommandId.Build] = shell.CmdBuild,
     [IdeCommandId.BuildRebuild] = shell.CmdRebuild,

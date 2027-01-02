@@ -1,0 +1,36 @@
+<Project>
+  <PropertyGroup>
+    <!-- Replace NuGet's library output with the IDE's installable package. -->
+    <IsPackable>false</IsPackable>
+    <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
+    <_ZeroBuild Condition="'$(NoBuild)' != 'true'">Build</_ZeroBuild>
+    <!-- ResolveReferences must use existing project outputs when dotnet pack skips the build. -->
+    <BuildProjectReferences Condition="'$(NoBuild)' == 'true'">false</BuildProjectReferences>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <_ZeroPackager>$(MSBuildThisFileDirectory)../tools/net10.0/Zero.Ide.Addin.Sdk.dll</_ZeroPackager>
+  </PropertyGroup>
+
+  <!-- Collect private references and content from the build, then pass their relative
+       paths to the packager so it can reproduce the directory layout in the archive. -->
+  <Target Name="PackZeroAddin" AfterTargets="Pack" DependsOnTargets="$(_ZeroBuild);ResolveReferences;GetCopyToOutputDirectoryItems"
+          Condition="'$(IsCrossTargetingBuild)' != 'true'">
+    <ItemGroup>
+      <_ZeroManifest Include="*.addin.xml" />
+      <_ZeroPrivate Include="@(ReferenceCopyLocalPaths)"
+                    Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and
+                               '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == '' and
+                               '%(ReferenceCopyLocalPaths.Filename)' != 'Zero.Ide.Extensibility' and
+                               '%(ReferenceCopyLocalPaths.Filename)' != 'MicroCom.Runtime' and
+                               !$([System.String]::Copy('%(ReferenceCopyLocalPaths.Filename).').StartsWith('Avalonia.')) and
+                               !$([System.String]::Copy('%(ReferenceCopyLocalPaths.Filename).').StartsWith('Lite.Addins.'))" />
+    </ItemGroup>
+    <Error Condition="'@(_ZeroManifest->Count())' != '1'" Text="Expected exactly one *.addin.xml in the add-in project directory." />
+    <PropertyGroup>
+      <_ZeroFiles>$(IntermediateOutputPath)ZeroAddin.files</_ZeroFiles>
+      <_ZeroOutput Condition="'$(PackageOutputPath)' != ''">$(PackageOutputPath)</_ZeroOutput>
+      <_ZeroOutput Condition="'$(_ZeroOutput)' == ''">$(OutputPath)</_ZeroOutput>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_ZeroFiles)" Lines="@(_ZeroPrivate->'%(Filename)%(Extension)');@(AllItemsFullPathWithTargetPath->'%(TargetPath)')" Overwrite="true" />
+    <Exec Command="dotnet &quot;$(_ZeroPackager)&quot; &quot;@(_ZeroManifest)&quot; &quot;$(TargetPath)&quot; &quot;$(_ZeroFiles)&quot; &quot;$(_ZeroOutput)/.&quot; &quot;$(Version)&quot;" />
+  </Target>
+</Project>

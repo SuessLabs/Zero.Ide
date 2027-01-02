@@ -43,6 +43,7 @@ public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTe
       DebuggerViewModel => existing as DebuggerView ?? new DebuggerView(),
       SolutionExplorerViewModel => existing as SolutionExplorerView ?? new SolutionExplorerView(),
       AddinTreePanel => existing as AddinTreePanelView ?? new AddinTreePanelView(),
+      EditorDockFactory.BottomPanel panel => panel.CreateView(),
       AddinTextPanel => existing as AddinTextPanelView ?? new AddinTextPanelView(),
       AddinDiffDocument => existing as AddinDiffView ?? new AddinDiffView(),
       WelcomePageDocument => existing as WelcomePageView ?? new WelcomePageView(),
@@ -59,5 +60,6 @@ public sealed class DockViewLocator(AddinHost? addins = null) : IRecyclingDataTe
   /// <returns>True if the locator can build a view for the model.</returns>
   public bool Match(object? data) =>
     data is SearchViewModel or FindResultsViewModel or ErrorListViewModel or EditorDocument or ProjectPropertiesDocument
-      or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument or WelcomePageDocument;
+      or DebuggerViewModel or SolutionExplorerViewModel or AddinTextPanel or AddinDiffDocument or WelcomePageDocument
+      or EditorDockFactory.BottomPanel;
 }

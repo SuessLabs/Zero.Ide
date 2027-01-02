@@ -3,16 +3,72 @@
 param(
   [ValidateSet('win-x64', 'linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64')][string]$Runtime,
   [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
-  [string]$IdeVersion,
-  [switch]$StageOnly
+  [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')][string]$IdeVersion,
+  [switch]$StageOnly,
+  [switch]$NuGetOnly
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 . (Join-Path $PSScriptRoot 'installer/dependencies.ps1')
+
+if ($StageOnly -and $NuGetOnly) { throw 'Choose either -StageOnly or -NuGetOnly.' }
 if (!$Runtime) { $Runtime = Get-ZeroHostRuntime }
-if (!$StageOnly) {
-  & (Join-Path $PSScriptRoot 'ud.ps1')
+
+$output = Join-Path $PSScriptRoot 'output'
+$publish = Join-Path $PSScriptRoot 'publish'
+$nuget = Join-Path $publish 'nuget'
+$targets = @($output)
+if (!$StageOnly) { $targets += $publish }
+
+# Check every destination before clearing any of them. Never follow links.
+foreach ($path in $targets) {
+  if ([IO.DirectoryInfo]::new($path).LinkTarget) { throw "Refusing to clean linked directory: $path" }
+  if (!(Test-Path -LiteralPath $path)) { continue }
+  $directory = Get-Item -LiteralPath $path -Force
+  if (!$directory.PSIsContainer -or ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+      (Get-ChildItem -LiteralPath $path -Force -Recurse -Attributes ReparsePoint | Select-Object -First 1)) {
+    throw "Expected a regular artifact directory without links: $path"
+  }
 }
-$arguments = @{ Runtime = $Runtime; Configuration = $Configuration; StageOnly = $StageOnly }
-if ($IdeVersion) { $arguments.IdeVersion = $IdeVersion }
-& (Join-Path $PSScriptRoot 'installer/build-installers.ps1') @arguments
+foreach ($path in $targets) {
+  if (!(Test-Path -LiteralPath $path)) { continue }
+  Get-ChildItem -LiteralPath $path -Force | ForEach-Object {
+    Remove-Item -LiteralPath $_.FullName -Force -Recurse
+  }
+}
+
+# Keep partial packages out of publish until all three have built.
+$stage = [IO.Directory]::CreateDirectory((Join-Path $output "release-$([guid]::NewGuid())"))
+if (!$NuGetOnly) {
+  if (!$StageOnly) { & (Join-Path $PSScriptRoot 'ud.ps1') }
+  $arguments = @{ Runtime = $Runtime; Configuration = $Configuration; StageOnly = $StageOnly; Destination = $stage.FullName }
+  if ($IdeVersion) { $arguments.IdeVersion = $IdeVersion }
+  & (Join-Path $PSScriptRoot 'installer/build-installers.ps1') @arguments
+  if ($StageOnly) {
+    $stage.Delete()
+    return
+  }
+}
+
+$packages = $stage.CreateSubdirectory('nuget')
+$versionArgs = @()
+if ($IdeVersion) { $versionArgs += "-p:IdeVersion=$IdeVersion" }
+foreach ($project in 'Zero.Ide.Extensibility', 'Zero.Ide.Addin.Sdk', 'Zero.Ide.Addin.Templates') {
+  $file = Join-Path $PSScriptRoot "source/$project/$project.csproj"
+  dotnet pack $file -c $Configuration -o $packages.FullName --disable-build-servers @versionArgs
+  if ($LASTEXITCODE) { throw "Failed to pack $project." }
+}
+
+$artifacts = $packages.GetFiles('*.nupkg')
+if ($artifacts.Count -ne 3) { throw "Expected three NuGet packages in $packages." }
+[IO.Directory]::CreateDirectory($nuget) | Out-Null
+foreach ($file in $artifacts) {
+  [IO.File]::Move($file.FullName, (Join-Path $nuget $file.Name), $true)
+}
+foreach ($file in $stage.GetFiles()) {
+  [IO.File]::Move($file.FullName, (Join-Path $publish $file.Name), $true)
+}
+$packages.Delete()
+$stage.Delete()
+Write-Host "NuGet packages ready for manual upload in $nuget"
+if (!$NuGetOnly) { Write-Host "Installers published in $publish" }

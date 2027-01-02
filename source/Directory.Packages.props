@@ -5,9 +5,8 @@
   <!-- Prim Framework -->
   <ItemGroup>
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />
-    <PackageVersion Include="Lite.Addins" Version="1.5.0.1" />
-    <PackageVersion Include="Lite.Addins.CecilReflector" Version="1.5.0.1" />
-    <PackageVersion Include="Lite.Addins.Setup" Version="1.5.0.1" />
+    <PackageVersion Include="Lite.Addins" Version="1.5.1.15" />
+    <PackageVersion Include="Lite.Addins.Setup" Version="1.5.1.15" />
     <PackageVersion Include="Lite.EventIpc" Version="1.3.2" />
     <PackageVersion Include="Lite.StateMachine" Version="2.5.2" />
     <PackageVersion Include="Lite.StateMachine.DotGraph" Version="2.5.2" />

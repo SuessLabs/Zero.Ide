@@ -33,6 +33,23 @@ When running the IDE during development, select your Zero CLI executable in
 and their Windows installers. `-StageOnly` creates payloads without installer tools.
 The portable release places `ide` and `bin` beside one another for automatic compiler discovery.
 
+Full publishing also builds three packages in `publish/nuget`. Use
+`./publish.ps1 -NuGetOnly` to skip the installers and native tools. For manual
+NuGet.org uploads, publish `Zero.Ide.Extensibility`, then `Zero.Ide.Addin.Sdk`,
+then `Zero.Ide.Addin.Templates` from the same version. The scripts never push packages.
+
+**Keep only disposable files in `output` and `publish`.** Scripts empty their
+destination folders before starting, including hidden files and subdirectories.
+Previous artifacts are removed even if the new build fails. Cleanup stops if
+a destination or any of its contents is a symbolic link or junction.
+
+| Command | Folders emptied |
+| --- | --- |
+| `./build.ps1` | `output` |
+| `./publish.ps1 -StageOnly` | `output` |
+| `./publish.ps1` | `output` and `publish` |
+| `./publish.ps1 -NuGetOnly` | `output` and `publish` |
+
 ## Choose a build configuration
 
 | Configuration | Lite.Addins dependency | Command |
