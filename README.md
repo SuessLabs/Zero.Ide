@@ -26,7 +26,9 @@ To publish the Jekyll site on GitHub Pages, select `master` and `/docs` under
 
 ## Getting started
 
-To create a C# add-in without cloning the IDE, follow the [external add-in guide](docs/ide/external-addins.md).
+To create a C# add-in without cloning the IDE, reference `Zero.Ide.Addin.Sdk`.
+It includes the public contracts and packaging tool. The [external add-in guide](docs/ide/external-addins.md)
+covers existing projects and the optional `Zero.Ide.Addin.Templates` starter projects.
 
 Install the .NET 10 SDK and PowerShell 7.2 or later, then run
 

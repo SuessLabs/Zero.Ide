@@ -33,10 +33,25 @@ When running the IDE during development, select your Zero CLI executable in
 and their Windows installers. `-StageOnly` creates payloads without installer tools.
 The portable release places `ide` and `bin` beside one another for automatic compiler discovery.
 
-Full publishing also builds three packages in `publish/nuget`. Use
-`./publish.ps1 -NuGetOnly` to skip the installers and native tools. For manual
-NuGet.org uploads, publish `Zero.Ide.Extensibility`, then `Zero.Ide.Addin.Sdk`,
-then `Zero.Ide.Addin.Templates` from the same version. The scripts never push packages.
+Full publishing builds two packages in `publish/nuget`. Use
+`./publish.ps1 -NuGetOnly` to skip the installers and native tools. Upload
+`Zero.Ide.Addin.Sdk` first, followed by the matching optional
+`Zero.Ide.Addin.Templates` package. The scripts never push packages to NuGet.org.
+
+The [Packager project](../../source/Zero.Ide.Addin.Packager/Zero.Ide.Addin.Packager.csproj)
+builds the `Zero.Ide.Addin.Packager` executable. Its explicit `PackageId` keeps
+the public NuGet name `Zero.Ide.Addin.Sdk`. NuGet imports
+`build/Zero.Ide.Addin.Sdk.targets` by that name. The target invokes
+`tools/net10.0/Zero.Ide.Addin.Packager.dll` when a developer packs an add-in.
+
+The IDE and bundled add-ins reference the `Zero.Ide.Extensibility` project.
+The SDK ships its DLL and XML documentation under `lib/net10.0`.
+
+To build only the SDK package without clearing existing artifacts, run
+
+```powershell
+dotnet pack source/Zero.Ide.Addin.Packager/Zero.Ide.Addin.Packager.csproj -c Release -o publish/nuget
+```
 
 **Keep only disposable files in `output` and `publish`.** Scripts empty their
 destination folders before starting, including hidden files and subdirectories.

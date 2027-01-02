@@ -44,7 +44,7 @@ jobs:
       - name: Test artifact cleanup
         run: ./.github/scripts/test-artifact-cleanup.ps1
 
-      - name: Pack and test external add-in templates
+      - name: Verify Zero.Ide.Addin.Packager produces the SDK and test templates
         run: ./.github/scripts/test-addin-sdk.ps1
 
       - name: Build IDE

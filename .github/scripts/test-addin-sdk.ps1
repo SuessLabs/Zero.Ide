@@ -18,8 +18,31 @@ try {
     & "$root/publish.ps1" -NuGetOnly
   }
 
-  $templates = Get-ChildItem "$feed/Zero.Ide.Addin.Templates.*.nupkg" |
-    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  $artifacts = @(Get-ChildItem -LiteralPath $feed -File -Filter '*.nupkg')
+  $sdk = $artifacts | Where-Object Name -Like 'Zero.Ide.Addin.Sdk.*.nupkg'
+  $templates = $artifacts | Where-Object Name -Like 'Zero.Ide.Addin.Templates.*.nupkg'
+  if ($artifacts.Count -ne 2 -or !$sdk -or !$templates) {
+    throw "Expected only the SDK and templates packages in $feed."
+  }
+
+  # Verify the public reference assembly, IntelliSense docs and private tool layout.
+  $archive = [IO.Compression.ZipFile]::OpenRead($sdk.FullName)
+  try {
+    foreach ($entry in 'lib/net10.0/Zero.Ide.Extensibility.dll', 'lib/net10.0/Zero.Ide.Extensibility.xml',
+                       'tools/net10.0/Zero.Ide.Addin.Packager.dll', 'build/Zero.Ide.Addin.Sdk.targets') {
+      if (!$archive.GetEntry($entry).Length) { throw "SDK missing $entry" }
+    }
+    $reader = [IO.StreamReader]::new($archive.GetEntry('Zero.Ide.Addin.Sdk.nuspec').Open())
+    try { $spec = [xml]$reader.ReadToEnd() } finally { $reader.Dispose() }
+    if ($spec.package.metadata.id -cne 'Zero.Ide.Addin.Sdk') {
+      throw 'The packager must publish under the public Zero.Ide.Addin.Sdk package ID.'
+    }
+    $dependencies = @($spec.package.metadata.dependencies.group.dependency.id)
+    if ($dependencies -contains 'Zero.Ide.Extensibility' -or $dependencies -notcontains 'Avalonia') {
+      throw "Unexpected SDK dependencies: $dependencies"
+    }
+  } finally { $archive.Dispose() }
+
   $hive = @('--debug:custom-hive', "$work/hive")
   Invoke-DotnetChecked new install $templates.FullName @hive
   $projects = @()
@@ -52,13 +75,15 @@ try {
 <configuration>
   <packageSources>
     <clear />
-    <add key="ZeroIDE" value="$([Security.SecurityElement]::Escape($feed))" />
+    <add key="ZeroIDE" value="$([Security.SecurityElement]::Escape($work))/sdk-only" />
     <add key="Dependencies" value="$([Security.SecurityElement]::Escape($source))" />
   </packageSources>
 </configuration>
 "@ | Set-Content NuGet.Config
 
   # A fresh cache prevents accidentally testing an older SDK of the same version.
+  New-Item -ItemType Directory sdk-only | Out-Null
+  Copy-Item -LiteralPath $sdk.FullName -Destination sdk-only
   Invoke-DotnetChecked restore Examples.slnx --packages "$work/cache" --configfile NuGet.Config --disable-build-servers '-m:1'
   Invoke-DotnetChecked pack Examples.slnx --no-restore -c Release --disable-build-servers '-m:1'
 

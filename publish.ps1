@@ -37,7 +37,7 @@ foreach ($path in $targets) {
   }
 }
 
-# Keep partial packages out of publish until all three have built.
+# Keep partial packages out of publish until the SDK and templates have built.
 $stage = [IO.Directory]::CreateDirectory((Join-Path $output "release-$([guid]::NewGuid())"))
 if (!$NuGetOnly) {
   if (!$StageOnly) { & (Join-Path $PSScriptRoot 'ud.ps1') }
@@ -53,14 +53,22 @@ if (!$NuGetOnly) {
 $packages = $stage.CreateSubdirectory('nuget')
 $versionArgs = @()
 if ($IdeVersion) { $versionArgs += "-p:IdeVersion=$IdeVersion" }
-foreach ($project in 'Zero.Ide.Extensibility', 'Zero.Ide.Addin.Sdk', 'Zero.Ide.Addin.Templates') {
+$packageProjects = [ordered]@{
+  'Zero.Ide.Addin.Packager' = 'Zero.Ide.Addin.Sdk'
+  'Zero.Ide.Addin.Templates' = 'Zero.Ide.Addin.Templates'
+}
+foreach ($project in $packageProjects.Keys) {
   $file = Join-Path $PSScriptRoot "source/$project/$project.csproj"
   dotnet pack $file -c $Configuration -o $packages.FullName --disable-build-servers @versionArgs
   if ($LASTEXITCODE) { throw "Failed to pack $project." }
+  $packageId = $packageProjects[$project]
+  if ($packages.GetFiles("$packageId.*.nupkg").Count -ne 1) {
+    throw "Expected $project to produce a single $packageId package."
+  }
 }
 
 $artifacts = $packages.GetFiles('*.nupkg')
-if ($artifacts.Count -ne 3) { throw "Expected three NuGet packages in $packages." }
+if ($artifacts.Count -ne $packageProjects.Count) { throw "Expected SDK and template packages in $packages." }
 [IO.Directory]::CreateDirectory($nuget) | Out-Null
 foreach ($file in $artifacts) {
   [IO.File]::Move($file.FullName, (Join-Path $nuget $file.Name), $true)
