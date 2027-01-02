@@ -20,5 +20,6 @@ $arguments = @()
 if ($IdeVersion) {
   $arguments += "-p:IdeVersion=$IdeVersion" }
 
+# The solution builds Zero.Ide.Addin.Packager. publish.ps1 packs it as Zero.Ide.Addin.Sdk.
 dotnet build (Join-Path $PSScriptRoot 'source/Zero.Ide.slnx') -c $Configuration --disable-build-servers --maxcpucount:1 @arguments
 if ($LASTEXITCODE) { throw "IDE build failed ($LASTEXITCODE)." }

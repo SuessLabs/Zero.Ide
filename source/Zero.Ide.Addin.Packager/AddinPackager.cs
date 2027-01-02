@@ -1,6 +1,6 @@
 // Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
-// File: Program.cs
+// File: AddinPackager.cs
 
 using System;
 using System.Collections.Generic;
@@ -14,13 +14,13 @@ using System.Xml.Linq;
 using Lite.Addins;
 using Lite.Addins.Setup;
 
-namespace Zero.Ide.Addin.Sdk;
+namespace Zero.Ide.Addin.Packager;
 
 /// <summary>
 /// Packages a compiled Zero IDE add-in for installation through the Add-in Manager.
 /// The PackZeroAddin MSBuild target invokes this tool during <c>dotnet pack</c>.
 /// </summary>
-internal static class Program
+internal static class AddinPackager
 {
   // Manifest elements shared by the IDE, the add-in and the package header.
   private const string AddinElement = "Addin";
@@ -64,7 +64,6 @@ internal static class Program
   private const char AddinVersionSeparator = ',';
 
   // Messages reported to MSBuild and the command line.
-  private const string ErrorFormat = "Zero.Ide.Addin.Sdk : error ZERO001: {0}";
   private const string CreatedFormat = "Created {0}";
   private const string InvalidIdError = "Use a unique, fully qualified Addin id without a separate namespace.";
   private const string InvalidVersionError = "Zero IDE requires a numeric project Version such as 1.0.0.";
@@ -78,42 +77,6 @@ internal static class Program
   private const string UnknownNodeFormat = "Unknown extension node '{0}' at '{1}'.";
   private const string MissingClassFormat = "Missing public concrete class '{0}' in {1}.";
 
-  /// <summary>Runs the packager and reports failures to MSBuild as <c>ZERO001</c>.</summary>
-  /// <param name="args">
-  ///   In order, the source manifest, compiled assembly, file list, package output directory
-  ///   and add-in version supplied by MSBuild.
-  /// </param>
-  /// <returns>Zero on success or one if packaging failed.</returns>
-  public static int Main(string[] args)
-  {
-    try
-    {
-      Pack(args[0], args[1], args[2], args[3], args[4]);
-      return 0;
-    }
-    catch (Exception ex)
-    {
-      Console.Error.WriteLine(ErrorFormat, ex.Message);
-      return 1;
-    }
-  }
-
-  /// <summary>Checks whether the manifest explicitly imports the main add-in assembly.</summary>
-  /// <param name="runtime">The manifest's <c>Runtime</c> element.</param>
-  /// <param name="assembly">The compiled assembly file name, including its extension.</param>
-  /// <returns>True if a direct <c>Import</c> child has an exact, case-sensitive assembly name match.</returns>
-  private static bool ExistsImport(this XElement runtime, string assembly)
-  {
-    // Only direct assembly imports satisfy the main DLL requirement.
-    foreach (var import in runtime.Elements(ImportElement))
-    {
-      if ((string?)import.Attribute(AssemblyAttribute) == assembly)
-        return true;
-    }
-
-    return false;
-  }
-
   /// <summary>
   ///   Validates the add-in, stages its files and a versioned manifest, then creates and verifies
   ///   the Lite.Addins package before replacing any package of the same name.
@@ -125,7 +88,7 @@ internal static class Program
   /// <param name="version">Numeric project version written into the staged manifest and package header.</param>
   /// <exception cref="InvalidDataException">The manifest, version, extension registration, import path or generated package is invalid.</exception>
   /// <exception cref="IOException">An input cannot be read or a package file cannot be written.</exception>
-  private static void Pack(string manifest, string assembly, string files, string output, string version)
+  internal static void Pack(string manifest, string assembly, string files, string output, string version)
   {
     var root = XElement.Load(manifest);
     var id = (string?)root.Attribute(IdAttribute) ?? string.Empty;
@@ -146,7 +109,7 @@ internal static class Program
     var runtime = root.Element(RuntimeElement) ?? throw new InvalidDataException(MissingRuntimeError);
     var imports = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-    // Normalize explicit imports first so MSBuild items cannot add duplicate paths.
+    /// <summary>Normalize explicit imports first so MSBuild items cannot add duplicate paths.</summary>
     foreach (var import in root.Descendants(ImportElement))
     {
       var path = (string?)import.Attribute(AssemblyAttribute) ?? (string?)import.Attribute(FileAttribute) ?? string.Empty;
@@ -163,7 +126,7 @@ internal static class Program
       var stage = temp.CreateSubdirectory(PayloadDirectory).FullName;
       var stagedManifest = Path.Combine(stage, Path.GetFileName(manifest));
 
-      // Register private DLLs and resources from MSBuild in the staged manifest.
+      /// <summary>Register private DLLs and resources from MSBuild in the staged manifest.</summary>
       foreach (var line in File.ReadLines(files))
       {
         var path = line.Replace(Backslash, ForwardSlash);
@@ -174,10 +137,10 @@ internal static class Program
         runtime.Add(new XElement(ImportElement, new XAttribute(attribute, path)));
       }
 
-      // Reproduce each import's relative directory structure in the package payload.
+      /// <summary>Reproduce each import's relative directory structure in the package payload.</summary>
       foreach (var path in imports)
       {
-        // Reject traversal and ambiguous file names before constructing the destination.
+        /// <summary>Reject traversal and ambiguous file names before constructing the destination.</summary>
         foreach (var segment in path.Split(ForwardSlash))
         {
           if (segment.Length == 0 || segment is CurrentDirectory or ParentDirectory ||
@@ -234,6 +197,22 @@ internal static class Program
     }
   }
 
+  /// <summary>Checks whether the manifest explicitly imports the main add-in assembly.</summary>
+  /// <param name="runtime">The manifest's <c>Runtime</c> element.</param>
+  /// <param name="assembly">The compiled assembly file name, including its extension.</param>
+  /// <returns>True if a direct <c>Import</c> child has an exact, case-sensitive assembly name match.</returns>
+  private static bool ExistsImport(this XElement runtime, string assembly)
+  {
+    /// <summary>Only direct assembly imports satisfy the main DLL requirement.</summary>
+    foreach (var import in runtime.Elements(ImportElement))
+    {
+      if ((string?)import.Attribute(AssemblyAttribute) == assembly)
+        return true;
+    }
+
+    return false;
+  }
+
   /// <summary>
   /// Checks the host API dependency and extension registrations against the bundled IDE manifest.
   /// Resolves declared class names from metadata without executing the add-in.
@@ -251,7 +230,7 @@ internal static class Program
     bool compatible = false;
     var hostVersion = (string?)host.Attribute(VersionAttribute);
 
-    // Require an explicit dependency on the API version bundled with the SDK.
+    /// <summary>Require an explicit dependency on the API version bundled with the SDK.</summary>
     foreach (var dependency in root.Element(DependenciesElement)?.Elements(AddinElement) ?? [])
     {
       if ((string?)dependency.Attribute(IdAttribute) == HostId &&
@@ -267,12 +246,12 @@ internal static class Program
 
     var nodes = new HashSet<(string?, string?)>();
 
-    // Index the extension paths declared by the IDE before checking add-in contributions.
+    /// <summary>Index the extension paths declared by the IDE before checking add-in contributions.</summary>
     foreach (var point in host.Elements(ExtensionPointElement))
     {
       var path = (string?)point.Attribute(PathAttribute);
 
-      // A node name is valid only at the paths that explicitly allow it.
+      /// <summary>A node name is valid only at the paths that explicitly allow it.</summary>
       foreach (var node in point.Elements(ExtensionNodeElement))
         nodes.Add((path, (string?)node.Attribute(NameAttribute)));
     }
@@ -282,7 +261,7 @@ internal static class Program
     var metadata = pe.GetMetadataReader();
     var classes = new HashSet<string>();
 
-    // Collect the qualified names of public, non-abstract top-level types for class lookup.
+    /// <summary>Collect the qualified names of public, non-abstract top-level types for class lookup.</summary>
     foreach (var handle in metadata.TypeDefinitions)
     {
       var type = metadata.GetTypeDefinition(handle);
@@ -292,12 +271,12 @@ internal static class Program
       }
     }
 
-    // Each extension groups contributions under a single host path.
+    /// <summary>Each extension groups contributions under a single host path.</summary>
     foreach (var extension in root.Elements(ExtensionElement))
     {
       var path = (string?)extension.Attribute(PathAttribute);
 
-      // Check each contribution against the host and resolve its optional implementation class.
+      /// <summary>Check each contribution against the host and resolve its optional implementation class.</summary>
       foreach (var node in extension.Elements())
       {
         if (!nodes.Contains((path, node.Name.LocalName)))

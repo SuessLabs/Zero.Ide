@@ -1,10 +1,12 @@
 # Creating Zero IDE add-ins
 
-You can build a C# add-in on a machine with the .NET 10 SDK. You only need Zero IDE to install and run the result.
+Use the .NET 10 SDK and a single Zero IDE package, `Zero.Ide.Addin.Sdk`. It contains the public `Zero.Ide.Extensibility` assembly, XML documentation and the `Zero.Ide.Addin.Packager` tool. Zero IDE is only needed to install and run the result.
+
+For an existing class library, [add the SDK reference](#package-an-existing-project). The optional templates below create a working example with that reference already in place.
 
 ## Create your first command
 
-Download the three matching NuGet packages from a [Zero IDE release](https://github.com/SuessLabs/Zero.Ide/releases) that includes the SDK. Save `Zero.Ide.Extensibility`, `Zero.Ide.Addin.Sdk`, and `Zero.Ide.Addin.Templates` in a directory called `feed`. Keep NuGet.org enabled for Avalonia and its dependencies.
+For local installation, download matching `Zero.Ide.Addin.Sdk` and `Zero.Ide.Addin.Templates` packages from a [Zero IDE release](https://github.com/SuessLabs/Zero.Ide/releases) into a directory called `feed`. Keep NuGet.org enabled for Avalonia and its dependencies.
 
 From the parent directory, run these PowerShell commands. The local source registration is a one-time step. Keep that directory in place for future restores.
 
@@ -36,7 +38,15 @@ The project and toolchain examples share the ID `Example.Compiler`. Replace that
 
 ## Package an existing project
 
-Use a single-target `net10.0` class library. Reference `Zero.Ide.Addin.Sdk` with `PrivateAssets="all"` at the version matching the IDE release. It brings in `Zero.Ide.Extensibility` and Avalonia. The packaging tool runs at build time and needs no separate installation.
+Use a single-target `net10.0` class library. Add this reference to your project using the SDK version matching the IDE release.
+
+```xml
+<ItemGroup>
+  <PackageReference Include="Zero.Ide.Addin.Sdk" Version="0.6.0.61" PrivateAssets="all" />
+</ItemGroup>
+```
+
+When upgrading, remove any separate `Zero.Ide.Extensibility` package reference. Keep the C# namespace imports and the `Zero.Ide.Addin.Sdk` package ID. The SDK supplies the same assembly, restores Avalonia and invokes `Zero.Ide.Addin.Packager` automatically.
 
 * Put one `*.addin.xml` at the project root. Use a fully qualified `id`, import the project DLL under `Runtime`, and declare the `Zero.Ide` API dependency at version `1.0`. See the [extension point reference](https://github.com/SuessLabs/Zero.Ide/blob/master/docs/ide/ide-addins.md).
 * Set a numeric project `Version`, such as `1.2.0`. Packing writes this into the packaged manifest and leaves your source file unchanged. The host API version is independent of this version.

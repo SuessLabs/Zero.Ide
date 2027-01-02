@@ -9,7 +9,8 @@ function dotnet {
   if ($args[0] -eq 'pack') {
     $project = [IO.Path]::GetFileNameWithoutExtension($args[1])
     $destination = $args[[array]::IndexOf($args, '-o') + 1]
-    Set-Content -LiteralPath (Join-Path $destination "$project.nupkg") -Value 'package'
+    $packageId = if ($project -eq 'Zero.Ide.Addin.Packager') { 'Zero.Ide.Addin.Sdk' } else { $project }
+    Set-Content -LiteralPath (Join-Path $destination "$packageId.1.0.0.nupkg") -Value 'package'
   }
   $global:LASTEXITCODE = 0
 }

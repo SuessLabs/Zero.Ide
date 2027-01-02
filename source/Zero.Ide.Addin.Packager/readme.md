@@ -5,21 +5,29 @@
 dependencies and resources into a single `.mpack` file. Users install that
 file through Zero IDE's Add-in Manager.
 
-You need the .NET 10 SDK to build the add-in. The NuGet package includes
-the packaging tool, Lite.Addins and a copy of the IDE's extension definitions.
+You need the .NET 10 SDK and one Zero IDE package, `Zero.Ide.Addin.Sdk`.
+It includes the public C# contracts, XML documentation, packaging tool,
+Lite.Addins and a copy of the IDE's extension definitions.
 You can build on a CI machine without installing Zero IDE or cloning its repository.
+
+The source project and executable are named `Zero.Ide.Addin.Packager`.
+Use `Zero.Ide.Addin.Sdk` in your project's `PackageReference`. NuGet imports
+`Zero.Ide.Addin.Sdk.targets` automatically to run the bundled packager.
 
 ## Which package do I need?
 
 | Package | Purpose |
 | --- | --- |
-| `Zero.Ide.Addin.Templates` | Install with `dotnet new install` to create starter projects. |
-| `Zero.Ide.Addin.Sdk` | Reference in the add-in project to build an installable package. |
-| `Zero.Ide.Extensibility` | Provides C# contracts such as `IIdeCommand`. The SDK references it automatically. |
+| `Zero.Ide.Addin.Sdk` | Reference this in your project to implement contracts such as `IIdeCommand` and build an installable package. |
+| `Zero.Ide.Addin.Templates` | Optional. Install with `dotnet new install` to create starter projects. |
+
+If you previously referenced `Zero.Ide.Extensibility` separately, remove that
+package reference when upgrading. Keep your existing `Zero.Ide.Extensibility`
+namespaces. NuGet restores Avalonia automatically.
 
 ## Build a working command
 
-With the three matching packages available from your configured NuGet sources, run
+To start with a template, make both packages available from your configured NuGet sources and run
 
 ```powershell
 dotnet new install Zero.Ide.Addin.Templates
@@ -35,7 +43,7 @@ Use `dotnet pack -c Release -o artifacts` to choose a different output directory
 ## Add packaging to an existing project
 
 Use a single-target `net10.0` class library. Choose the SDK version that matches
-your IDE release. In this example, `0.6.0.59` selects the SDK and `1.0.0` is
+your IDE release. In this example, `0.6.0.61` selects the SDK and `1.0.0` is
 the version of your own add-in.
 
 ```xml
@@ -45,7 +53,7 @@ the version of your own add-in.
     <Version>1.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Zero.Ide.Addin.Sdk" Version="0.6.0.59" PrivateAssets="all" />
+    <PackageReference Include="Zero.Ide.Addin.Sdk" Version="0.6.0.61" PrivateAssets="all" />
   </ItemGroup>
 </Project>
 ```
@@ -80,7 +88,7 @@ writes it into a temporary copy of the manifest and leaves the source unchanged.
 2. MSBuild writes the list of additional files to `ZeroAddin.files` in the
    intermediate output directory. It includes private DLLs copied to the
    output root and files marked for copying to the output directory.
-3. The tool in `Program.cs` checks the manifest against `Zero.Ide.addin.xml`
+3. The bundled `Zero.Ide.Addin.Packager` tool checks the manifest against `Zero.Ide.addin.xml`
    and reads type names from the compiled assembly without executing it.
 4. The tool stages the imports, asks Lite.Addins to create the archive, restores
    the manifest dependencies in the `addin.info` header and checks the package

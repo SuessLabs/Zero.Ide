@@ -21,7 +21,7 @@
     <Project Path="Zero.Ide.Tests/Zero.Ide.Tests.csproj" />
   </Folder>
   <Folder Name="/Addin Development/">
-    <Project Path="Zero.Ide.Addin.Sdk/Zero.Ide.Addin.Sdk.csproj" />
+    <Project Path="Zero.Ide.Addin.Packager/Zero.Ide.Addin.Packager.csproj" />
     <Project Path="Zero.Ide.Addin.Templates/Zero.Ide.Addin.Templates.csproj" />
   </Folder>
   <Folder Name="/Addins/">
