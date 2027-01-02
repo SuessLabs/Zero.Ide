@@ -46,7 +46,9 @@ public class FloatingToolTests
 
       shell.CmdBuildOutput.Execute();
       Assert.IsTrue(shell.Commands.Execute("Zero.Ide.View.ShowBottomPanel", request));
-      Assert.ContainsSingle(tool => tool.Id == "Example.Tasks", dock.VisibleDockables);
+      var visibleDockables = dock.VisibleDockables;
+      Assert.IsNotNull(visibleDockables);
+      Assert.ContainsSingle(tool => tool.Id == "Example.Tasks", visibleDockables);
     });
 
   /// <summary>Checks that a hidden tab cannot retain a closed host as its restore destination.</summary>
