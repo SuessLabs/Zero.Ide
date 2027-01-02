@@ -7,7 +7,7 @@ repository: SuessLabs/Zero.Ide
 show_downloads: false
 url: https://suesslabs.github.io
 baseurl: /Zero.Ide
-compiler_docs_url: https://suesslabs.github.io/ZeroCompiler/
+compiler_docs_url: https://suesslabs.github.io/Zero.Language/
 
 plugins:
   - jekyll-relative-links

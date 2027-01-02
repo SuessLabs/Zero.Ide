@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Zero.Ide.Addin.Packager</AssemblyName>
+    <RootNamespace>Zero.Ide.Addin.Packager</RootNamespace>
+    <!-- NuGet imports build/Zero.Ide.Addin.Sdk.targets by the public package ID. -->
+    <PackageId>Zero.Ide.Addin.Sdk</PackageId>
+    <UseAppHost>false</UseAppHost>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <Title>Zero IDE Add-in SDK</Title>
+    <Description>Public C# contracts, helpers and MSBuild tooling for creating and packaging Zero IDE add-ins.</Description>
+    <PackageTags>ZeroIDE;SDK;addins;extensibility;Avalonia;editor</PackageTags>
+    <PackageProjectUrl>https://github.com/SuessLabs/Zero.Ide</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/SuessLabs/Zero.Ide.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludePackager</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Bundle the contracts directly. Their public UI types require Avalonia in consuming projects. -->
+    <ProjectReference Include="../Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj" PrivateAssets="all" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Lite.Addins.Setup" PrivateAssets="all" GeneratePathProperty="true" />
+    <None Include="../Zero.Ide/Addins/Zero.Ide.addin.xml" Link="Zero.Ide.addin.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Zero.Ide.Addin.Sdk.targets" Pack="true" PackagePath="build/" />
+    <None Include="$(PkgLite_Addins_Setup)/LICENSE;$(PkgLite_Addins_Setup)/AUTHORS;$(PkgLite_Addins_Setup)/PACKAGE-LICENSE.txt;$(PkgLite_Addins_Setup)/THIRD-PARTY-NOTICES.txt"
+          Pack="true" PackagePath="licenses/Lite.Addins/" />
+    <None Include="$(PkgLite_Addins_Setup)/licenses/*.txt" Pack="true" PackagePath="licenses/Lite.Addins/licenses/" />
+    <None Update="readme.md" Pack="true" PackagePath="$(PackageReadmeFile)" />
+  </ItemGroup>
+  <!-- Only the contracts belong on the consumer's reference path. -->
+  <Target Name="IncludePackager">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(TargetDir)Zero.Ide.Extensibility.dll;$(TargetDir)Zero.Ide.Extensibility.xml"
+                              PackagePath="lib/$(TargetFramework)/" />
+      <TfmSpecificPackageFile Include="$(TargetPath);$(TargetDir)$(TargetName).deps.json;$(TargetDir)$(TargetName).runtimeconfig.json;$(TargetDir)Zero.Ide.addin.xml;$(TargetDir)Lite.Addins.dll;$(TargetDir)Lite.Addins.Setup.dll"
+                              PackagePath="tools/$(TargetFramework)/" />
+    </ItemGroup>
+  </Target>
+</Project>

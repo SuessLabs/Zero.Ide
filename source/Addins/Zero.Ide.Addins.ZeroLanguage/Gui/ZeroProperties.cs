@@ -101,15 +101,14 @@ public sealed class ZeroOutputPage : ZeroPropertiesPage
   public override void Initialize()
   {
     Field("OutputName", "Executable name", (string?)Context.Settings.Attribute("OutputName"), hint: "Startup file name without extension");
-    Field("OutputFolder", "Output subfolder", (string?)Context.Settings.Attribute("OutputFolder"), hint: "Optional folder name");
-    Note("Output base: .zeroide/" + Context.Configuration + "/<startup file>/ beside the startup source.");
+    Note($"Build output goes to {ZeroCompilerProvider.OutputDirectoryName}/{Context.Configuration}/ beside the startup source.");
   }
 
   public override bool ValidateChanges()
   {
-    foreach (var key in new[] { "OutputName", "OutputFolder" })
-      if (Value(key).Length > 0 && !BuildConstants.IsValidName(Value(key)))
-        return Invalid("Use a name starting with a letter or digit, followed by letters, digits, underscores or hyphens (up to 64 characters).");
+    var name = Value("OutputName");
+    if (name.Length > 0 && !BuildConstants.IsValidName(name))
+      return Invalid("Use a name starting with a letter or digit, followed by letters, digits, underscores or hyphens (up to 64 characters).");
 
     return true;
   }

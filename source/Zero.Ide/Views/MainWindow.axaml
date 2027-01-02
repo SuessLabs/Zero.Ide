@@ -2,10 +2,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:dock="using:Dock.Avalonia.Controls"
+        xmlns:input="using:Zero.Ide.Input"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:prism="http://prismlibrary.com/"
-        xmlns:shortcuts="using:Zero.Ide.Input"
-        xmlns:views="using:Zero.Ide.Views"
         xmlns:vm="using:Zero.Ide.ViewModels"
         x:Class="Zero.Ide.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -43,40 +42,23 @@
     </Style>
   </Window.Styles>
 
-  <Window.KeyBindings>
-    <KeyBinding Command="{Binding CmdNew}" Gesture="{x:Static shortcuts:EditorKeyGestures.NewFile}" />
-    <KeyBinding Command="{Binding CmdOpen}" Gesture="{x:Static shortcuts:EditorKeyGestures.OpenFile}" />
-    <KeyBinding Command="{Binding CmdSave}" Gesture="{x:Static shortcuts:EditorKeyGestures.Save}" />
-    <KeyBinding Command="{Binding CmdSaveAs}" Gesture="{x:Static shortcuts:EditorKeyGestures.SaveAs}" />
-    <KeyBinding Command="{Binding CmdSaveAll}" Gesture="{x:Static shortcuts:EditorKeyGestures.SaveAll}" />
-    <KeyBinding Command="{Binding CmdCloseDocument}" Gesture="{x:Static shortcuts:EditorKeyGestures.CloseDocument}" />
-
-    <KeyBinding Command="{Binding CmdStart}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileBuildAndRun}" />
-    <KeyBinding Command="{Binding CmdBuild}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileBuild}" />
-    <KeyBinding Command="{Binding CmdRebuild}" Gesture="{x:Static shortcuts:EditorKeyGestures.CompileRebuild}" />
-
-    <KeyBinding Command="{Binding CmdDebugStepOver}" Gesture="{x:Static shortcuts:EditorKeyGestures.DebugStepOver}" />
-    <KeyBinding Command="{Binding CmdToggleBreakpoint}" Gesture="{x:Static shortcuts:EditorKeyGestures.DebugToggleBreakpoint}" />
-    <KeyBinding Command="{Binding CmdDebugStop}" Gesture="{x:Static shortcuts:EditorKeyGestures.DebugStopDebugging}" />
-  </Window.KeyBindings>
-
   <DockPanel>
 
     <!-- Dock Top - Menu area -->
     <Menu DockPanel.Dock="Top">
       <!-- File Menu -->
       <MenuItem Header="_File">
-        <MenuItem Command="{Binding CmdNew}"
-                  Header="_New..."
-                  InputGesture="Ctrl+N">
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[NewFile]}"
+                  Command="{Binding CmdNew}"
+                  Header="_New...">
           <MenuItem.Icon>
             <Path Classes="menu-icon" Data="{StaticResource IconNewFile}" />
           </MenuItem.Icon>
         </MenuItem>
         <MenuItem Command="{Binding CmdNewProject}" Header="New _Project..." />
-        <MenuItem Command="{Binding CmdOpen}"
-                  Header="_Open"
-                  InputGesture="Ctrl+O">
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[OpenFile]}"
+                  Command="{Binding CmdOpen}"
+                  Header="_Open">
           <MenuItem.Icon>
             <Path Classes="menu-icon" Data="{StaticResource IconOpenFile}" />
           </MenuItem.Icon>
@@ -85,9 +67,9 @@
 
         <Separator />
 
-        <MenuItem Command="{Binding CmdCloseDocument}"
-                  Header="_Close"
-                  InputGesture="Ctrl+W" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[CloseDocument]}"
+                  Command="{Binding CmdCloseDocument}"
+                  Header="_Close" />
         <MenuItem Command="{Binding CmdCloseFolder}"
                   Header="Close Folder"
                   IsVisible="{Binding SolutionExplorer.IsFolderOpen}" />
@@ -97,20 +79,20 @@
 
         <Separator />
 
-        <MenuItem Command="{Binding CmdSave}"
-                  Header="_Save"
-                  InputGesture="Ctrl+S">
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[Save]}"
+                  Command="{Binding CmdSave}"
+                  Header="_Save">
           <MenuItem.Icon>
             <Path Classes="menu-icon" Data="{StaticResource IconSaveFile}" />
           </MenuItem.Icon>
         </MenuItem>
 
-        <MenuItem Command="{Binding CmdSaveAs}"
-                  Header="Save _As..."
-                  InputGesture="Ctrl+Shift+S" />
-        <MenuItem Command="{Binding CmdSaveAll}"
-                  Header="Save A_ll"
-                  InputGesture="Ctrl+Alt+S" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[SaveAs]}"
+                  Command="{Binding CmdSaveAs}"
+                  Header="Save _As..." />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[SaveAll]}"
+                  Command="{Binding CmdSaveAll}"
+                  Header="Save A_ll" />
         <MenuItem Command="{Binding CmdSaveFolderAsSolution}"
                   Header="Save as Solution..."
                   IsVisible="{Binding SolutionExplorer.CanSaveFolderAsSolution}" />
@@ -128,7 +110,37 @@
 
       <!-- Edit Menu -->
       <MenuItem Header="_Edit" IsEnabled="{Binding !IsBusy}">
-        <MenuItem Command="{Binding CmdFormatDocument}" Header="Format Document" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[FormatDocument]}"
+                  Command="{Binding CmdFormatDocument}"
+                  Header="Format Document" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[InsertSnippet]}"
+                  Command="{Binding CmdInsertSnippet}"
+                  Header="Insert Snippet…" />
+        <MenuItem Header="Outlining">
+          <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[ToggleFold]}"
+                    Command="{Binding CmdToggleFold}"
+                    Header="Toggle Folding" />
+          <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[FoldAll]}"
+                    Command="{Binding CmdFoldAll}"
+                    Header="Collapse All" />
+          <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[UnfoldAll]}"
+                    Command="{Binding CmdUnfoldAll}"
+                    Header="Expand All" />
+        </MenuItem>
+        <MenuItem Header="Bookmarks">
+          <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[ToggleBookmark]}"
+                    Command="{Binding CmdToggleBookmark}"
+                    Header="Toggle Bookmark" />
+          <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[NextBookmark]}"
+                    Command="{Binding CmdNextBookmark}"
+                    Header="Next Bookmark" />
+          <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[PreviousBookmark]}"
+                    Command="{Binding CmdPreviousBookmark}"
+                    Header="Previous Bookmark" />
+          <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[ClearBookmarks]}"
+                    Command="{Binding CmdClearBookmarks}"
+                    Header="Clear All Bookmarks" />
+        </MenuItem>
         <Separator />
         <MenuItem Command="{Binding Editor.CmdUndo}"
                   Header="_Undo"
@@ -156,10 +168,57 @@
         <MenuItem Command="{Binding Editor.CmdPaste}"
                   Header="_Paste"
                   InputGesture="Ctrl+V" />
+        <Separator />
+        <MenuItem Header="_Find and Replace">
+          <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[Find]}"
+                    Command="{Binding Search.CmdFind}"
+                    Header="_Find…" />
+          <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[Replace]}"
+                    Command="{Binding Search.CmdReplace}"
+                    Header="_Replace…" />
+          <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[FindInFiles]}"
+                    Command="{Binding Search.CmdFindInFiles}"
+                    Header="Find in F_iles…" />
+          <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[ReplaceInFiles]}"
+                    Command="{Binding Search.CmdReplaceInFiles}"
+                    Header="Replace in File_s…" />
+        </MenuItem>
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[FindNext]}"
+                  Command="{Binding Search.CmdFindNext}"
+                  Header="Find _Next" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[FindPrevious]}"
+                  Command="{Binding Search.CmdFindPrevious}"
+                  Header="Find Pre_vious" />
+        <Separator />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[GoToLine]}"
+                  Command="{Binding Search.CmdGoToLine}"
+                  Header="Go To _Line…" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[GoToFile]}"
+                  Command="{Binding Search.CmdGoToFile}"
+                  Header="Go To Fi_le…" />
+        <Separator />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[GoToDefinition]}"
+                  Command="{Binding CmdGoToDefinition}"
+                  Header="Go To _Definition" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[FindAllReferences]}"
+                  Command="{Binding CmdFindAllReferences}"
+                  Header="Find All Re_ferences" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[RenameSymbol]}"
+                  Command="{Binding CmdRenameSymbol}"
+                  Header="Rename S_ymbol…" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[NavigateBack]}"
+                  Command="{Binding CmdNavigateBack}"
+                  Header="Navigate Back" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[NavigateForward]}"
+                  Command="{Binding CmdNavigateForward}"
+                  Header="Navigate Forward" />
       </MenuItem>
 
       <!-- View Menu -->
       <MenuItem Header="_View">
+        <MenuItem Command="{Binding CmdFindResults}" Header="_Find Results" />
+        <MenuItem Command="{Binding CmdErrorList}" Header="_Error List" />
+        <MenuItem Command="{Binding CmdBuildOutput}" Header="_Output" />
         <MenuItem Command="{Binding CmdShowSolutionExplorer}" Header="_Solutions Explorer" />
         <MenuItem x:Name="WelcomePageMenuItem"
                   Click="OnWelcomePageClick"
@@ -168,33 +227,36 @@
 
       <!-- Build Menu -->
       <MenuItem Header="_Build">
-        <MenuItem Command="{Binding CmdDebugContinue}"
-                  Header="Start / _Continue Debugging"
-                  InputGesture="{Binding DebugContinueGesture}" />
+        <MenuItem input:ShortcutHint.Value="{Binding DebugContinueGesture}"
+                  Command="{Binding CmdDebugContinue}"
+                  Header="Start / _Continue Debugging" />
         <MenuItem Command="{Binding CmdDebugPlayPause}" Header="Play / Pause Debugging" />
-        <MenuItem Command="{Binding CmdDebugStepOver}"
-                  Header="Step _Over"
-                  InputGesture="F10" />
-        <MenuItem Command="{Binding CmdToggleBreakpoint}"
-                  Header="Toggle Breakpoint"
-                  InputGesture="F9" />
-        <MenuItem Command="{Binding CmdDebugStop}"
-                  Header="Stop Debugging"
-                  InputGesture="Shift+F5" />
-        <MenuItem Command="{Binding CmdBuildAndRun}"
-                  Header="Run Without Debugging"
-                  InputGesture="{Binding ProjectRunGesture}" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[DebugStepOver]}"
+                  Command="{Binding CmdDebugStepOver}"
+                  Header="Step _Over" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[DebugToggleBreakpoint]}"
+                  Command="{Binding CmdToggleBreakpoint}"
+                  Header="Toggle Breakpoint" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[DebugStopDebugging]}"
+                  Command="{Binding CmdDebugStop}"
+                  Header="Stop Debugging" />
+        <MenuItem input:ShortcutHint.Value="{Binding ProjectRunGesture}"
+                  Command="{Binding CmdBuildAndRun}"
+                  Header="Run Without Debugging" />
         <Separator />
-        <MenuItem Command="{Binding CmdBuild}"
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[CompileBuild]}"
+                  Command="{Binding CmdBuild}"
                   Header="_Build"
-                  InputGesture="Ctrl+B"
-                  ToolTip.Tip="Build (Ctrl+B)" />
-        <MenuItem Command="{Binding CmdRebuild}"
-                  Header="_Rebuild"
-                  InputGesture="Ctrl+Shift+B" />
-        <MenuItem Command="{Binding CmdClean}" Header="_Clean" />
+                  ToolTip.Tip="Build" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[CompileRebuild]}"
+                  Command="{Binding CmdRebuild}"
+                  Header="_Rebuild" />
+        <MenuItem input:ShortcutHint.Value="{Binding Shortcuts[Clean]}"
+                  Command="{Binding CmdClean}"
+                  Header="_Clean" />
         <Separator />
-        <MenuItem Command="{Binding CmdBuildOutput}" Header="Build _Output..." />
+        <MenuItem Command="{Binding CmdCancelBuild}" Header="Cancel Build" />
+        <MenuItem Command="{Binding CmdBuildOutput}" Header="Build _Output" />
       </MenuItem>
 
       <!-- Tools Menu -->
@@ -253,7 +315,7 @@
                   Tag="https://suesslabs.github.io/Zero.Ide/" />
         <MenuItem Click="OnHelpLinkClickAsync"
                   Header="Zero _Language"
-                  Tag="https://suesslabs.github.io/ZeroCompiler/" />
+                  Tag="https://suesslabs.github.io/Zero.Language/" />
         <Separator />
         <MenuItem Command="{Binding CmdCheckForUpdates}" Header="Check for _Updates..." />
         <Separator />
@@ -277,21 +339,21 @@
           <Button AutomationProperties.Name="New File"
                   Classes="toolbar-icon"
                   Command="{Binding CmdNew}"
-                  ToolTip.Tip="New File (Ctrl+N)">
+                  ToolTip.Tip="New File">
             <Path Data="{StaticResource IconNewFile}" />
           </Button>
 
           <Button AutomationProperties.Name="Open File"
                   Classes="toolbar-icon"
                   Command="{Binding CmdOpen}"
-                  ToolTip.Tip="Open File (Ctrl+O)">
+                  ToolTip.Tip="Open File">
             <Path Data="{StaticResource IconOpenFile}" />
           </Button>
 
           <Button AutomationProperties.Name="Save File"
                   Classes="toolbar-icon"
                   Command="{Binding CmdSave}"
-                  ToolTip.Tip="Save File (Ctrl+S)">
+                  ToolTip.Tip="Save File">
             <Path Data="{StaticResource IconSaveFile}" />
           </Button>
 
@@ -323,14 +385,14 @@
           <Button AutomationProperties.Name="Step Over"
                   Classes="toolbar-icon"
                   Command="{Binding CmdDebugStepOver}"
-                  ToolTip.Tip="Step Over (F10)">
+                  ToolTip.Tip="Step Over">
             <Path Data="M4,4 C16,0 22,5 17,11 M13,8 L17,12 21,8 M5,20 L21,20" />
           </Button>
 
           <Button AutomationProperties.Name="Stop Debugging"
                   Classes="toolbar-icon"
                   Command="{Binding CmdDebugStop}"
-                  ToolTip.Tip="Stop Debugging (Shift+F5)">
+                  ToolTip.Tip="Stop Debugging">
             <Path Data="M5,5 L19,5 19,19 5,19 Z" />
           </Button>
 
@@ -360,7 +422,7 @@
                    ToolTip.Tip="{Binding BuildOutput}" />
 
         <!-- Search -->
-        <TextBox Text="{Binding Editor.SearchText, Mode=TwoWay}"
+        <TextBox Text="{Binding Search.Text, Mode=TwoWay}"
                  Grid.Column="2"
                  Width="210"
                  MinHeight="30"
@@ -383,7 +445,7 @@
           </TextBox.InnerLeftContent>
 
           <TextBox.KeyBindings>
-            <KeyBinding Command="{Binding Editor.CmdFindNext}" Gesture="Enter" />
+            <KeyBinding Command="{Binding Search.CmdFindNext}" Gesture="Enter" />
           </TextBox.KeyBindings>
         </TextBox>
       </Grid>

@@ -18,13 +18,15 @@ using Prism.Ioc;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.ZeroLanguage.Gui;
 using Zero.Ide.Controls;
+using Zero.Ide.Core.Models;
+using Zero.Ide.Core.Services;
 using Zero.Ide.Extensibility.Options;
-using Zero.Ide.Models;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
 using Zero.Ide.Themes;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Editor;
 using Zero.Ide.ViewModels.Options;
-using Zero.Ide.Views;
+using Zero.Ide.Views.Editor;
 using Zero.Ide.Views.Options;
 
 namespace Zero.Ide.Tests;

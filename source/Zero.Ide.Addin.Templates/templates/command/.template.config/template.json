@@ -1,0 +1,19 @@
+{
+  "author": "Xeno Innovations, Inc.",
+  "classifications": [
+    "Zero IDE",
+    "Add-in"
+  ],
+  "identity": "Zero.Ide.Addin.command",
+  "name": "Zero IDE command add-in",
+  "shortName": [
+    "zero-addin",
+    "zero-command"
+  ],
+  "sourceName": "StarterAddin",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}

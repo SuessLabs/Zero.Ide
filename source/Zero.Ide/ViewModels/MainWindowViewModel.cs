@@ -1,5 +1,6 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: MainWindowViewModel.cs
 
 using System;
 using System.Collections.Generic;
@@ -14,16 +15,29 @@ using Dock.Model.Core;
 using Prism.Commands;
 using Zero.Dbg;
 using Zero.Ide.Addins;
+using Zero.Ide.Commands;
+using Zero.Ide.Core.Models;
+using Zero.Ide.Core.Services;
 using Zero.Ide.Docking;
 using Zero.Ide.Events;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Projects;
 using Zero.Ide.Input;
 using Zero.Ide.Models;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Build;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Editor;
+using Zero.Ide.Services.Events;
+using Zero.Ide.Services.Execution;
+using Zero.Ide.Services.Updates;
+using Zero.Ide.Services.Workspace;
+using Zero.Ide.ViewModels.Editor;
+using Zero.Ide.ViewModels.Workspace;
+using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Wires shell commands and services, manages the active editor and document saves, and starts builds and runs.</summary>
 public partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
   private readonly ICompilerService? _compilerService;
@@ -40,6 +54,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private string _buildConfiguration = BuildConstants.DebugConfiguration;
   private string _buildOutput = string.Empty;
   private EditorBuildState _buildState;
+  private string? _chordPrompt;
   private bool _closingForUpdate;
   private IdeCommandService? _commands;
   private bool _isBusy;
@@ -50,13 +65,28 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   private string _status = "Ready";
   private int _untitledCount = 1;
 
+  /// <summary>Connects the shell to editing, workspace, build and debugging services.</summary>
+  /// <param name="editor">The editor used to initialize the shell.</param>
+  /// <param name="dialogs">The service for file selection and user prompts.</param>
+  /// <param name="settings">The service that supplies IDE preferences.</param>
+  /// <param name="compilerService">The compiler used for build requests.</param>
+  /// <param name="programRunner">The service that launches compiled programs.</param>
+  /// <param name="updates">The service that checks for IDE updates.</param>
+  /// <param name="debugSession">The debugger session to observe.</param>
+  /// <param name="executionCoordinator">The coordinator for build and run requests.</param>
+  /// <param name="events">The service that distributes IDE events.</param>
+  /// <param name="recentWorkspaces">The store for recently opened workspaces.</param>
+  /// <param name="workspaceState">Optional user-local session and recovery store.</param>
   public MainWindowViewModel(EditorViewModel editor, IEditorDialogService dialogs, ISettingsService? settings = null,
     ICompilerService? compilerService = null, IProgramRunner? programRunner = null, IUpdateService? updates = null,
     IDebugSession? debugSession = null, EditorExecutionCoordinator? executionCoordinator = null, IIdeEventService? events = null,
-    RecentWorkspaceService? recentWorkspaces = null)
+    RecentWorkspaceService? recentWorkspaces = null, WorkspaceStateStore? workspaceState = null)
   {
+    _sessions = workspaceState;
     _dialogs = dialogs;
     _settings = settings;
+    var preferences = settings?.Ide ?? IdeSettings.Default;
+    Shortcuts = KeyboardShortcuts.Read(preferences, preferences.VisualStudioKeyboard);
     _compilerService = compilerService;
     _events = events;
     _executionCoordinator = executionCoordinator ?? (compilerService is null ? null : new EditorExecutionCoordinator(compilerService, programRunner, events));
@@ -64,11 +94,28 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     _updates = updates;
     RecentWorkspaces = recentWorkspaces ?? new RecentWorkspaceService();
 
-    settings?.SettingsChanged += (_, _) => NotifyThemeChanged();
+    settings?.SettingsChanged += OnSettingsChanged;
 
     // -----------------------------
     // Wire-up menu/toolbar commands
     // -----------------------------
+
+    Search = new SearchViewModel(this);
+    FindResults = new FindResultsViewModel(this);
+    CmdGoToDefinition = SymbolCommand(SymbolAction.Definition);
+    CmdFindAllReferences = SymbolCommand(SymbolAction.References);
+    CmdRenameSymbol = SymbolCommand(SymbolAction.Rename);
+    CmdToggleBookmark = EditorCommand(() => Editor.ToggleBookmark(Editor.CaretLine));
+    CmdNextBookmark = EditorCommand(() => NavigateBookmark(1));
+    CmdPreviousBookmark = EditorCommand(() => NavigateBookmark(-1));
+    CmdClearBookmarks = EditorCommand(ClearBookmarks);
+    CmdToggleFold = LanguageCommand(() => Editor.Fold(null));
+    CmdFoldAll = LanguageCommand(() => Editor.Fold(true));
+    CmdUnfoldAll = LanguageCommand(() => Editor.Fold(false));
+    CmdInsertSnippet = LanguageCommand(() => Editor.InsertSnippet(), requiresWrite: true);
+    CmdNavigateBack = CreateCommand(() => NavigateHistoryAsync(_back, _forward), () => _back.Count > 0);
+    CmdNavigateForward = CreateCommand(() => NavigateHistoryAsync(_forward, _back), () => _forward.Count > 0);
+    ErrorList = new ErrorListViewModel(OpenDiagnosticAsync);
 
     // File Menu Commands
     CmdNew = CreateCommand(NewFileAsync);
@@ -114,10 +161,13 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       CleanAsync,
       () => HasBuildTarget && _compilerService is not null)
       .ObservesProperty(() => HasBuildTarget);
-    CmdBuildOutput = CreateCommand(
-      () => _dialogs.ShowMessageAsync("Build output", BuildOutput),
-      () => !string.IsNullOrEmpty(BuildOutput))
-      .ObservesProperty(() => BuildOutput);
+    CmdBuildOutput = new DelegateCommand(ShowOutput);
+
+    CmdFindResults = new DelegateCommand(ShowFindResults);
+    CmdErrorList = new DelegateCommand(ShowErrors);
+    CmdCancelBuild = new DelegateCommand(CancelBuild, () => _buildCancellation is { IsCancellationRequested: false });
+    CmdNextDiagnostic = new DelegateCommand(async () => await ErrorList.NavigateAsync(1));
+    CmdPreviousDiagnostic = new DelegateCommand(async () => await ErrorList.NavigateAsync(-1));
 
     // Tools Menu Commands
     CmdOptions = new DelegateCommand<string?>(
@@ -169,6 +219,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       OpenTextFile = path => OpenWorkspaceFileAsync(path, asText: Workspaces.IsProject(path)),
       CreateFolder = (parent, name) => ExecuteCommandAsync(() => CreateFolderAsync(parent, name)),
       MoveItem = MoveProjectItemAsync,
+      IsWorkspaceBusy = () => IsBusy,
     };
 
     CmdSaveFolderAsSolution = CreateCommand(SaveFolderAsSolutionAsync, () => SolutionExplorer.CanSaveFolderAsSolution)
@@ -203,11 +254,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     // Subscriptions to IDE events
     _debugStateSubscription = events?.Subscribe<DebugStateChangedEvent>(OnDebugStateChangedEventAsync);
     _buildStatusSubscription = events?.Subscribe<BuildStatusChangedEvent>(OnBuildStatusChangedEventAsync);
+    _diagnosticsSubscription = events?.Subscribe<BuildCompletedEvent>(OnBuildCompletedAsync);
     _programStateSubscription = events?.Subscribe<ProgramStateChangedEvent>(OnProgramStateChangedEventAsync);
   }
 
+  /// <summary>Gets the active text document, if any.</summary>
   public EditorDocument? ActiveDocument => _activeDocument;
 
+  /// <summary>Gets or sets the named configuration used for builds.</summary>
   public string BuildConfiguration
   {
     get => _buildConfiguration;
@@ -223,10 +277,17 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Gets the available build configuration names.</summary>
   public IReadOnlyList<string> BuildConfigurations { get; private set; } = BuildConstants.Configurations;
 
-  public string BuildOutput { get => _buildOutput; private set => SetProperty(ref _buildOutput, value); }
+  /// <summary>Gets or sets the output from the latest build or run.</summary>
+  public string BuildOutput
+  {
+    get => _buildOutput;
+    private set { if (SetProperty(ref _buildOutput, value)) Output.Text = value; }
+  }
 
+  /// <summary>Gets the current build and run state.</summary>
   public EditorBuildState BuildState
   {
     get => _buildState;
@@ -242,6 +303,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Gets the short status label for the current build state.</summary>
   public string BuildStatus => BuildState switch
   {
     EditorBuildState.Building => "Building...",
@@ -250,62 +312,88 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     _ => _debugToolbarStatus ?? (_runningPrograms.Count > 0 ? "Running..." : "Idle"),
   };
 
+  /// <summary>Gets the command that opens About.</summary>
   public DelegateCommand CmdAbout { get; }
 
+  /// <summary>Gets the command that builds the current target.</summary>
   public DelegateCommand CmdBuild { get; }
 
+  /// <summary>Gets the command that builds and runs the current target.</summary>
   public DelegateCommand CmdBuildAndRun { get; }
 
+  /// <summary>Gets the command that shows the build output.</summary>
   public DelegateCommand CmdBuildOutput { get; }
 
+  /// <summary>Gets the command that checks for IDE updates.</summary>
   public DelegateCommand CmdCheckForUpdates { get; }
 
+  /// <summary>Gets the command that cleans the build outputs.</summary>
   public DelegateCommand CmdClean { get; }
 
+  /// <summary>Gets the command that closes the selected document.</summary>
   public DelegateCommand CmdCloseDocument { get; }
 
+  /// <summary>Gets the command that requests application shutdown.</summary>
   public DelegateCommand CmdExit { get; }
 
+  /// <summary>Gets the command that opens the new file dialog.</summary>
   public DelegateCommand CmdNew { get; }
 
+  /// <summary>Gets the command that opens the file picker.</summary>
   public DelegateCommand CmdOpen { get; }
 
+  /// <summary>Gets the command that opens a folder as a workspace.</summary>
   public DelegateCommand CmdOpenFolder { get; }
 
+  /// <summary>Gets the command that opens IDE options for the requested category.</summary>
   public DelegateCommand<string?> CmdOptions { get; }
 
+  /// <summary>Gets the command that rebuilds the current target.</summary>
   public DelegateCommand CmdRebuild { get; }
 
+  /// <summary>Gets the command that saves the active text or properties tab.</summary>
   public DelegateCommand CmdSave { get; }
 
+  /// <summary>Gets the command that saves all modified documents.</summary>
   public DelegateCommand CmdSaveAll { get; }
 
+  /// <summary>Gets the command that saves the active file under a chosen name.</summary>
   public DelegateCommand CmdSaveAs { get; }
 
+  /// <summary>Gets the command that shows Solution Explorer.</summary>
   public DelegateCommand CmdShowSolutionExplorer { get; }
 
   /// <summary>Runs the startup project with F5, or routes F5 to the debugger for a loose file or active session.</summary>
   public DelegateCommand CmdStart { get; }
 
+  /// <summary>Gets the command that selects the Cool Slate theme.</summary>
   public DelegateCommand CmdThemeCoolSlate { get; }
 
+  /// <summary>Gets the command that selects the dark theme.</summary>
   public DelegateCommand CmdThemeDark { get; }
 
+  /// <summary>Gets the command that selects the light theme.</summary>
   public DelegateCommand CmdThemeLight { get; }
 
+  /// <summary>Gets the command that selects the system theme.</summary>
   public DelegateCommand CmdThemeSystem { get; }
 
-  /// <summary>Gets the F5 gesture when it starts or continues debugging.</summary>
-  public KeyGesture? DebugContinueGesture => RunProjectOnF5 ? null : EditorKeyGestures.CompileBuildAndRun;
+  /// <summary>Gets the active start shortcut when it starts or continues debugging.</summary>
+  public KeyboardShortcut? DebugContinueGesture => RunProjectOnF5 ? null : Shortcuts["CompileBuildAndRun"];
 
+  /// <summary>Gets the factory managing the shell docking layout.</summary>
   public EditorDockFactory DockFactory { get; }
 
+  /// <summary>Gets the open text editor tabs.</summary>
   public ObservableCollection<EditorDocument> Documents { get; } = [];
 
+  /// <summary>Gets the active editor or the empty editor when no file is selected.</summary>
   public EditorViewModel Editor => ActiveDocument?.Editor ?? _emptyEditor;
 
+  /// <summary>Gets whether a text document is active.</summary>
   public bool HasActiveDocument => ActiveDocument is not null;
 
+  /// <summary>Gets whether the last build failed.</summary>
   public bool HasBuildFailed => BuildState == EditorBuildState.Failed;
 
   /// <summary>Gets whether there is a startup project or a loose editor document to build.</summary>
@@ -314,45 +402,46 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   /// <summary>Gets whether the active source or comparison tab can be closed.</summary>
   public bool HasClosableDocument => HasActiveDocument || _activeReadOnlyDocument is not null;
 
+  /// <summary>Gets whether launching or running the target failed.</summary>
   public bool HasRunFailed => BuildState == EditorBuildState.RunFailed;
 
+  /// <summary>Gets whether compilation is in progress.</summary>
   public bool IsBuilding => BuildState == EditorBuildState.Building;
 
   /// <summary>Gets a value indicating whether an operation is currently in progress.</summary>
-  public bool IsBusy
-  {
-    get => _isBusy;
-    private set => SetProperty(ref _isBusy, value);
-  }
+  public bool IsBusy { get => _isBusy; private set => SetProperty(ref _isBusy, value); }
 
   /// <summary>Gets whether an update check or installation is in progress.</summary>
-  public bool IsCheckingForUpdates
-  {
-    get => _isCheckingForUpdates;
-    private set => SetProperty(ref _isCheckingForUpdates, value);
-  }
+  public bool IsCheckingForUpdates { get => _isCheckingForUpdates; private set => SetProperty(ref _isCheckingForUpdates, value); }
 
+  /// <summary>Gets whether the Cool Slate theme is selected.</summary>
   public bool IsCoolSlateTheme => _settings?.Ide.Theme == IdeTheme.CoolSlate;
 
+  /// <summary>Gets whether the dark theme is selected.</summary>
   public bool IsDarkTheme => _settings?.Ide.Theme == IdeTheme.Dark;
 
+  /// <summary>Gets whether the light theme is selected.</summary>
   public bool IsLightTheme => _settings?.Ide.Theme == IdeTheme.Light;
 
+  /// <summary>Gets whether the system theme is selected.</summary>
   public bool IsSystemTheme => (_settings?.Ide.Theme ?? IdeTheme.System) == IdeTheme.System;
 
+  /// <summary>Gets the root of the docking layout.</summary>
   public IRootDock Layout { get; }
 
-  /// <summary>Gets the F5 gesture when it runs the startup project without debugging.</summary>
-  public KeyGesture? ProjectRunGesture => RunProjectOnF5 ? EditorKeyGestures.CompileBuildAndRun : null;
+  /// <summary>Gets the active start shortcut when it runs the startup project without debugging.</summary>
+  public KeyboardShortcut? ProjectRunGesture => RunProjectOnF5 ? Shortcuts["CompileBuildAndRun"] : null;
 
+  /// <summary>Gets active shortcuts for menu hints and keyboard routing in all editor windows.</summary>
+  public IReadOnlyDictionary<string, KeyboardShortcut?> Shortcuts { get; private set; }
+
+  /// <summary>Gets the workspace tree and its commands.</summary>
   public SolutionExplorerViewModel SolutionExplorer { get; }
 
-  public string Status
-  {
-    get => _status;
-    private set => SetProperty(ref _status, value);
-  }
+  /// <summary>Gets the current shell status message.</summary>
+  public string Status { get => _chordPrompt ?? _status; private set => SetProperty(ref _status, value); }
 
+  /// <summary>Gets the window title including the active document name.</summary>
   public string Title => ActiveDocument is { } document ? $"{document.DisplayTitle} — Zero IDE" : "Zero IDE";
 
   /// <summary>Shared by this window's controls, key bindings and add-in context.</summary>
@@ -361,17 +450,24 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   /// <summary>Gets the event service used to connect the desktop shell to add-in build notifications.</summary>
   internal IIdeEventService? Events => _events;
 
+  /// <summary>Gets the service that persists IDE preferences.</summary>
   internal ISettingsService? SettingsService => _settings;
 
+  /// <summary>Gets the loader for project and solution manifests.</summary>
   internal ProjectWorkspaceLoader Workspaces => _executionCoordinator?.Workspaces ?? AddinHost.Default.Workspaces;
 
+  /// <summary>Gets whether F5 should run the project without debugging.</summary>
   private bool RunProjectOnF5 => (_manifestOpen || TargetBinding is { SupportsDebugging: false }) && !IsDebugging;
 
+  /// <summary>Gets the command currently assigned to the Start action.</summary>
   private DelegateCommand StartCommand => RunProjectOnF5 ? CmdBuildAndRun : CmdDebugContinue;
 
+  /// <summary>Gets the language binding for the current build target.</summary>
   private IProjectBinding? TargetBinding =>
-        Workspaces.Bindings.Compiler(_startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath() ?? ActiveDocument?.Editor.FileName);
+    Workspaces.Bindings.Compiler(_startupProject?.EntryPath ?? ActiveDocument?.File?.TryGetLocalPath() ?? ActiveDocument?.Editor.FileName);
 
+  /// <summary>Makes a text tab the active editor.</summary>
+  /// <param name="document">The document affected by the operation.</param>
   public void ActivateDocument(EditorDocument document)
   {
     if (!Documents.Contains(document) ||
@@ -383,14 +479,18 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     NotifyActiveDocumentChanged();
   }
 
+  /// <summary>Checks whether pending changes allow the IDE to close.</summary>
+  /// <returns>A task returning true if shutdown can continue.</returns>
   public async Task<bool> CanCloseAsync()
   {
     if (_closingForUpdate)
     {
+      await EndSessionAsync(CaptureWorkspace());
       DockFactory.ApproveApplicationClose();
       return true;
     }
 
+    // TODO: Inform user that an operation (debugging) is in progress and must be stopped before closing the IDE.
     if (IsBusy)
       return false;
 
@@ -398,12 +498,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     try
     {
+      var session = CaptureWorkspace();
       if (!await ConfirmSaveAsync())
         return false;
 
       if (_debugSession is not null)
         await _debugSession.StopAsync();
 
+      await EndSessionAsync(session);
       DockFactory.ApproveApplicationClose();
       return true;
     }
@@ -418,8 +520,14 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Requests closure of one text tab.</summary>
+  /// <param name="document">The document affected by the operation.</param>
+  /// <returns>A task returning true if the requested tabs could close.</returns>
   public Task<bool> CloseDocumentAsync(EditorDocument document) => CloseDocumentsAsync([document]);
 
+  /// <summary>Requests closure of the specified text tabs.</summary>
+  /// <param name="documents">The editor tabs to close.</param>
+  /// <returns>A task returning true if the requested tabs could close.</returns>
   public Task<bool> CloseDocumentsAsync(IReadOnlyList<EditorDocument> documents) => CloseTabsAsync(documents, []);
 
   /// <summary>Loads a solution or project as a workspace, or opens another file in the editor.</summary>
@@ -428,6 +536,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   public Task OpenWorkspaceFileAsync(string path) => OpenWorkspaceFileAsync(path, asText: false);
 
   /// <summary>Activates a read-only tab and clears the active source editor.</summary>
+  /// <param name="document">The document affected by the operation.</param>
   internal void ActivateReadOnlyDocument(IDockable document)
   {
     if (ReferenceEquals(_activeReadOnlyDocument, document))
@@ -439,6 +548,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   }
 
   /// <summary>Starts one automatic update check when enabled in the saved settings.</summary>
+  /// <returns>A task that completes when the startup update check finishes.</returns>
   internal Task CheckForUpdatesOnStartupAsync()
   {
     if (_startupUpdateChecked || _disposed)
@@ -451,6 +561,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       : Task.CompletedTask;
   }
 
+  /// <summary>Coordinates closing editor and properties tabs after resolving pending changes.</summary>
+  /// <param name="documents">The editor tabs to close.</param>
+  /// <param name="properties">The project properties tabs to close.</param>
+  /// <returns>A task returning true if the requested tabs could close.</returns>
   internal async Task<bool> CloseTabsAsync(IReadOnlyList<EditorDocument> documents, IReadOnlyList<ProjectPropertiesDocument> properties)
   {
     if (IsBusy || IsDebugging)
@@ -460,7 +574,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     try
     {
-      return await ConfirmAndCloseDocumentsAsync(documents, properties);
+      if (!await ConfirmAndCloseDocumentsAsync(documents, properties))
+        return false;
+
+      await CheckpointAsync();
+      return true;
     }
     catch (Exception ex)
     {
@@ -474,6 +592,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   }
 
   /// <summary>Clears a closed read-only tab if another document has yet to take focus.</summary>
+  /// <param name="document">The document affected by the operation.</param>
   internal void OnReadOnlyDocumentClosed(IDockable document)
   {
     if (!ReferenceEquals(_activeReadOnlyDocument, document))
@@ -483,10 +602,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     NotifyActiveDocumentChanged();
   }
 
-  /// <summary>
-  ///   Removes the startup placeholder document when the only open document is an
-  ///   unmodified, empty, untitled document with no associated file.
-  /// </summary>
+  /// <summary>Removes the untouched Untitled placeholder when it is the only open document.</summary>
   internal void RemoveStartupPlaceholder()
   {
     if (Documents is [var document] &&
@@ -499,12 +615,15 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
-  /// <summary>
-  ///   Configures an editor document for project text access and change notifications, then adds it to the document
-  ///   collection and docking layout.
-  /// </summary>
-  /// <remarks>Subscribes document and editor property change handlers before adding the document to
-  /// application-managed containers.</remarks>
+  /// <summary>Temporarily shows a pending chord without overwriting the latest shell status.</summary>
+  /// <param name="prefix">First keystroke, or null to restore normal status reporting.</param>
+  internal void ShowChordPrompt(KeyGesture? prefix)
+  {
+    _chordPrompt = prefix == null ? null : $"{prefix} pressed. Waiting for the second key… (Esc to cancel)";
+    RaisePropertyChanged(nameof(Status));
+  }
+
+  /// <summary>Connects project text and change notifications before docking the editor.</summary>
   /// <param name="document">The editor document to initialize and add.</param>
   private void AddDocument(EditorDocument document)
   {
@@ -513,13 +632,11 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     document.Editor.PropertyChanged += OnEditorDebugPropertyChanged;
 
     Documents.Add(document);
+    ApplyDiagnostics(document);
     DockFactory.AddDocument(document);
   }
 
-  /// <summary>
-  ///   Builds the startup project or active document using the selected configuration and execution mode, and updates build state, status,
-  ///   and output for build, run, and failure outcomes.
-  /// </summary>
+  /// <summary>Builds the selected target and reports progress, output and failures.</summary>
   /// <remarks>If debugging is requested, debug execution mode is used and takes precedence over run mode.</remarks>
   /// <param name="cleanFirst">Indicates whether to clean build artifacts before compiling.</param>
   /// <param name="runAfterBuild">Indicates whether to run the compiled output after a successful build.</param>
@@ -562,6 +679,18 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
       var target = TargetBinding ?? Workspaces.Bindings.DefaultBinding;
 
+      using var cancellation = new System.Threading.CancellationTokenSource();
+      var timer = new System.Diagnostics.Stopwatch();
+      var pending = new System.Text.StringBuilder();
+
+      /// <summary>Appends a line of text to the <see cref="pending"/> build output buffer.</summary>
+      void WriteLine(string line)
+      {
+        lock (pending)
+          pending.AppendLine(line);
+      }
+
+      // Reports a build failure to the user and IDE output.
       var request = new EditorExecutionRequest(
         CompilerPath(target),
         configuration,
@@ -578,43 +707,88 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
           return document.File?.TryGetLocalPath()
             ?? throw new InvalidOperationException("Building requires a saved local file.");
         }, StartDebuggerAsync: LaunchDebuggerAsync, ProjectOptions: options)
-      { OptionsKey = target.OptionsKey, ResolveCompilerPath = CompilerPath };
+      {
+        OptionsKey = target.OptionsKey,
+        ResolveCompilerPath = CompilerPath,
+        BuildContext = new CompilerBuildContext(WriteLine, cancellation.Token),
+      };
 
+      using var flush = Avalonia.Threading.DispatcherTimer.Run(() =>
+      {
+        if (_buildCancellation != cancellation)
+          return true;
+
+        lock (pending)
+        {
+          if (pending.Length != 0)
+          {
+            BuildOutput += Environment.NewLine + pending.ToString().TrimEnd();
+            pending.Clear();
+          }
+        }
+
+        return true;
+      }, TimeSpan.FromMilliseconds(100));
+
+      // Execute the build request and handle progress updates.
       var outcome = await _executionCoordinator!.ExecuteAsync(request, update =>
       {
-        if (update.Stage == BuildExecutionStage.Build)
+        if (update.Stage == BuildExecutionStateId.Build)
         {
+          timer.Start();
+
+          _buildCancellation = cancellation;
+          CmdCancelBuild.RaiseCanExecuteChanged();
+          _diagnosticsId = update.ExecutionId;
+
+          SetDiagnostics([]);
+          ShowOutput();
           PublishBuildState(EditorBuildState.Building);
+
           BuildOutput = Status = $"Building {(project is null ? editor!.FileName : Path.GetFileName(project.Path))} ({configuration})";
         }
-        else if (update.Stage == BuildExecutionStage.Built)
+        else if (update.Stage == BuildExecutionStateId.Built)
         {
+          _buildCancellation = null;
+          CmdCancelBuild.RaiseCanExecuteChanged();
+          timer.Stop();
+
+          if (_events is null)
+            DisplayDiagnostics(update.Compilation!);
+
           PublishBuildState(EditorBuildState.Idle);
-          BuildOutput = update.Compilation!.Output + Environment.NewLine + $"Compiler exit code: {update.Compilation.ExitCode}";
-          Status = $"Build succeeded: {update.Compilation.OutputPath}";
+          BuildOutput = FormatOutput(update.Compilation!, timer.Elapsed);
+          Status = $"Build succeeded: {update.Compilation!.OutputPath}";
         }
-        else if (update.Stage == BuildExecutionStage.Completed && mode == BuildExecutionMode.Run)
+        else if (update.Stage == BuildExecutionStateId.Completed && mode == BuildExecutionMode.Run)
         {
           Status = $"Started {update.Compilation!.OutputPath}";
           BuildOutput += Environment.NewLine + Status;
         }
       });
 
-      if (outcome.Stage == BuildExecutionStage.Failed)
+      if (outcome.Stage == BuildExecutionStateId.Canceled && cancellation.IsCancellationRequested)
+      {
+        PublishBuildState(EditorBuildState.Idle);
+        Status = "Build canceled";
+        BuildOutput += Environment.NewLine + Status;
+      }
+      else if (outcome.Stage == BuildExecutionStateId.Failed)
       {
         if (outcome.Error is { } error)
         {
-          await ReportBuildFailureAsync(error);
+          ReportBuildFailure(error);
         }
         else
         {
           PublishBuildState(EditorBuildState.Failed);
           Status = "Build failed";
-          BuildOutput = outcome.Compilation!.Output + Environment.NewLine + $"Compiler exit code: {outcome.Compilation.ExitCode}";
-          await _dialogs.ShowMessageAsync("Build failure", BuildOutput);
+          BuildOutput = FormatOutput(outcome.Compilation!, timer.Elapsed);
+          if (_events is null)
+            DisplayDiagnostics(outcome.Compilation!);
         }
       }
-      else if (outcome.Stage == BuildExecutionStage.RunFailed)
+      else if (outcome.Stage == BuildExecutionStateId.RunFailed)
       {
         PublishBuildState(EditorBuildState.RunFailed);
         Status = "Run failed";
@@ -624,12 +798,18 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
     catch (Exception ex)
     {
-      await ReportBuildFailureAsync(ex);
+      ReportBuildFailure(ex);
+    }
+    finally
+    {
+      _buildCancellation = null;
+      CmdCancelBuild.RaiseCanExecuteChanged();
     }
   }
 
   /// <summary>Checks for an update and asks before downloading and installing it.</summary>
   /// <param name="checkOnStartup">Whether to check in the background and only prompt when an update is available.</param>
+  /// <returns>A task that completes when the update check finishes.</returns>
   private async Task CheckForUpdatesAsync(bool checkOnStartup)
   {
     if (_updates is null || IsCheckingForUpdates)
@@ -724,6 +904,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Cleans output for the active build target.</summary>
+  /// <returns>A task that completes when cleaning finishes.</returns>
   private async Task CleanAsync()
   {
     try
@@ -740,15 +922,18 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
         _compilerService!.Clean(sourcePath, BuildConfiguration);
 
       PublishBuildState(EditorBuildState.Idle);
+      _diagnosticsId = Guid.Empty;
+      SetDiagnostics([]);
       BuildOutput = Status = $"Cleaned {Path.GetFileName(sourcePath)} ({BuildConfiguration})";
     }
     catch (Exception ex)
     {
-      await ReportBuildFailureAsync(ex);
+      ReportBuildFailure(ex);
     }
   }
 
   /// <summary>Closes the active tab and prompts for any unsaved source changes.</summary>
+  /// <returns>A task that completes when the close request is resolved.</returns>
   private async Task CloseActiveDocumentAsync()
   {
     if (_activeReadOnlyDocument is ProjectPropertiesDocument properties)
@@ -756,12 +941,16 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     else if (_activeReadOnlyDocument is { } readOnlyDocument)
       DockFactory.RemoveReadOnlyDocument(readOnlyDocument);
     else if (ActiveDocument is { } document && await ConfirmSaveAsync(document))
+    {
       RemoveDocument(document);
+      await CheckpointAsync();
+    }
   }
 
   /// <summary>Confirms the entire group before removing any tabs so cancellation keeps the group intact.</summary>
   /// <param name="documents">Snapshot of the tabs to close while the caller owns the busy state.</param>
   /// <returns>True when all requested tabs have closed.</returns>
+  /// <param name="properties">The project properties tabs to close.</param>
   private async Task<bool> ConfirmAndCloseDocumentsAsync(IReadOnlyList<EditorDocument> documents, IReadOnlyList<ProjectPropertiesDocument> properties)
   {
     if (!await ConfirmPropertiesAsync(properties))
@@ -788,6 +977,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     return true;
   }
 
+  /// <summary>Requests save decisions for modified properties and text tabs.</summary>
+  /// <returns>A task returning true if every pending change was resolved.</returns>
   private async Task<bool> ConfirmSaveAsync()
   {
     if (!await ConfirmPropertiesAsync(_properties))
@@ -802,6 +993,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     return true;
   }
 
+  /// <summary>Resolves unsaved changes in one editor before closing.</summary>
+  /// <param name="document">The document affected by the operation.</param>
+  /// <returns>A task returning true if the document can close.</returns>
   private async Task<bool> ConfirmSaveAsync(EditorDocument document)
   {
     if (!document.Editor.IsModified)
@@ -821,10 +1015,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
   /// <remarks>The command is executable only when IsBusy is false, IsDebugging is false, and canExecute does not return false.</remarks>
   /// <param name="action">Asynchronous operation to invoke when the command executes.</param>
   /// <param name="canExecute">Optional predicate that determines whether execution is allowed.</param>
-  /// <returns>
-  ///   A DelegateCommand that executes the operation through ExecuteCommandAsync and reevaluates
-  ///   command availability when IsBusy or IsDebugging changes.
-  /// </returns>
+  /// <returns>A command that observes changes to the busy and debugging states.</returns>
   private DelegateCommand CreateCommand(Func<Task> action, Func<bool>? canExecute = null) =>
     new DelegateCommand(
       async () => await ExecuteCommandAsync(action, canExecute),
@@ -832,19 +1023,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     .ObservesProperty(() => IsBusy)
     .ObservesProperty(() => IsDebugging);
 
-  /// <summary>
-  ///   Executes an asynchronous command when execution is allowed, manages busy state for the operation,
-  ///   and reports failures through the status message and dialog service.
-  /// </summary>
-  /// <remarks>
-  ///   Execution is skipped when the instance is already busy, currently debugging, or when the predicate
-  ///   returns false. The busy state is always cleared after execution, including when an exception is thrown.
-  /// </remarks>
+  /// <summary>Runs an allowed command, manages the busy state and reports failures.</summary>
+  /// <remarks>Busy or debugging shells skip the command. Failures always clear the busy state.</remarks>
   /// <param name="action">The asynchronous operation to execute.</param>
-  /// <param name="canExecute">
-  ///   An optional predicate that determines whether the operation can run. If omitted, execution is
-  ///   allowed unless the instance is busy or debugging.
-  /// </param>
+  /// <param name="canExecute">An optional additional check before execution.</param>
   /// <returns>A task that represents the asynchronous command execution.</returns>
   private async Task ExecuteCommandAsync(Func<Task> action, Func<bool>? canExecute = null)
   {
@@ -868,6 +1050,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Refreshes bindings and commands that depend on the selected document.</summary>
   private void NotifyActiveDocumentChanged()
   {
     RaiseStartGesturesChanged();
@@ -880,6 +1063,7 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     RaisePropertyChanged(nameof(Title));
   }
 
+  /// <summary>Refreshes the checked states of the theme menu entries.</summary>
   private void NotifyThemeChanged()
   {
     RaisePropertyChanged(nameof(IsSystemTheme));
@@ -888,6 +1072,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     RaisePropertyChanged(nameof(IsCoolSlateTheme));
   }
 
+  /// <summary>Updates the shell when a document title or modification state changes.</summary>
+  /// <param name="sender">The event source.</param>
+  /// <param name="e">The property changed event data.</param>
   private void OnDocumentChanged(object? sender, PropertyChangedEventArgs e)
   {
     if (e.PropertyName is nameof(EditorDocument.Title) or nameof(EditorDocument.IsModified))
@@ -899,6 +1086,22 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Refreshes menu hints, window shortcuts and theme selections after applying settings.</summary>
+  /// <param name="sender">Settings service publishing the changes.</param>
+  /// <param name="args">Settings change notification.</param>
+  private void OnSettingsChanged(object? sender, EventArgs args)
+  {
+    if (_settings == null)
+      return;
+
+    Shortcuts = KeyboardShortcuts.Read(_settings.Ide, _settings.Ide.VisualStudioKeyboard);
+    RaisePropertyChanged(nameof(Shortcuts));
+    RaiseStartGesturesChanged();
+    NotifyThemeChanged();
+  }
+
+  /// <summary>Prompts for a file to open.</summary>
+  /// <returns>A task that completes when file selection and opening finish.</returns>
   private async Task OpenAsync()
   {
     var files = await _dialogs.OpenFilesAsync();
@@ -917,6 +1120,9 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Opens the selected file in the editor.</summary>
+  /// <param name="file">The storage file to open.</param>
+  /// <returns>A task that completes when the file has been handled.</returns>
   private async Task OpenDocumentAsync(IStorageFile file)
   {
     var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -933,11 +1139,13 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     var editor = new EditorViewModel(_settings);
     editor.Load(text, file.Name);
-    editor.ProjectFormatting = FormattingFor(file.TryGetLocalPath());
+    editor.ProjectFormatting = SolutionExplorer.FormattingFor(file.TryGetLocalPath());
     AddDocument(new EditorDocument(editor) { File = file, FileEncoding = encoding, SavedContentsHash = contentsHash });
     Status = $"Opened {file.Name}";
   }
 
+  /// <summary>Prompts for a folder to load as a workspace.</summary>
+  /// <returns>A task that completes when the folder selection is handled.</returns>
   private async Task OpenFolderAsync()
   {
     var path = await _dialogs.OpenFolderAsync();
@@ -979,6 +1187,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Removes an editor from the open document collection.</summary>
+  /// <param name="document">The document affected by the operation.</param>
   private void RemoveDocument(EditorDocument document)
   {
     document.PropertyChanged -= OnDocumentChanged;
@@ -997,15 +1207,21 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     NotifyActiveDocumentChanged();
   }
 
-  private async Task ReportBuildFailureAsync(Exception exception)
+  /// <summary>Reports an exception raised while building the target.</summary>
+  /// <param name="exception">The failure to report.</param>
+  private void ReportBuildFailure(Exception exception)
   {
     PublishBuildState(EditorBuildState.Failed);
     Status = "Build failed";
     BuildOutput = exception.Message;
 
-    await _dialogs.ShowMessageAsync("Build failure", BuildOutput);
+    _diagnosticsId = Guid.Empty;
+    SetDiagnostics([new CompilerDiagnostic(DiagnosticSeverity.Error, exception.Message)]);
+    ShowErrors();
   }
 
+  /// <summary>Saves pending changes in open documents.</summary>
+  /// <returns>A task that completes when the save requests have been processed.</returns>
   private async Task SaveAllAsync()
   {
     foreach (var page in _properties)
@@ -1034,6 +1250,10 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Writes the document to its destination and updates the saved baseline.</summary>
+  /// <param name="document">The document affected by the operation.</param>
+  /// <param name="saveAs">Whether to prompt for a new destination.</param>
+  /// <returns>A task returning true if the document was saved.</returns>
   private async Task<bool> SaveAsync(EditorDocument document, bool saveAs)
   {
     var editor = document.Editor;
@@ -1062,15 +1282,15 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
       editor.TrimTrailingWhitespace();
 
     var text = editor.Text;
-    var loadedProject = properties != null || (Workspaces.IsProject(path) && SolutionExplorer.CanCloseManifest &&
-      SolutionExplorer.Roots.Count > 0 && FindProjectNode(SolutionExplorer.Roots[0], path) != null);
+    var loadedProject = properties != null || (Workspaces.IsProject(path) &&
+      SolutionExplorer.FindProjectByPath(path) != null);
     var snapshot = loadedProject ? Workspaces.ParseProject(path, text) : default;
     var sameFile = string.Equals(currentPath, path, comparison);
     var contentsHash = await EditorFile.WriteAsync(path, text, document.FileEncoding,
       sameFile ? document.SavedContentsHash : null);
 
     document.File = file;
-    editor.ProjectFormatting = FormattingFor(path);
+    editor.ProjectFormatting = SolutionExplorer.FormattingFor(path);
     document.SavedContentsHash = contentsHash;
     editor.MarkSaved(file.Name, text);
     if (loadedProject)
@@ -1080,10 +1300,15 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     Status = $"Saved {file.Name}";
+    if (_sessions != null)
+      await SaveCheckpointAsync(null, CaptureRecovery());
 
     return true;
   }
 
+  /// <summary>Applies the selected theme and persists the preference.</summary>
+  /// <param name="theme">The theme to use.</param>
+  /// <returns>A task that completes when the theme change finishes.</returns>
   private Task SelectThemeAsync(IdeTheme theme)
   {
     try
@@ -1100,6 +1325,8 @@ public partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
   }
 
+  /// <summary>Reveals the Solution Explorer tool window.</summary>
+  /// <returns>A task that completes when Solution Explorer is shown.</returns>
   private Task ShowSolutionExplorerAsync()
   {
     DockFactory.ShowSolutionExplorer();

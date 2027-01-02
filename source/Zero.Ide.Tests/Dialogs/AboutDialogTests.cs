@@ -11,9 +11,9 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using Moq;
 using Prism.Dialogs;
-using Zero.Ide.Services;
-using Zero.Ide.ViewModels;
-using Zero.Ide.Views;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.ViewModels.Dialogs;
+using Zero.Ide.Views.Dialogs;
 
 namespace Zero.Ide.Tests.Dialogs;
 

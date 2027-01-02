@@ -7,13 +7,16 @@ using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Zero.Ide.Addins;
+using Zero.Ide.Commands;
+using Zero.Ide.Core.Services;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Extensibility.Welcome;
-using Zero.Ide.Services;
 using Zero.Ide.ViewModels;
+using Zero.Ide.Views.Addins;
 
 namespace Zero.Ide.Views;
 
+/// <summary>Connects add-in contributions to the Tools menu, status bar and Welcome Page and opens the add-in manager.</summary>
 public partial class MainWindow
 {
   private readonly List<MenuItem> _addinMenuItems = [];
@@ -35,6 +38,8 @@ public partial class MainWindow
     }
   }
 
+  /// <summary>Builds the welcome page from the available contributions.</summary>
+  /// <returns>The assembled welcome page model.</returns>
   private IdeWelcomePage CreateWelcomePage()
   {
     try
@@ -52,6 +57,8 @@ public partial class MainWindow
       "Write it. Build it. Develop at ground Zero!");
   }
 
+  /// <summary>Looks up the provider for welcome page news.</summary>
+  /// <returns>The selected news provider, or null if none is available.</returns>
   private IWelcomeNewsProvider? GetWelcomeNewsProvider()
   {
     try
@@ -83,6 +90,9 @@ public partial class MainWindow
   }
 
   /// <summary>Initializes the Status Bar Add-in endpoint for left and right regions from their configured paths.</summary>
+  /// <param name="host">The host that supplies installed add-ins.</param>
+  /// <param name="context">The IDE services exposed to contributions.</param>
+  /// <param name="settings">The service that supplies IDE preferences.</param>
   private void InitializeStatusBar(AddinHost host, IIdeExtensionContext? context, ISettingsService? settings)
   {
     // Load status bar items from the IDE installation and the user's add-in directory
@@ -103,6 +113,10 @@ public partial class MainWindow
     }
   }
 
+  /// <summary>Populates the Tools menu with add-in commands.</summary>
+  /// <param name="host">The host that supplies installed add-ins.</param>
+  /// <param name="commands">The command service for the active shell.</param>
+  /// <param name="context">The IDE services exposed to contributions.</param>
   private void InitializeToolsMenu(AddinHost host, IdeCommandService commands, IIdeExtensionContext context)
   {
     if (_addinMenuItems.Count != 0)
@@ -133,12 +147,18 @@ public partial class MainWindow
     }
   }
 
+  /// <summary>Opens the add-in manager for the current IDE session.</summary>
+  /// <param name="sender">The event source.</param>
+  /// <param name="e">The routed event data.</param>
   private async void OnAddinManagerClickAsync(object? sender, RoutedEventArgs e)
   {
     if (Addins is { } host)
       await new AddinManagerWindow(host).ShowDialog(this);
   }
 
+  /// <summary>Opens or activates the welcome tab.</summary>
+  /// <param name="sender">The event source.</param>
+  /// <param name="e">The routed event data.</param>
   private void OnWelcomePageClick(object? sender, RoutedEventArgs e) => ShowWelcomePage();
 
   /// <summary>Removes contributed menu items before their command instances are disposed.</summary>
@@ -150,6 +170,7 @@ public partial class MainWindow
     _addinMenuItems.Clear();
   }
 
+  /// <summary>Displays the welcome document in the docking layout.</summary>
   private void ShowWelcomePage()
   {
     if (DataContext is MainWindowViewModel shell)

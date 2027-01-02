@@ -8,6 +8,7 @@ public sealed class CodeCleanupOptionsViewModel : ViewModelBase
 {
   private bool _trimTrailingWhitespaceOnSave;
 
+  /// <summary>Gets or sets whether saving removes trailing whitespace.</summary>
   public bool TrimTrailingWhitespaceOnSave
   {
     get => _trimTrailingWhitespaceOnSave;

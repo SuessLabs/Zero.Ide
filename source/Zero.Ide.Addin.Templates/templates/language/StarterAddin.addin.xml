@@ -1,0 +1,16 @@
+<Addin id="StarterAddin" name="StarterAddin" category="Development">
+  <Runtime>
+    <Import assembly="StarterAddin.dll" />
+  </Runtime>
+  <Dependencies>
+    <Addin id="Zero.Ide" version="1.0" />
+  </Dependencies>
+  <Extension path="/Zero/Ide/Core/MimeTypes">
+    <MimeType id="text/x-example" description="Example source" isText="true">
+      <File pattern="*.example" />
+    </MimeType>
+  </Extension>
+  <Extension path="/Zero/Ide/TextEditorExtensions">
+    <Class id="StarterAddin.ExampleCompletions" mimeTypes="text/x-example" class="StarterAddin.ExampleCompletions" />
+  </Extension>
+</Addin>

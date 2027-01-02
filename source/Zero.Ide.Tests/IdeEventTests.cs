@@ -10,12 +10,15 @@ using System.Threading.Tasks;
 using Moq;
 using Prism.Commands;
 using Zero.Dbg;
+using Zero.Ide.Addins.ZeroLanguage;
 using Zero.Ide.Events;
 using Zero.Ide.Extensibility.Build;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Build;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Events;
+using Zero.Ide.Services.Execution;
 using Zero.Ide.ViewModels;
-
-using Zero.Ide.Addins.ZeroLanguage;
+using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Tests;
 
@@ -61,7 +64,7 @@ public class IdeEventTests
 
     using var fastSubscription = events.Subscribe<ExecutionStateChangedEvent>(notification =>
     {
-      if (notification.Stage == BuildExecutionStage.Completed)
+      if (notification.Stage == BuildExecutionStateId.Completed)
         completed.TrySetResult();
     });
 
@@ -73,7 +76,7 @@ public class IdeEventTests
         .WaitAsync(TimeSpan.FromSeconds(5));
 
       await Task.WhenAll(blocked.Task, completed.Task).WaitAsync(TimeSpan.FromSeconds(5));
-      Assert.AreEqual(BuildExecutionStage.Completed, outcome.Stage);
+      Assert.AreEqual(BuildExecutionStateId.Completed, outcome.Stage);
       Assert.IsFalse(release.Task.IsCompleted);
     }
     finally

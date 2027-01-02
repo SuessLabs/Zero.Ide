@@ -6,7 +6,7 @@ digraph "Zero IDE — Run" {
   "ValidateSource" [shape=box, style=rounded, label="3. ValidateSourceState"];
   "Build" [shape=box, style=rounded, label="4. CompileState"];
   "Completed" [shape=box, style=rounded, label="6. CompletedState"];
-  "Canceled" [shape=box, style=rounded, label="2a. CanceledState"];
+  "Canceled" [shape=box, style=rounded, label="2a/4a. CanceledState"];
   "Failed" [shape=box, style=rounded, label="FailedState"];
   "Launch" [shape=box, style=rounded, label="5. LaunchState"];
   "RunFailed" [shape=box, style=rounded, label="5a. RunFailedState"];
@@ -19,6 +19,7 @@ digraph "Zero IDE — Run" {
   "ValidateSource" -> "Failed" [color="#B91C1C", label="Error"];
   "Build" -> "Launch" [color="#2563EB", label="Success"];
   "Build" -> "Failed" [color="#B91C1C", label="Error"];
+  "Build" -> "Canceled" [color="#B45309", label="Failure"];
   "Launch" -> "Completed" [color="#2563EB", label="Success"];
   "Launch" -> "RunFailed" [color="#B91C1C", label="Error"];
   "start_global" [shape=circle, style=filled, fillcolor="black", color="black", label="", width=0.25, height=0.25, fixedsize=true];

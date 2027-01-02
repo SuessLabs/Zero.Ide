@@ -5,7 +5,7 @@ Register a compiler under `/Zero/Ide/CompilerProviders` to handle Build, Rebuild
 ## How the IDE selects a provider
 
 1. A [project binding](ide-addins--project-bindings.md) declares a buildable source suffix in `FileTypes` and exposes a `CompilerId`. For a project, the startup source supplies the suffix. For a standalone file, the saved file supplies it.
-2. [CompilerService](../../source/Zero.Ide/Services/CompilerService.cs) looks up that suffix and passes the binding's `CompilerId` to [AddinHost.GetCompiler](../../source/Zero.Ide/Addins/AddinHost.cs).
+2. [CompilerService](../../source/Zero.Ide/Services/Build/CompilerService.cs) looks up that suffix and passes the binding's `CompilerId` to [AddinHost.GetCompiler](../../source/Zero.Ide/Addins/AddinHost.cs).
 3. The host finds the matching `CompilerProvider` node, creates the class, and caches the instance by ID. Keep each build's paths, options, process, and diagnostics local to that call.
 
 The `id` must match `CompilerId` exactly, including case. The `class` attribute gives the fully qualified name of a public implementation with a parameterless constructor in an assembly imported by the add-in. A binding's own registration ID identifies the project type separately.
@@ -46,15 +46,35 @@ See [Project Properties](ide-addins--project-config.md) for the XML layout and h
 
 ### CompilerProviderResult
 
-Return a task that completes after the compiler exits and its output is ready. The result contains three values.
+Return a task that completes after the compiler exits and its output is ready. Keep the complete transcript even when the compiler reports structured diagnostics.
 
 | Member | Meaning |
 | --- | --- |
 | `ExitCode` | Zero indicates success. Use a nonzero value for a failed build, including a missing expected output. |
 | `Output` | Diagnostics to display in Build Output, including compiler errors and warnings. |
 | `OutputPath` | The actual executable or installer path to launch after success. On failure the IDE ignores this field. |
+| `Diagnostics` | Optional structured errors, warnings and informational messages for the Error List. |
 
 Use a descriptive exception for an invalid tool location or a failure to start the compiler. For a normal compilation failure, return the compiler's exit code and diagnostics. Pass individual arguments through `ProcessStartInfo.ArgumentList` and drain both redirected output streams while the compiler runs.
+
+### Reporting diagnostics
+
+Parse the compiler's messages inside the add-in. Use the original source path for included files and resolve relative paths against the compiler working directory. Lines and columns start at one. Use zero for unknown positions and omit the code when the compiler supplies none.
+
+```csharp
+return new CompilerProviderResult(1, transcript, string.Empty)
+{
+  Diagnostics =
+  [
+    new CompilerDiagnostic(DiagnosticSeverity.Error, "Unknown instruction",
+      sourcePath, Line: 12, Column: 3, Code: "EX001"),
+  ],
+};
+```
+
+The IDE publishes the result through Lite.EventIPC. Add-ins subscribed through `SubscribeToBuilds` receive the same diagnostics on `IdeBuildCompletedEvent.Diagnostics`. A failed build from an older provider that returns only text still produces an Error List entry.
+
+Override `BuildWithProgressAsync` for live output and cancellation. For command-line compilers, redirect both output streams and call `await context.CaptureAsync(process)`. It forwards lines to Output and stops the process tree on cancellation. Providers with their own runner can use `context.WriteLine` and `context.CancellationToken` directly.
 
 ## Zero Assembly example
 
@@ -73,12 +93,11 @@ With the Zero CLI executable selected in **Tools > Options > Languages > Zero Co
 <Project>
   <Entry Path="main.zasm" Point="begin" />
   <IncludeDirectory Path="include" />
-  <Configuration Name="Profile" OutputName="Demo" OutputFolder="bin"
-                 DebugSymbols="true" />
+  <Configuration Name="Profile" OutputName="Demo" DebugSymbols="true" />
 </Project>
 ```
 
-[ZeroCompilerProvider](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/ZeroCompilerProvider.cs) uses a temporary source for the entry label, passes each include directory with `-I`, and requests symbols with `--debug`. It compiles to a staging file and inspects the generated format before publishing. A Windows PE build produces `.zeroide/Profile/main.zasm/bin/Demo.exe` relative to the startup source directory. Clean uses the same configuration and output settings to remove the generated files and associated debug maps.
+The Zero compiler provider uses a temporary source for the entry label, passes each include directory with `-I`, and requests symbols with `--debug`. It compiles to a staging file and inspects the generated format before publishing. A Windows PE build produces `bin/Profile/Demo.exe` relative to the startup source directory. Clean uses the same configuration and output name to remove the generated files and associated debug maps. [ZeroCompilerProvider](../../source/Addins/Zero.Ide.Addins.ZeroLanguage/ZeroCompilerProvider.cs)
 
 ## NSIS example
 

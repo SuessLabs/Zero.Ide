@@ -6,7 +6,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Xml.Linq;
-using Zero.Ide.Services;
+using Zero.Ide.Addins.ZeroLanguage;
+using Zero.Ide.Services.Workspace;
 
 namespace Zero.Ide.Templates;
 
@@ -74,8 +75,6 @@ internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IR
 
       if (path == entryPath)
         hasEntry = true;
-      else
-        root.Add(new XElement("File", new XAttribute("Path", path)));
     }
 
     if (!hasEntry)
@@ -91,7 +90,13 @@ internal sealed record ProjectPlan(string DirectoryPath, string SolutionFile, IR
       throw new InvalidDataException($"Duplicate template file '{solutionFile}'.");
 
     if (git && ignore)
-      files.TryAdd(".gitignore", ".zeroide/\nbin/\nobj/\n");
+    {
+      files.TryAdd(
+        ".gitignore",
+        $"{ZeroCompilerProvider.OutputDirectoryName}/\n" +
+        $"{ZeroCompilerProvider.ObjectDirectoryName}/\n" +
+        $"{WorkspaceStateStore.CacheFolder}/\n");
+    }
 
     return new ProjectPlan(destination, solutionFile, files, git, template.Workspaces);
 

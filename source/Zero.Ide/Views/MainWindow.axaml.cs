@@ -1,5 +1,6 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: MainWindow.axaml.cs
 
 using System;
 using System.Diagnostics;
@@ -7,19 +8,27 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Zero.Ide.Input;
 using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Views;
 
+/// <summary>Handles window startup, activation and shutdown, including startup files, external change checks and close confirmation.</summary>
 public partial class MainWindow : Window
 {
   private bool _allowClose;
   private bool _confirmingClose;
 
+  /// <summary>Initializes the IDE shell and its event handlers.</summary>
   public MainWindow()
   {
     InitializeComponent();
     Closing += OnClosingAsync;
+    Activated += async (_, _) =>
+    {
+      if (DataContext is MainWindowViewModel shell)
+        await shell.CheckExternalChangesAsync(force: true);
+    };
 #if DEBUG
     this.AttachDevTools();
 #endif
@@ -28,6 +37,8 @@ public partial class MainWindow : Window
   /// <summary>Gets or sets the file path supplied at application startup.</summary>
   internal string? StartupFilePath { get; set; }
 
+  /// <summary>Releases window resources after the shell closes.</summary>
+  /// <param name="e">The event data.</param>
   protected override void OnClosed(EventArgs e)
   {
     StatusBarLeft.Children.Clear();
@@ -50,7 +61,10 @@ public partial class MainWindow : Window
   protected override void OnOpened(EventArgs e)
   {
     if (DataContext is MainWindowViewModel shell)
+    {
       shell.WelcomePageRequested += ShowWelcomePage;
+      KeyboardShortcuts.Attach(this, shell);
+    }
 
     base.OnOpened(e);
 
@@ -63,6 +77,7 @@ public partial class MainWindow : Window
       if (!IsVisible || DataContext is not MainWindowViewModel viewModel)
         return;
 
+      await viewModel.StartSessionAsync();
       if (!string.IsNullOrWhiteSpace(path))
         await viewModel.OpenWorkspaceFileAsync(path);
 
@@ -71,6 +86,9 @@ public partial class MainWindow : Window
     }, DispatcherPriority.Background);
   }
 
+  /// <summary>Checks for unsaved work before allowing the shell to close.</summary>
+  /// <param name="sender">The event source.</param>
+  /// <param name="e">The window closing event data.</param>
   private async void OnClosingAsync(object? sender, WindowClosingEventArgs e)
   {
     if (_allowClose || DataContext is not MainWindowViewModel viewModel)
@@ -97,6 +115,9 @@ public partial class MainWindow : Window
     }
   }
 
+  /// <summary>Opens the selected help link.</summary>
+  /// <param name="sender">The event source.</param>
+  /// <param name="e">The routed event data.</param>
   private async void OnHelpLinkClickAsync(object? sender, RoutedEventArgs e)
   {
     if (sender is not MenuItem { Tag: string address })

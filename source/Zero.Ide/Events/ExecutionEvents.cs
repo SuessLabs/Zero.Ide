@@ -2,7 +2,8 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Build;
+using Zero.Ide.Services.Execution;
 
 namespace Zero.Ide.Events;
 
@@ -17,7 +18,7 @@ public sealed record ExecutionStateChangedEvent(
   Guid ExecutionId,
   BuildExecutionMode Mode,
   string Configuration,
-  BuildExecutionStage Stage,
+  BuildExecutionStateId Stage,
   string? SourcePath,
   string? ErrorMessage) : IdeEvent;
 

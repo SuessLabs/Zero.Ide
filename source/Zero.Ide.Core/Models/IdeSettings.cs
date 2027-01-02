@@ -1,13 +1,24 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: IdeSettings.cs
 
 using System;
 
-namespace Zero.Ide.Models;
+namespace Zero.Ide.Core.Models;
 
+/// <summary>Stores the user's IDE preferences shared by the shell and editor views.</summary>
 public sealed record IdeSettings
 {
   public static IdeSettings Default { get; } = new();
+
+  /// <summary>Gets whether the Visual Studio Based keyboard profile is active.</summary>
+  public bool VisualStudioKeyboard { get; init; }
+
+  /// <summary>Gets the custom command assignments for the Zero IDE keyboard profile.</summary>
+  public string ZeroShortcuts { get; init; } = "";
+
+  /// <summary>Gets the custom command assignments for the Visual Studio Based keyboard profile.</summary>
+  public string VisualStudioShortcuts { get; init; } = "";
 
   /// <summary>Gets whether the IDE checks for updates after the main window opens.</summary>
   public bool CheckForUpdatesOnStartup { get; init; } = true;

@@ -1,0 +1,13 @@
+<Addin id="StarterAddin" name="StarterAddin" category="Development">
+  <Runtime>
+    <Import assembly="StarterAddin.dll" />
+  </Runtime>
+
+  <Dependencies>
+    <Addin id="Zero.Ide" version="1.0" />
+  </Dependencies>
+
+  <Extension path="/Zero/Ide/Commands">
+    <Command id="StarterAddin.HelloCommand" label="Hello from StarterAddin" insertbefore="Zero.Ide.Tools.Options" class="StarterAddin.HelloCommand" />
+  </Extension>
+</Addin>

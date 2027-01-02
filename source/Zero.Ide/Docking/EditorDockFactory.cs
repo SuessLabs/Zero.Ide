@@ -1,10 +1,10 @@
-// Copyright Xeno Innovations, Inc. 2026
+// Copyright 2026-2027 Xeno Innovations, Inc.
 // See the LICENSE file in the project root for more information.
+// File: EditorDockFactory.cs
 
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Avalonia.Input;
 using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
 using Dock.Model.Core;
@@ -17,17 +17,26 @@ using Zero.Ide.ViewModels;
 
 namespace Zero.Ide.Docking;
 
-/// <summary>Coordinates document tabs, tool panes, and floating windows with the IDE shell.</summary>
-public sealed class EditorDockFactory : Factory
+/// <summary>Creates the live docking layout and manages document tabs, tool visibility, focus and floating window lifetimes.</summary>
+public sealed partial class EditorDockFactory : Factory
 {
   private readonly HashSet<IDockWindow> _approvedWindows = [];
+  private readonly Dictionary<string, BottomPanel> _bottomPanels = new(StringComparer.Ordinal);
   private readonly HashSet<IDockWindow> _closingWindows = [];
   private readonly MainWindowViewModel _owner;
-
   private bool _applicationClosing;
+
+  private ToolDock? _bottomDock;
+
+  private ToolDock _debuggerDock = null!;
+
   private DocumentDock _documents = null!;
+
   private ToolDock? _leftDock;
+
   private ProportionalDock _main = null!;
+
+  private ProportionalDock _vertical = null!;
 
   /// <summary>Configures docking and close behavior for the shell.</summary>
   /// <param name="owner">The shell that manages documents, commands, and save prompts.</param>
@@ -38,6 +47,12 @@ public sealed class EditorDockFactory : Factory
     HideDocumentsOnClose = false;
     HideToolsOnClose = true;
     DockableHidden += (_, e) => (e.Dockable as AddinTreePanel)?.NotifyHidden();
+    DockableHidden += (_, e) =>
+    {
+      if (e.Dockable == _owner.Search)
+        _owner.Search.Stop();
+    };
+
     DefaultHostWindowLocator = CreateHostWindow;
   }
 
@@ -62,20 +77,6 @@ public sealed class EditorDockFactory : Factory
 
   /// <summary>Marks application shutdown as approved so floating windows can close without repeated prompts.</summary>
   public void ApproveApplicationClose() => _applicationClosing = true;
-
-  /// <summary>Opens a project properties tab or focuses it in its current dock.</summary>
-  /// <param name="document">The properties document for the selected project.</param>
-  internal void ShowProperties(ProjectPropertiesDocument document)
-  {
-    if (document.Owner is null)
-      AddDockable(_documents, document);
-
-    SetActiveDockable(document);
-    if (document.Owner is IDock dock)
-      SetFocusedDockable(dock, document);
-
-    _owner.ActivateReadOnlyDocument(document);
-  }
 
   /// <summary>Requests closure of all document tabs in the same dock.</summary>
   /// <param name="dockable">The item identifying the target dock.</param>
@@ -178,21 +179,23 @@ public sealed class EditorDockFactory : Factory
     root.Id = "Root";
     root.IsCollapsable = false;
 
-    var debuggerDock = new ToolDock
+    _debuggerDock = CreateDebuggerDock();
+    _debuggerDock.VisibleDockables!.Add(_owner.Debugger);
+    _debuggerDock.ActiveDockable = _owner.Debugger;
+    _main.VisibleDockables.Add(new ProportionalDockSplitter());
+    _main.VisibleDockables.Add(_debuggerDock);
+
+    _vertical = new ProportionalDock
     {
-      Id = "DebuggerDock",
-      Alignment = Alignment.Right,
-      Proportion = 0.34,
-      ActiveDockable = _owner.Debugger,
-      VisibleDockables = CreateList<IDockable>(_owner.Debugger),
+      Id = "Workbench",
+      IsCollapsable = false,
+      Orientation = Orientation.Vertical,
+      VisibleDockables = CreateList<IDockable>(_main),
     };
 
-    _main.VisibleDockables.Add(new ProportionalDockSplitter());
-    _main.VisibleDockables.Add(debuggerDock);
-
-    root.VisibleDockables = CreateList<IDockable>(_main);
-    root.DefaultDockable = _main;
-    root.ActiveDockable = _main;
+    root.VisibleDockables = CreateList<IDockable>(_vertical);
+    root.DefaultDockable = _vertical;
+    root.ActiveDockable = _vertical;
 
     return root;
   }
@@ -202,13 +205,16 @@ public sealed class EditorDockFactory : Factory
   public override void OnActiveDockableChanged(IDockable? dockable)
   {
     base.OnActiveDockableChanged(dockable);
+
     if (dockable is EditorDocument document)
     {
       _owner.ActivateDocument(document);
       UpdateWindowTitle(document);
     }
     else if (dockable is AddinDiffDocument or WelcomePageDocument or ProjectPropertiesDocument)
+    {
       _owner.ActivateReadOnlyDocument(dockable);
+    }
   }
 
   /// <summary>Updates the shell and floating editor title when focus changes.</summary>
@@ -222,7 +228,9 @@ public sealed class EditorDockFactory : Factory
       UpdateWindowTitle(document);
     }
     else if (dockable is AddinDiffDocument or WelcomePageDocument or ProjectPropertiesDocument)
+    {
       _owner.ActivateReadOnlyDocument(dockable);
+    }
   }
 
   /// <summary>Defers closure while the shell confirms unsaved editor and project changes.</summary>
@@ -235,11 +243,14 @@ public sealed class EditorDockFactory : Factory
 
     var documents = new List<EditorDocument>();
     var properties = new List<ProjectPropertiesDocument>();
+
     foreach (var item in Descendants(window.Layout))
+    {
       if (item is EditorDocument document)
         documents.Add(document);
       else if (item is ProjectPropertiesDocument page)
         properties.Add(page);
+    }
 
     if (documents.Count == 0 && properties.Count == 0)
       return base.OnWindowClosing(window);
@@ -262,16 +273,29 @@ public sealed class EditorDockFactory : Factory
     var root = FindRoot(debugger, _ => true);
     var hidden = root?.HiddenDockables?.Contains(debugger) == true;
 
-    if (visible && hidden)
+    if (visible)
     {
-      RestoreDockable(debugger);
-      if (debugger.Owner is IDock dock)
-        dock.ActiveDockable = debugger;
+      var dock = RestoreToolDock(debugger);
+      if (dock == null)
+      {
+        if (_main.VisibleDockables?.Contains(_debuggerDock) != true)
+        {
+          _debuggerDock = CreateDebuggerDock();
+          AddDockable(_main, new ProportionalDockSplitter());
+          AddDockable(_main, _debuggerDock);
+        }
 
-      if (root?.Window?.Host is HostWindow host)
-        host.Show();
+        AddDockable(_debuggerDock, debugger);
+        SetActiveDockable(debugger);
+      }
+      else if (hidden)
+      {
+        dock.ActiveDockable = debugger;
+        if (root?.Window?.Host is HostWindow host)
+          host.Show();
+      }
     }
-    else if (!visible && !hidden)
+    else if (!hidden)
     {
       var owner = debugger.Owner as IDock;
       HideDockable(debugger);
@@ -381,15 +405,100 @@ public sealed class EditorDockFactory : Factory
   /// <param name="panel">The host-owned panel for the add-in.</param>
   internal void ShowAddinPanel(AddinTextPanel panel)
   {
-    if (panel.Owner is IRootDock root && root.HiddenDockables?.Contains(panel) == true)
-      RestoreDockable(panel);
-
-    if (panel.Owner is not IDock owner || owner.VisibleDockables?.Contains(panel) != true)
+    if (RestoreToolDock(panel) == null)
       AddDockable(EnsureLeftDock(), panel);
 
     SetActiveDockable(panel);
     if (panel.Owner is IDock dock)
       SetFocusedDockable(dock, panel);
+  }
+
+  /// <summary>Opens a new panel beside Output or activates the existing panel with the same ID.</summary>
+  internal void ShowBottomPanel(string id, string title, Func<Avalonia.Controls.Control> create)
+  {
+    if (!_bottomPanels.TryGetValue(id, out var panel))
+    {
+      panel = new BottomPanel(create) { Id = id, Title = title, CanClose = true };
+      _bottomPanels.Add(id, panel);
+    }
+
+    ShowBottomTool(panel);
+  }
+
+  /// <summary>Opens workbench tools together at the bottom, respecting tabs that the user moved.</summary>
+  /// <param name="tool">Output, Error List or Find Results to select.</param>
+  internal void ShowBottomTool(IDockable tool)
+  {
+    if (RestoreToolDock(tool) != null)
+    {
+      SetActiveDockable(tool);
+      return;
+    }
+
+    if (_bottomDock is null || !_vertical.VisibleDockables!.Contains(_bottomDock))
+    {
+      _bottomDock = new ToolDock
+      {
+        Id = "BuildDock",
+        Alignment = Alignment.Bottom,
+        Proportion = 0.28,
+        VisibleDockables = CreateList<IDockable>(),
+      };
+
+      AddDockable(_vertical, new ProportionalDockSplitter());
+      AddDockable(_vertical, _bottomDock);
+    }
+
+    if (_owner.ErrorList.Owner is null || tool == _owner.ErrorList)
+      AddDockable(_bottomDock, _owner.ErrorList);
+
+    if (_owner.Output.Owner is null || tool == _owner.Output)
+      AddDockable(_bottomDock, _owner.Output);
+
+    if (tool == _owner.FindResults || tool is BottomPanel)
+      AddDockable(_bottomDock, tool);
+
+    SetActiveDockable(tool);
+  }
+
+  /// <summary>Opens a project properties tab or focuses it in its current dock.</summary>
+  /// <param name="document">The properties document for the selected project.</param>
+  internal void ShowProperties(ProjectPropertiesDocument document)
+  {
+    if (document.Owner is null)
+      AddDockable(_documents, document);
+
+    SetActiveDockable(document);
+    if (document.Owner is IDock dock)
+      SetFocusedDockable(dock, document);
+
+    _owner.ActivateReadOnlyDocument(document);
+  }
+
+  /// <summary>Floats the search tool initially and reuses its chosen dock on subsequent invocations.</summary>
+  internal void ShowSearch()
+  {
+    var tool = _owner.Search;
+    if (RestoreToolDock(tool) == null)
+    {
+      AddDockable(_documents, tool);
+      FloatDockable(tool);
+
+      if (FindRoot(tool, _ => true)?.Window?.Host is HostWindow created)
+      {
+        created.Width = 520;
+        created.Height = 405;
+      }
+    }
+
+    SetActiveDockable(tool);
+    if (FindRoot(tool, _ => true)?.Window?.Host is HostWindow host)
+    {
+      if (!host.IsVisible)
+        host.Show();
+
+      host.Activate();
+    }
   }
 
   /// <summary>Opens the Welcome Page or activates its existing tab.</summary>
@@ -512,27 +621,30 @@ public sealed class EditorDockFactory : Factory
     }
   }
 
+  /// <summary>Creates the debugger's default dock for the initial layout or after its floating host closes.</summary>
+  /// <returns>An empty tool dock aligned to the right of the editor.</returns>
+  private ToolDock CreateDebuggerDock() => new()
+  {
+    Id = "DebuggerDock",
+    Alignment = Alignment.Right,
+    Proportion = 0.34,
+    VisibleDockables = CreateList<IDockable>(),
+  };
+
   /// <summary>Creates a floating window with the shell's editor, build, and debugging shortcuts.</summary>
   /// <returns>The configured host window.</returns>
   private HostWindow CreateHostWindow()
   {
     var window = new HostWindow();
+    FloatingWindowResize.Attach(window);
 
-    // Native floating windows have a separate input route from MainWindow.
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.NewFile, Command = _owner.CmdNew });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.OpenFile, Command = _owner.CmdOpen });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.Save, Command = _owner.CmdSave });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.SaveAs, Command = _owner.CmdSaveAs });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.SaveAll, Command = _owner.CmdSaveAll });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CloseDocument, Command = _owner.CmdCloseDocument });
+    // Dock can clear the host's Window reference before Avalonia raises Closed.
+    // otherwise risk not being able to relaunch the floating window
+    IRootDock? layout = null;
+    window.Opened += (_, _) => layout = window.Window?.Layout as IRootDock;
+    window.Closed += (_, _) => ReleaseWindowTools(layout);
 
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuild, Command = _owner.CmdBuild });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileRebuild, Command = _owner.CmdRebuild });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.CompileBuildAndRun, Command = _owner.CmdStart });
-
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStepOver, Command = _owner.CmdDebugStepOver });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugToggleBreakpoint, Command = _owner.CmdToggleBreakpoint });
-    window.KeyBindings.Add(new KeyBinding { Gesture = EditorKeyGestures.DebugStopDebugging, Command = _owner.CmdDebugStop });
+    KeyboardShortcuts.Attach(window, _owner);
 
     return window;
   }
@@ -566,5 +678,52 @@ public sealed class EditorDockFactory : Factory
         return page;
 
     return null;
+  }
+
+  /// <summary>Releases tools owned by a closed floating host, leaving documents and live docks intact.</summary>
+  /// <param name="root">The layout captured while the floating host was open.</param>
+  private void ReleaseWindowTools(IRootDock? root)
+  {
+    if (_applicationClosing || root == null || root == _owner.Layout)
+      return;
+
+    // Removing a tool changes its parent's collection, so snapshot the layout before detaching anything.
+    foreach (var item in new List<IDockable>(Descendants(root)))
+    {
+      if (item is not ITool tool || FindRoot(tool, _ => true) != root)
+        continue;
+
+      RemoveDockable(tool, false);
+      tool.Owner = null;
+      tool.OriginalOwner = null;
+      OnDockableHidden(tool);
+    }
+
+    if (root.HiddenDockables is { } hidden)
+      foreach (var item in new List<IDockable>(hidden))
+        if (item is ITool tool && tool.Owner == root)
+        {
+          hidden.Remove(tool);
+          tool.Owner = null;
+          tool.OriginalOwner = null;
+        }
+  }
+
+  /// <summary>Restores a tool hidden through its tab close command.</summary>
+  /// <param name="tool">The tool requested by the workbench.</param>
+  /// <returns>The dock containing the tool, or null when the caller must place it again.</returns>
+  private IDock? RestoreToolDock(IDockable tool)
+  {
+    if (tool.Owner is IRootDock root && root.HiddenDockables?.Contains(tool) == true)
+      RestoreDockable(tool);
+
+    return tool.Owner is IDock dock && dock.VisibleDockables?.Contains(tool) == true ? dock : null;
+  }
+
+  /// <summary>Hosts an add-in control in a dockable tool tab.</summary>
+  internal sealed class BottomPanel(Func<Avalonia.Controls.Control> create) : Tool
+  {
+    /// <summary>Creates a fresh control when the dock requests the panel content.</summary>
+    internal Avalonia.Controls.Control CreateView() => create();
   }
 }

@@ -2,9 +2,9 @@
 
 ![Zero IDE logo with Azure and Electric Violet badge](docs/images/zero-logo.png)
 
-[Zero IDE](https://github.com/SuessLabs/Zero.Ide) is an extensable IDE for the [Zero programming language](https://github.com/SuessLabs/ZeroCompiler). Featuring dockable windows, syntax highlighting, build/run/debug commands, and add-ins.
+[Zero IDE](https://github.com/SuessLabs/Zero.Ide) is an extensable IDE for the [Zero programming language](https://github.com/SuessLabs/Zero.Language). Featuring dockable windows, syntax highlighting, build/run/debug commands, and add-ins.
 
-The [Zero programming language and compiler project](https://github.com/SuessLabs/ZeroCompiler) (_AKA: Null Compiler_). **Zero** is a simple, fast, and efficient programming language for the x86-64 architecture.
+The [Zero programming language and compiler project](https://github.com/SuessLabs/Zero.Language) (_AKA: Null Compiler_). **Zero** is a simple, fast, and efficient programming language for the x86-64 architecture.
 
 ## Zero Language Suite
 
@@ -18,13 +18,17 @@ The [Zero programming language and compiler project](https://github.com/SuessLab
 
 Read the [Zero IDE documentation](https://suesslabs.github.io/Zero.Ide/) or browse
 its [Markdown source](docs/index.md). The
-[Zero Assembly Programmers Guide](https://suesslabs.github.io/ZeroCompiler/zasm/)
+[Zero Assembly Programmers Guide](https://suesslabs.github.io/Zero.Language/zasm/)
 covers the assembly language, compiler, and debugger.
 
 To publish the Jekyll site on GitHub Pages, select `master` and `/docs` under
 **Settings > Pages > Deploy from a branch**.
 
 ## Getting started
+
+To create a C# add-in without cloning the IDE, reference `Zero.Ide.Addin.Sdk`.
+It includes the public contracts and packaging tool. The [external add-in guide](docs/ide/external-addins.md)
+covers existing projects and the optional `Zero.Ide.Addin.Templates` starter projects.
 
 Install the .NET 10 SDK and PowerShell 7.2 or later, then run
 
@@ -38,7 +42,7 @@ dotnet run --project source/Zero.Ide/Zero.Ide.csproj
 
 Open `source/Zero.Ide.slnx` in Visual Studio. After pulling a dependency update, run `git submodule update --init --recursive`.
 
-The bundled Zero provider references the compiler and debugger through the pinned `libs/ZeroCompiler` submodule. Local overrides can set the MSBuild `ZeroCompilerSourceRoot` property to another compiler checkout's `source` directory.
+The bundled Zero provider references the compiler and debugger through the pinned `libs/Zero.Language` submodule. Local overrides can set the MSBuild `ZeroLangSourceRoot` property to another compiler checkout's `source` directory.
 
 See the [build guide](docs/ide/building.md) for configuration details.
 

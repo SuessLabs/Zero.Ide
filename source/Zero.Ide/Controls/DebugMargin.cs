@@ -7,7 +7,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
-using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Controls;
 
@@ -36,6 +36,9 @@ internal sealed class DebugMargin(Func<EditorViewModel?> getModel) : AbstractMar
     {
       int number = line.FirstDocumentLine.LineNumber;
       double y = line.VisualTop - view.VerticalOffset + line.TextLines[0].Height / 2;
+
+      if (model.HasBookmark(number))
+        context.FillRectangle(Brushes.DodgerBlue, new Rect(17, y - 5, 4, 10));
 
       if (model.HasBreakpoint(number))
       {

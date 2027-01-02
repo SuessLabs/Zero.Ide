@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageType>Template</PackageType>
+    <IsPackable>true</IsPackable>
+    <Description>Project templates for Zero IDE C# add-ins.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../docs/ide/external-addins.md" Pack="true" PackagePath="README.md" />
+    <None Include="templates/**/*" Pack="true" PackagePath="content/" />
+    <_Template Include="templates/**/*.addin.xml" />
+  </ItemGroup>
+
+  <!-- Pin generated projects to the release that produced the template. -->
+  <Target Name="PrepareAddinProjects" BeforeTargets="_GetPackageFiles">
+    <Copy SourceFiles="StarterAddin.csproj.in" DestinationFiles="$(IntermediateOutputPath)StarterAddin.csproj" />
+    <XmlPoke XmlInputPath="$(IntermediateOutputPath)StarterAddin.csproj" Query="/Project/ItemGroup/PackageReference/@Version" Value="$(PackageVersion)" />
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)StarterAddin.csproj" Pack="true" PackagePath="content/%(_Template.RecursiveDir)" />
+    </ItemGroup>
+  </Target>
+</Project>

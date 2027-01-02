@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Zero.Ide.ViewModels"
+             x:Class="Zero.Ide.Views.ErrorListView"
+             x:DataType="vm:ErrorListViewModel">
+  <Grid RowDefinitions="Auto,Auto,*">
+    <StackPanel Margin="8,0"
+                Orientation="Horizontal"
+                Spacing="16">
+      <CheckBox Content="Errors" IsChecked="{Binding Errors, Mode=TwoWay}" />
+      <CheckBox Content="Warnings" IsChecked="{Binding Warnings, Mode=TwoWay}" />
+      <CheckBox Content="Messages" IsChecked="{Binding Messages, Mode=TwoWay}" />
+    </StackPanel>
+
+    <Grid Grid.Row="1"
+          Margin="10,2,10,4"
+          ColumnDefinitions="92,76,3*,*,72">
+      <TextBlock Text="Severity" FontWeight="SemiBold" />
+      <TextBlock Text="Code"
+                 Grid.Column="1"
+                 FontWeight="SemiBold" />
+      <TextBlock Text="Description"
+                 Grid.Column="2"
+                 FontWeight="SemiBold" />
+      <TextBlock Text="File"
+                 Grid.Column="3"
+                 FontWeight="SemiBold" />
+      <TextBlock Text="Line"
+                 Grid.Column="4"
+                 FontWeight="SemiBold" />
+    </Grid>
+
+    <ListBox Grid.Row="2"
+             Background="Transparent"
+             ItemsSource="{Binding Rows}"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             SelectedItem="{Binding Selected, Mode=TwoWay}">
+      <ListBox.Styles>
+        <Style Selector="ListBoxItem">
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          <Setter Property="MinHeight" Value="24" />
+          <Setter Property="Padding" Value="10,2" />
+        </Style>
+      </ListBox.Styles>
+
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:DiagnosticRow">
+          <Grid Background="Transparent"
+                ColumnDefinitions="92,76,3*,*,72"
+                DoubleTapped="OnDoubleTappedAsync">
+            <TextBlock Text="{Binding Item.Severity}" />
+            <TextBlock Text="{Binding Item.Code}"
+                       Grid.Column="1"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Item.Message}"
+                       Grid.Column="2"
+                       MaxLines="1"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding Item.Message}" />
+            <TextBlock Text="{Binding FileName}"
+                       Grid.Column="3"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding Item.FilePath}" />
+            <TextBlock Text="{Binding Location}" Grid.Column="4" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <TextBlock Text="No matching diagnostics"
+               Grid.Row="2"
+               HorizontalAlignment="Center"
+               VerticalAlignment="Center"
+               IsVisible="{Binding !Rows.Length}"
+               Opacity="0.7" />
+  </Grid>
+</UserControl>

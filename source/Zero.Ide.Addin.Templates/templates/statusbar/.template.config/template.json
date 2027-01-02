@@ -1,0 +1,16 @@
+{
+  "author": "Xeno Innovations, Inc.",
+  "classifications": [
+    "Zero IDE",
+    "Add-in"
+  ],
+  "identity": "Zero.Ide.Addin.statusbar",
+  "name": "Zero IDE statusbar add-in",
+  "shortName": "zero-statusbar",
+  "sourceName": "StarterAddin",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}

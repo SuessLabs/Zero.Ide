@@ -7,6 +7,31 @@
 
 Right-click a project in Solution Explorer and choose **Project Properties**. Each project has one document tab. Dock it beside a source editor or float it while testing a build. Use the category tree on the left and drag the divider to resize it.
 
+### Automatic file discovery
+
+Solution Explorer discovers files and folders under each project file's directory. When another program creates, renames, moves or deletes an item, the tree updates automatically. Expand a folder to load its contents. On a filesystem that does not support change notifications, use **Refresh**.
+
+Live updates affect the tree only. Open editor drafts and project XML stay unchanged. If you move a startup file or an explicitly linked source outside the IDE, update its path in the project. Use **Refresh** after editing the project XML in another program.
+
+Projects sharing a directory discover the same files unless their exclusions differ. Empty folders, dotfiles, assets, `bin` and `obj` are visible by default. Registered project and solution manifests are workspace metadata. Directory links are displayed without following them recursively.
+
+Double-click the project and add an `ItemGroup` directly inside `Project` to hide items. Save the XML to refresh the tree.
+
+```xml
+<ItemGroup>
+  <Compile Remove="src\obsolete.zasm" />
+  <None Remove="bin\**;obj\**;**\*.tmp" />
+  <Content Remove="assets/private/**/*" />
+  <Folder Remove="scratch" />
+</ItemGroup>
+```
+
+* Paths are relative to the project. Either slash works. Separate patterns with `;` and write a literal semicolon as `%3B`.
+* Use `*` for any characters within a name, `?` for one character and `**` for zero or more directories. Removing a folder hides its descendants.
+* The IDE recognizes unconditional `Remove` attributes on `Compile`, `None`, `Content`, `EmbeddedResource`, `Folder` and `File`. All affect tree visibility regardless of extension. The IDE does not evaluate MSBuild imports, properties or conditions.
+* **Remove from Project** writes a `None Remove` rule for a local item and keeps it on disk. **Delete** removes the physical item. For a supported source, **Add Existing Files** can undo an exact file exclusion. Edit the XML to undo a folder or wildcard exclusion.
+* Keep `Entry` for Zero Assembly or `Startup` for NSIS. Discovery and visibility do not change the compiler entry point or compiler include paths. Existing `File` and `Folder` declarations still work. Use `<File Path="../shared/helpers.nsh" />` to link an external file.
+
 ### Saving with both tabs open
 
 Saving either tab refreshes the other tab when it has no unsaved changes. Saving XML for a loaded project also validates the manifest and updates Solution Explorer and the available build configurations. The properties tab keeps its selected page and configuration when they still exist.
@@ -50,7 +75,7 @@ Project debugging keeps the selected configuration and forces symbols for that i
   <Entry Path="main.zasm" Point="begin" />
   <IncludeDirectory Path="include" />
   <Configuration Name="Profile" DebugSymbols="true"
-    OutputName="Demo" OutputFolder="bin" Arguments="--trace"
+    OutputName="Demo" Arguments="--trace"
     WorkingDirectory="." Environment="MODE=trace&#xA;LOG=verbose" />
   <Package Title="Demo" Version="1.0" Authors="Example" />
   <Dependencies>ExampleLib 1.0</Dependencies>
@@ -60,7 +85,7 @@ Project debugging keeps the selected configuration and forces symbols for that i
 </Project>
 ```
 
-For a Windows executable this produces `.zeroide/Profile/main.zasm/bin/Demo.exe` beside the startup source. Output names and subfolders follow configuration naming rules. Clean targets the selected artifact and its associated files. Debug generates symbols by default. Release and new named configurations default to symbols off.
+Zero Assembly builds go to `bin/<Configuration>/` beside the startup source. This Windows example produces `bin/Profile/Demo.exe`. Output names follow configuration naming rules. Clean removes the selected artifact and its associated files. Debug generates symbols by default. Release and new named configurations default to symbols off.
 
 ### NSIS example (.nsisproj)
 

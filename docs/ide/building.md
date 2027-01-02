@@ -17,8 +17,12 @@ dotnet run --project source/Zero.Ide/Zero.Ide.csproj
 
 Open `source/Zero.Ide.slnx` to work on the IDE in Visual Studio. After pulling
 a submodule update, run `git submodule update --init --recursive`. To use
-another compiler checkout, set the MSBuild `ZeroCompilerSourceRoot` property
+another compiler checkout, set the MSBuild `ZeroLangSourceRoot` property
 to that checkout's `source` directory.
+
+The pinned compiler and debugger sources live in `libs/Zero.Language`. Reload
+an open solution after dependency-path changes so Visual Studio refreshes its
+project references and restore caches.
 
 When running the IDE during development, select your Zero CLI executable in
 **Tools > Options > Languages > Zero Compiler**.
@@ -28,6 +32,38 @@ When running the IDE during development, select your Zero CLI executable in
 `./publish.ps1 -Runtime win-x64` builds self-contained IDE and native CLI payloads
 and their Windows installers. `-StageOnly` creates payloads without installer tools.
 The portable release places `ide` and `bin` beside one another for automatic compiler discovery.
+
+Full publishing builds two packages in `publish/nuget`. Use
+`./publish.ps1 -NuGetOnly` to skip the installers and native tools. Upload
+`Zero.Ide.Addin.Sdk` first, followed by the matching optional
+`Zero.Ide.Addin.Templates` package. The scripts never push packages to NuGet.org.
+
+The [Packager project](../../source/Zero.Ide.Addin.Packager/Zero.Ide.Addin.Packager.csproj)
+builds the `Zero.Ide.Addin.Packager` executable. Its explicit `PackageId` keeps
+the public NuGet name `Zero.Ide.Addin.Sdk`. NuGet imports
+`build/Zero.Ide.Addin.Sdk.targets` by that name. The target invokes
+`tools/net10.0/Zero.Ide.Addin.Packager.dll` when a developer packs an add-in.
+
+The IDE and bundled add-ins reference the `Zero.Ide.Extensibility` project.
+The SDK ships its DLL and XML documentation under `lib/net10.0`.
+
+To build only the SDK package without clearing existing artifacts, run
+
+```powershell
+dotnet pack source/Zero.Ide.Addin.Packager/Zero.Ide.Addin.Packager.csproj -c Release -o publish/nuget
+```
+
+**Keep only disposable files in `output` and `publish`.** Scripts empty their
+destination folders before starting, including hidden files and subdirectories.
+Previous artifacts are removed even if the new build fails. Cleanup stops if
+a destination or any of its contents is a symbolic link or junction.
+
+| Command | Folders emptied |
+| --- | --- |
+| `./build.ps1` | `output` |
+| `./publish.ps1 -StageOnly` | `output` |
+| `./publish.ps1` | `output` and `publish` |
+| `./publish.ps1 -NuGetOnly` | `output` and `publish` |
 
 ## Choose a build configuration
 

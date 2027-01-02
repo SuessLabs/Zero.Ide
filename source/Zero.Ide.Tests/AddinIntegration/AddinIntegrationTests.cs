@@ -24,10 +24,19 @@ using Zero.Ide.Events;
 using Zero.Ide.Extensibility;
 using Zero.Ide.Extensibility.Commands;
 using Zero.Ide.Extensibility.Welcome;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Build;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Events;
+using Zero.Ide.Services.Execution;
+using Zero.Ide.Services.Workspace;
 using Zero.Ide.Templates;
 using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Dialogs;
+using Zero.Ide.ViewModels.Editor;
+using Zero.Ide.Views.Addins;
+using Zero.Ide.Views.Dialogs;
+using Zero.Ide.Views.Welcome;
 using Pomodoro = Zero.Ide.Addins.Pomodoro;
 
 namespace Zero.Ide.Tests.AddinIntegration;
@@ -38,31 +47,6 @@ namespace Zero.Ide.Tests.AddinIntegration;
 public class AddinIntegrationTests
 {
   public TestContext TestContext { get; set; }
-
-  /// <summary>Checks that the host discovers the sample provider through the SDK interface's full type name.</summary>
-  [TestMethod]
-  public void WelcomePageProviderUsesSdkTypePath()
-  {
-    using var fixture = new TemporaryDirectory();
-    var packages = Directory.CreateDirectory(Path.Combine(fixture.Path, "packages"));
-    var path = $"/Zero/Ide/TypeExtensions/{typeof(IWelcomePageProvider).FullName}";
-    Assert.AreEqual(AddinPath.IdeWelcomePageProviders, path);
-    File.WriteAllText(Path.Combine(packages.FullName, "Welcome.addin.xml"), $"""
-      <Addin id="Zero.Ide.Tests.Welcome" version="1.0">
-        <Dependencies>
-          <Addin id="Zero.Ide" version="1.0" />
-          <Addin id="Zero.Ide.Addins.Sample" version="1.0" />
-        </Dependencies>
-        <Extension path="{path}">
-          <Type id="Example.Welcome" class="Zero.Ide.Addins.Sample.WelcomePageProvider" />
-        </Extension>
-      </Addin>
-      """);
-
-    using var host = new AddinHost();
-    host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, packages.FullName);
-    Assert.AreEqual("Welcome Page overridden with the Sample Add-in", host.CreateWelcomePage()?.Heading);
-  }
 
   /// <summary>Loads the sample through the real registry and checks the rendered dock panel after a Lite.EventIPC notification.</summary>
   [TestMethod]
@@ -96,7 +80,7 @@ public class AddinIntegrationTests
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        var view = window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single();
+        var view = window.GetVisualDescendants().OfType<AddinTextPanelView>().Single();
         var panel = (AddinTextPanel)view.DataContext!;
         Assert.Contains("Build a source file", panel.Text);
 
@@ -105,7 +89,7 @@ public class AddinIntegrationTests
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        Assert.AreSame(panel, window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().DataContext);
+        Assert.AreSame(panel, window.GetVisualDescendants().OfType<AddinTextPanelView>().Single().DataContext);
 
         var updated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         ((INotifyPropertyChanged)panel).PropertyChanged += (_, args) =>
@@ -127,7 +111,7 @@ public class AddinIntegrationTests
 
         await updated.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Contains("Succeeded", ((SelectableTextBlock)window.GetVisualDescendants().OfType<Views.AddinTextPanelView>().Single().Content!).Text ?? string.Empty);
+        Assert.Contains("Succeeded", ((SelectableTextBlock)window.GetVisualDescendants().OfType<AddinTextPanelView>().Single().Content!).Text ?? string.Empty);
         Assert.Contains("Compiler output", panel.Text);
       }
       finally
@@ -227,7 +211,7 @@ public class AddinIntegrationTests
     await HeadlessTest.RunAsync(async () =>
     {
       var model = new NewFileDialogViewModel(host);
-      var window = new Views.NewFileDialogWindow { Content = new Views.NewFileDialogView { DataContext = model } };
+      var window = new NewFileDialogWindow { Content = new NewFileDialogView { DataContext = model } };
       IDialogResult? result = null;
       DialogUtilities.InitializeListener(model, (IDialogResult value) => result = value);
       try
@@ -283,9 +267,12 @@ public class AddinIntegrationTests
 
         Assert.AreEqual(path, added.Path);
         Assert.AreEqual(draft.Content, File.ReadAllText(path));
-        Assert.AreEqual(path, host.Workspaces.Load(target).StartupProject!.Files.Single());
+        Assert.Contains(path, host.Workspaces.Load(target).StartupProject!.Files);
         Assert.AreEqual(first, host.Workspaces.Load(solution).StartupProject!.Path);
-        Assert.IsEmpty(host.Workspaces.Load(first).StartupProject!.Files);
+
+        // Both manifests share this directory and discover the new source independently.
+        Assert.Contains(path, host.Workspaces.Load(first).StartupProject!.Files);
+        Assert.DoesNotContain("Utility.zasm", File.ReadAllText(target));
 
         var original = File.ReadAllText(target);
         await model.CmdCreate.Execute(null);
@@ -357,8 +344,9 @@ public class AddinIntegrationTests
       Assert.AreEqual(
         Path.Combine(plan.DirectoryPath, nested ? "My App" : "", "My App" + template.FileExtension),
         workspace.StartupProject.Path);
-      StringAssert.StartsWith(Encoding.UTF8.GetString(File.ReadAllBytes(path)), declaration);
-      StringAssert.StartsWith(Encoding.UTF8.GetString(File.ReadAllBytes(workspace.StartupProject.Path)), declaration);
+
+      Assert.StartsWith(declaration, Encoding.UTF8.GetString(File.ReadAllBytes(path)));
+      Assert.StartsWith(declaration, Encoding.UTF8.GetString(File.ReadAllBytes(workspace.StartupProject.Path)));
 
       var source = File.ReadAllText(workspace.StartupProject.EntryPath);
       if (nested)
@@ -374,8 +362,8 @@ public class AddinIntegrationTests
     await HeadlessTest.RunAsync(async () =>
     {
       var model = new NewProjectDialogViewModel(host) { Category = console.Category, Location = directory.Path };
-      var view = new Views.NewProjectDialogView { DataContext = model };
-      var window = new Views.NewProjectDialogWindow { Content = view };
+      var view = new NewProjectDialogView { DataContext = model };
+      var window = new NewProjectDialogWindow { Content = view };
 
       try
       {
@@ -413,6 +401,8 @@ public class AddinIntegrationTests
         DialogUtilities.InitializeListener(model, (IDialogResult value) => result = value);
         model.SolutionName = "My Solution";
         model.Nested = false;
+        model.UseGit = true;
+        model.AddIgnore = true;
         await model.CmdNext.Execute(null);
 
         Assert.IsNotNull(result, model.Error);
@@ -420,6 +410,12 @@ public class AddinIntegrationTests
 
         var solutionPath = result.Parameters.GetValue<string>(NewProjectDialogViewModel.SolutionPathKey);
         Assert.AreEqual(Path.Combine(directory.Path, "My Solution", "My Solution.zero"), solutionPath);
+
+        var solutionDirectory = Path.GetDirectoryName(solutionPath)!;
+        Assert.IsTrue(Directory.Exists(Path.Combine(solutionDirectory, ".git")));
+        Assert.AreSequenceEqual(
+          ["bin/", "obj/", ".zide/"],
+          File.ReadAllLines(Path.Combine(solutionDirectory, ".gitignore")));
 
         var workspace = host.Workspaces.Load(solutionPath);
         Assert.AreEqual(Path.Combine(directory.Path, "My Solution", "App.zasm"), workspace.StartupProject!.EntryPath);
@@ -543,51 +539,51 @@ public class AddinIntegrationTests
 
   [TestMethod]
   public async Task StatusBarSharesWindowCommandsAsync() => await HeadlessTest.RunAsync(() =>
-  {
-    using var events = new IdeEventService();
-    var dialogs = new Mock<IEditorDialogService>();
-    using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
-    var context = new AddinContext(shell, events);
-    var commands = context.Commands;
-    Assert.AreSame(shell.Commands, commands);
+        {
+          using var events = new IdeEventService();
+          var dialogs = new Mock<IEditorDialogService>();
+          using var shell = new MainWindowViewModel(new EditorViewModel(), dialogs.Object, events: events);
+          var context = new AddinContext(shell, events);
+          var commands = context.Commands;
+          Assert.AreSame(shell.Commands, commands);
 
-    Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.FileSave));
-    Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.DebugStart));
-    Assert.IsFalse(commands.Execute("Missing.Command"));
-    Assert.IsFalse(commands.CanExecute(IdeCommandId.DebugStop));
-    Assert.IsFalse(commands.Execute(IdeCommandId.DebugStop));
+          Assert.AreSame(shell.CmdSave, commands.Find(IdeCommandId.FileSave));
+          Assert.AreSame(shell.CmdStart, commands.Find(IdeCommandId.DebugStart));
+          Assert.IsFalse(commands.Execute("Missing.Command"));
+          Assert.IsFalse(commands.CanExecute(IdeCommandId.DebugStop));
+          Assert.IsFalse(commands.Execute(IdeCommandId.DebugStop));
 
-    var item = new OptionsButton();
-    AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarRight, context);
-    Assert.AreSame(shell.CmdOptions, item.Command);
-    item.Activate();
-    dialogs.Verify(d => d.ShowOptionsAsync(), Times.Once);
+          var item = new OptionsButton();
+          AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarRight, context);
+          Assert.AreSame(shell.CmdOptions, item.Command);
+          item.Activate();
+          dialogs.Verify(d => d.ShowOptionsAsync(), Times.Once);
 
-    var duplicate = new AddinCommand(IdeCommandId.ToolsOptions, "Duplicate", _ => Assert.Fail());
-    Assert.IsNull(shell.Commands.Register(duplicate, context));
-    Assert.IsTrue(commands.Execute(IdeCommandId.ToolsOptions));
-    dialogs.Verify(d => d.ShowOptionsAsync(), Times.Exactly(2));
-  });
+          var duplicate = new AddinCommand(IdeCommandId.ToolsOptions, "Duplicate", _ => Assert.Fail());
+          Assert.IsNull(shell.Commands.Register(duplicate, context));
+          Assert.IsTrue(commands.Execute(IdeCommandId.ToolsOptions));
+          dialogs.Verify(d => d.ShowOptionsAsync(), Times.Exactly(2));
+        });
 
   [TestMethod]
   public async Task StatusBarSuppliesContextAndLeavesActivationToTheItemAsync() => await HeadlessTest.RunAsync(() =>
-  {
-    var context = new Mock<IIdeExtensionContext>();
-    var item = new PanelButton();
-    AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarLeft, context.Object);
+        {
+          var context = new Mock<IIdeExtensionContext>();
+          var item = new PanelButton();
+          AddinHost.ConfigureStatusBarItem(item, AddinPath.IdeStatusBarLeft, context.Object);
 
-    Assert.AreSame(item, item.ContextMenu!.PlacementTarget);
-    Assert.AreEqual(PlacementMode.TopEdgeAlignedLeft, item.ContextMenu.Placement);
+          Assert.AreSame(item, item.ContextMenu!.PlacementTarget);
+          Assert.AreEqual(PlacementMode.TopEdgeAlignedLeft, item.ContextMenu.Placement);
 
-    context.VerifyNoOtherCalls();
-    item.Activate();
-    context.Verify(c => c.ShowTextPanel("Test.Output", "Output"), Times.Once);
-    Assert.IsFalse(item.ContextMenu.IsOpen);
+          context.VerifyNoOtherCalls();
+          item.Activate();
+          context.Verify(c => c.ShowTextPanel("Test.Output", "Output"), Times.Once);
+          Assert.IsFalse(item.ContextMenu.IsOpen);
 
-    var plain = new Button();
-    AddinHost.ConfigureStatusBarItem(plain, AddinPath.IdeStatusBarRight, null);
-    Assert.IsNull(plain.ContextMenu);
-  });
+          var plain = new Button();
+          AddinHost.ConfigureStatusBarItem(plain, AddinPath.IdeStatusBarRight, null);
+          Assert.IsNull(plain.ContextMenu);
+        });
 
   [TestMethod]
   [DataRow(true, "Welcome to Zero IDE")]
@@ -635,7 +631,7 @@ public class AddinIntegrationTests
 
         // Test the welcome page menu item and its contents,
         var menu = window.FindControl<MenuItem>("WelcomePageMenuItem")!;
-        Assert.AreEqual(useAddin, window.GetVisualDescendants().OfType<Views.WelcomePageView>().Any());
+        Assert.AreEqual(useAddin, window.GetVisualDescendants().OfType<WelcomePageView>().Any());
 
         if (useAddin)
           Assert.IsEmpty(shell.Documents);
@@ -644,7 +640,7 @@ public class AddinIntegrationTests
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
-        var view = window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
+        var view = window.GetVisualDescendants().OfType<WelcomePageView>().Single();
         Assert.Contains(block => block.Text == heading, view.GetVisualDescendants().OfType<TextBlock>());
         Assert.Contains(block => block.Text == "No news is good news...", view.GetVisualDescendants().OfType<TextBlock>());
 
@@ -676,17 +672,17 @@ public class AddinIntegrationTests
         dialogs.Verify(d => d.ShowNewProjectAsync(), Times.Once);
         Assert.AreEqual(solutionPath, shell.SolutionExplorer.Roots[0].Path);
 
-        async Task<Views.WelcomePageView> CloseAndReturnToWelcomeAsync()
+        async Task<WelcomePageView> CloseAndReturnToWelcomeAsync()
         {
           Dispatcher.UIThread.RunJobs();
           window.UpdateLayout();
-          Assert.IsEmpty(window.GetVisualDescendants().OfType<Views.WelcomePageView>());
+          Assert.IsEmpty(window.GetVisualDescendants().OfType<WelcomePageView>());
           Assert.IsTrue(shell.CmdCloseSolution.CanExecute());
 
           await RunCommandAsync(shell.CmdCloseSolution.Execute);
           Dispatcher.UIThread.RunJobs();
           window.UpdateLayout();
-          return window.GetVisualDescendants().OfType<Views.WelcomePageView>().Single();
+          return window.GetVisualDescendants().OfType<WelcomePageView>().Single();
         }
 
         view = await CloseAndReturnToWelcomeAsync();
@@ -732,7 +728,7 @@ public class AddinIntegrationTests
         shell.CmdCloseDocument.Execute();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
-        Assert.IsEmpty(window.GetVisualDescendants().OfType<Views.WelcomePageView>());
+        Assert.IsEmpty(window.GetVisualDescendants().OfType<WelcomePageView>());
         Assert.IsNotNull(shell.ActiveDocument);
       }
       finally
@@ -755,6 +751,31 @@ public class AddinIntegrationTests
 
     static IStorageFile StorageFile(string path) =>
       Mock.Of<IStorageFile>(file => file.Path == new Uri(path) && file.Name == Path.GetFileName(path));
+  }
+
+  /// <summary>Checks that the host discovers the sample provider through the SDK interface's full type name.</summary>
+  [TestMethod]
+  public void WelcomePageProviderUsesSdkTypePath()
+  {
+    using var fixture = new TemporaryDirectory();
+    var packages = Directory.CreateDirectory(Path.Combine(fixture.Path, "packages"));
+    var path = $"/Zero/Ide/TypeExtensions/{typeof(IWelcomePageProvider).FullName}";
+    Assert.AreEqual(AddinPath.IdeWelcomePageProviders, path);
+    File.WriteAllText(Path.Combine(packages.FullName, "Welcome.addin.xml"), $"""
+      <Addin id="Zero.Ide.Tests.Welcome" version="1.0">
+        <Dependencies>
+          <Addin id="Zero.Ide" version="1.0" />
+          <Addin id="Zero.Ide.Addins.Sample" version="1.0" />
+        </Dependencies>
+        <Extension path="{path}">
+          <Type id="Example.Welcome" class="Zero.Ide.Addins.Sample.WelcomePageProvider" />
+        </Extension>
+      </Addin>
+      """);
+
+    using var host = new AddinHost();
+    host.Discover(Path.Combine(fixture.Path, "registry"), AppContext.BaseDirectory, packages.FullName);
+    Assert.AreEqual("Welcome Page overridden with the Sample Add-in", host.CreateWelcomePage()?.Heading);
   }
 
   private sealed class OptionsButton : Button, IIdeContextAware

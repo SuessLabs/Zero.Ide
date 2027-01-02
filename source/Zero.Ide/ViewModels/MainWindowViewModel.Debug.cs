@@ -13,9 +13,13 @@ using Prism.Commands;
 using Zero.Dbg;
 using Zero.Dbg.WinPe;
 using Zero.Ide.Events;
+using Zero.Ide.ViewModels.Debugging;
+using Zero.Ide.ViewModels.Editor;
+using static Zero.Ide.Services.Workspace.ProjectWorkspaceLoader;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Controls debugger sessions, maps breakpoints to executable lines and follows the paused instruction in the editor.</summary>
 public partial class MainWindowViewModel
 {
   private readonly IDisposable? _debugStateSubscription;
@@ -25,27 +29,39 @@ public partial class MainWindowViewModel
   private DebugSnapshot _debugSnapshot = new(DebugState.Idle, "Ready");
   private string? _debugToolbarStatus;
   private bool _disposed;
+
+  /// <summary>Gets the command that starts or resumes debugging.</summary>
   public DelegateCommand CmdDebugContinue { get; private set; } = null!;
+
+  /// <summary>Gets the command that starts, pauses or resumes the debugger.</summary>
   public DelegateCommand CmdDebugPlayPause { get; private set; } = null!;
+
+  /// <summary>Gets the command that steps over the current instruction.</summary>
   public DelegateCommand CmdDebugStepOver { get; private set; } = null!;
+
+  /// <summary>Gets the command that ends the debug session.</summary>
   public DelegateCommand CmdDebugStop { get; private set; } = null!;
+
+  /// <summary>Gets the command that toggles a breakpoint at the caret.</summary>
   public DelegateCommand CmdToggleBreakpoint { get; private set; } = null!;
 
+  /// <summary>Gets the state displayed in the debugger pane.</summary>
   public DebuggerViewModel Debugger { get; } = new();
 
+  /// <summary>Gets the toolbar glyph for the current debug action.</summary>
   public Geometry DebugPlayIcon => Geometry.Parse(IsDebugRunning
     ? "M6,3 L10,3 10,21 6,21 Z M14,3 L18,3 18,21 14,21 Z"
     : "M7,3 L21,12 7,21 Z");
 
+  /// <summary>Gets the caption for the current debug action.</summary>
   public string DebugPlayLabel => IsDebugRunning ? "Pause debugging" :
-    IsDebugging
-    ? "Continue debugging (F5)"
-    : (RunProjectOnF5
-      ? "Start debugging"
-      : "Start debugging (F5)");
+    (IsDebugging ? "Continue debugging" : "Start debugging") +
+    (DebugContinueGesture is { } gesture ? $" ({gesture})" : "");
 
+  /// <summary>Gets whether a debug session is starting, running or paused.</summary>
   public bool IsDebugging => _debugSnapshot.State is DebugState.Starting or DebugState.Running or DebugState.Paused;
 
+  /// <summary>Gets whether the target is executing under the debugger.</summary>
   public bool IsDebugRunning => _debugSnapshot.State == DebugState.Running;
 
   /// <summary>Detaches the shell's event-bus and debugger notifications when its window closes.</summary>
@@ -55,15 +71,22 @@ public partial class MainWindowViewModel
       return;
 
     _disposed = true;
+    _settings?.SettingsChanged -= OnSettingsChanged;
+    _checkpointTimer?.Stop();
+    _sessions?.Dispose();
+    Search.Stop();
+    SolutionExplorer.StopMonitoring();
+
     _debugStateSubscription?.Dispose();
     _buildStatusSubscription?.Dispose();
+    _diagnosticsSubscription?.Dispose();
     _programStateSubscription?.Dispose();
     _debugSession?.Changed -= OnDebuggerChangedAsync;
   }
 
-  private static bool SameSource(string left, string right) =>
-      string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-
+  /// <summary>Maps executable source lines to the editor breakpoint margin.</summary>
+  /// <param name="editor">The editor whose document state is used.</param>
+  /// <param name="path">The path to inspect.</param>
   private void BindExecutableLines(EditorViewModel editor, string? path)
   {
     var lines = new HashSet<int>();
@@ -76,6 +99,8 @@ public partial class MainWindowViewModel
     editor.SetExecutableLines(lines);
   }
 
+  /// <summary>Collects source breakpoints from open editors.</summary>
+  /// <returns>The breakpoints to send to the debugger.</returns>
   private List<SourceBreakpoint> CollectBreakpoints()
   {
     var result = new List<SourceBreakpoint>();
@@ -94,6 +119,10 @@ public partial class MainWindowViewModel
     return result;
   }
 
+  /// <summary>Creates a debugger command with a state-dependent availability check.</summary>
+  /// <param name="action">The asynchronous debugger operation.</param>
+  /// <param name="canExecute">The predicate that determines command availability.</param>
+  /// <returns>A command that observes the supplied execution predicate.</returns>
   private DelegateCommand DebugCommand(Func<Task> action, Func<bool> canExecute) => new DelegateCommand(
     async () =>
     {
@@ -119,6 +148,8 @@ public partial class MainWindowViewModel
     .ObservesProperty(() => IsBusy)
     .ObservesProperty(() => IsDebugging);
 
+  /// <summary>Starts a debugging session or resumes a paused target.</summary>
+  /// <returns>A task that completes when the debugger handles the start or resume request.</returns>
   private async Task DebugContinueAsync()
   {
     if (_debugSnapshot.State == DebugState.Paused)
@@ -132,6 +163,9 @@ public partial class MainWindowViewModel
     }
   }
 
+  /// <summary>Looks up an open editor by source path.</summary>
+  /// <param name="path">The path to inspect.</param>
+  /// <returns>The matching editor tab, or null if the source is not open.</returns>
   private Docking.EditorDocument? FindSourceDocument(string path)
   {
     foreach (var document in Documents)
@@ -141,6 +175,8 @@ public partial class MainWindowViewModel
     return null;
   }
 
+  /// <summary>Connects the debug session and initializes its commands.</summary>
+  /// <param name="session">The debugger session to connect.</param>
   private void InitializeDebugger(IDebugSession? session)
   {
     _debugSession = session;
@@ -186,6 +222,10 @@ public partial class MainWindowViewModel
       .ObservesProperty(() => HasActiveDocument);
   }
 
+  /// <summary>Starts the debugger with the executable and source mapping.</summary>
+  /// <param name="executable">The compiled program to debug.</param>
+  /// <param name="sourcePath">The source file for the program.</param>
+  /// <returns>A task that completes when the debug launch request finishes.</returns>
   private async Task LaunchDebuggerAsync(string executable, string sourcePath)
   {
     var mapPath = executable + DebugMap.Extension;
@@ -227,6 +267,9 @@ public partial class MainWindowViewModel
     }
   }
 
+  /// <summary>Synchronizes the editor and debugger pane with a session update.</summary>
+  /// <param name="sender">The event source.</param>
+  /// <param name="snapshot">The latest debugger state.</param>
   private async void OnDebuggerChangedAsync(object? sender, DebugSnapshot snapshot)
   {
     _debugSnapshot = snapshot;
@@ -328,6 +371,9 @@ public partial class MainWindowViewModel
     });
   }
 
+  /// <summary>Reevaluates debugger state when editor properties change.</summary>
+  /// <param name="sender">The event source.</param>
+  /// <param name="e">The property changed event data.</param>
   private void OnEditorDebugPropertyChanged(object? sender, PropertyChangedEventArgs e)
   {
     if (e.PropertyName == nameof(EditorViewModel.BreakpointRevision) && IsDebugging)

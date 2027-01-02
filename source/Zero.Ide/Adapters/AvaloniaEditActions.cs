@@ -7,7 +7,7 @@ using Avalonia;
 using Avalonia.Input;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Editor;
 
 namespace Zero.Ide.Adapters;
 
@@ -35,6 +35,7 @@ internal sealed class AvaloniaEditActions : IEditorActions, IDisposable
   public bool CanRedo => _editor.IsEffectivelyEnabled && !_editor.IsReadOnly && _editor.CanRedo;
   public bool CanSearch => _editor.IsEffectivelyEnabled;
   public bool CanUndo => _editor.IsEffectivelyEnabled && !_editor.IsReadOnly && _editor.CanUndo;
+  public (int Start, int Length) Selection => (_editor.SelectionStart, _editor.SelectionLength);
 
   public void Copy() => _editor.Copy();
 

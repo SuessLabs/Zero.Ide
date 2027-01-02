@@ -20,15 +20,20 @@ using Moq;
 using Prism.Dialogs;
 using Zero.Ide.Addins;
 using Zero.Ide.Addins.Git;
+using Zero.Ide.Controls;
+using Zero.Ide.Core.Services;
+using Zero.Ide.Docking;
 using Zero.Ide.Extensibility.Editor;
 using Zero.Ide.Extensibility.Workbench;
 using Zero.Ide.Models;
-using Zero.Ide.ViewModels.Options;
-using Zero.Ide.Controls;
-using Zero.Ide.Docking;
-using Zero.Ide.Services;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Events;
 using Zero.Ide.Tests.Helpers;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Editor;
+using Zero.Ide.ViewModels.Options;
+using Zero.Ide.Views.Addins;
+using Zero.Ide.Views.Editor;
 
 namespace Zero.Ide.Tests.AddinIntegration;
 
@@ -103,7 +108,7 @@ public class GitAddinTests
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        var view = window.GetVisualDescendants().OfType<Views.AddinTreePanelView>().Single();
+        var view = window.GetVisualDescendants().OfType<AddinTreePanelView>().Single();
         var panel = (AddinTreePanel)view.DataContext!;
         Assert.IsNotNull(panel);
         Assert.Contains("Open a workspace folder", panel.Text);
@@ -297,7 +302,7 @@ public class GitAddinTests
     {
       using var model = new EditorViewModel { LocalFilePath = newPath };
       model.Load("ret", "new file.zasm");
-      var editor = new Views.EditorView(host) { DataContext = model };
+      var editor = new EditorView(host) { DataContext = model };
       var window = new Window { Content = editor, Width = 600, Height = 350 };
 
       try
@@ -632,7 +637,7 @@ public class GitAddinTests
     {
       window.UpdateLayout();
       if (window.GetVisualDescendants()
-                .OfType<Views.AddinDiffView>()
+                .OfType<AddinDiffView>()
                 .FirstOrDefault(view => view.IsEffectivelyVisible)?.DataContext is AddinDiffDocument diff && diff.Diff.LeftTitle == leftTitle)
         return diff;
 

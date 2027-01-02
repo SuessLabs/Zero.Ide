@@ -15,9 +15,12 @@ using Moq;
 using Prism.Commands;
 using Prism.Container.DryIoc;
 using Prism.Ioc;
-using Zero.Ide.Models;
-using Zero.Ide.Services;
+using Zero.Ide.Core.Models;
+using Zero.Ide.Core.Services;
+using Zero.Ide.Services.Dialogs;
+using Zero.Ide.Services.Updates;
 using Zero.Ide.ViewModels;
+using Zero.Ide.ViewModels.Editor;
 
 namespace Zero.Ide.Tests;
 

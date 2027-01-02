@@ -18,5 +18,5 @@ Windows x86 programs on Windows x64.
 * [Execution diagrams](ide/ide-execution.md) show what happens when you build, run, or start debugging.
 * [Design principles](ide/design.md) cover control layout, the icon library, and colors.
 
-See the [Zero Compiler documentation](https://suesslabs.github.io/ZeroCompiler/)
+See the [Zero Compiler documentation](https://suesslabs.github.io/Zero.Language/)
 for the language reference, assembly tutorials, and command-line compiler.

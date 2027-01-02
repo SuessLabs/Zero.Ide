@@ -9,8 +9,8 @@ using Zero.Ide.Extensibility.Projects;
 
 namespace Zero.Ide.Addins.NsisLanguage;
 
-/// <summary>Registers installer projects and selects the configured NSIS compiler and installer runner.</summary>
-public sealed class NsisProjectBinding : IProjectBinding
+/// <summary>Registers NSIS scripts and headers, reads the installer startup script and selects the installer runner.</summary>
+public sealed partial class NsisProjectBinding : IProjectBinding, ISymbolProvider
 {
   /// <summary>Installer language source.</summary>
   public const string Assembler = ".nsl";

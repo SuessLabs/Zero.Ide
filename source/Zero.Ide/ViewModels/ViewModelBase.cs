@@ -5,6 +5,7 @@ using Prism.Mvvm;
 
 namespace Zero.Ide.ViewModels;
 
+/// <summary>Provides observable property support for IDE view models.</summary>
 public abstract class ViewModelBase : BindableBase
 {
 }

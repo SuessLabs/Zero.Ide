@@ -8,11 +8,11 @@ using System.IO;
 using System.Xml.Linq;
 using Avalonia.Controls;
 using Dock.Model.Mvvm.Controls;
-using Prism.Commands;
 using Zero.Ide.Extensibility.Build;
 using Zero.Ide.Extensibility.Dialogs;
-using Zero.Ide.Services;
-using Zero.Ide.ViewModels;
+using Zero.Ide.ProjectProperties.Pages;
+using Zero.Ide.Services.Workspace;
+using Zero.Ide.ViewModels.ProjectProperties;
 
 namespace Zero.Ide.Docking;
 
@@ -37,7 +37,6 @@ internal sealed class ProjectPropertiesDocument : Document
   private XElement _baseline;
   private string _configuration = "";
   private string _error = "";
-  private string _newName = "";
   private PropertyNode? _selected;
 
   /// <summary>Loads the project and initializes its settings pages and configuration commands.</summary>
@@ -47,26 +46,26 @@ internal sealed class ProjectPropertiesDocument : Document
   internal ProjectPropertiesDocument(ProjectWorkspaceLoader loader, string path, string configuration)
   {
     _loader = loader;
+
     ProjectPath = path;
     Title = Path.GetFileName(path) + " • Properties";
     Id = "Properties:" + path;
     CanFloat = true;
     CanClose = true;
     CanPin = false;
+
     _baseline = ProjectWorkspaceLoader.ReadProjectRoot(path);
 
     var project = loader.ReadProject(path, _baseline);
 
-    AddConfiguration = new DelegateCommand(Add);
-    RemoveConfiguration = new DelegateCommand(Remove, () => !BuildConstants.IsSupportedConfiguration(Configuration));
-
+    ConfigurationEditor = new BuildConfigurationsViewModel(this);
     InitializePages(project, configuration);
   }
 
-  public DelegateCommand AddConfiguration { get; }
-
+  /// <summary>Gets the visible categories for the selected configuration.</summary>
   public List<PropertyNode> Categories { get; private set; } = [];
 
+  /// <summary>Gets or sets the configuration shared by the toolbar and the configuration list.</summary>
   public string Configuration
   {
     get => _configuration;
@@ -76,26 +75,31 @@ internal sealed class ProjectPropertiesDocument : Document
         return;
 
       RefreshTree();
-      RemoveConfiguration.RaiseCanExecuteChanged();
     }
   }
 
+  /// <summary>Gets the commands and pending name for the configuration editor.</summary>
+  public BuildConfigurationsViewModel ConfigurationEditor { get; }
+
+  /// <summary>Gets the available configuration names in display order.</summary>
   public ObservableCollection<string> Configurations { get; } = [];
 
+  /// <summary>Gets the control for the selected page.</summary>
   public UserControl? CurrentView => Current?.View;
 
+  /// <summary>Gets the most recent validation or save error.</summary>
   public string Error { get => _error; private set => SetProperty(ref _error, value); }
 
+  /// <summary>Gets the page heading, qualifying General with its category.</summary>
   public string Heading => Current?.Page is { Title: "General" } page ? $"{page.Category} › General" : Current?.Title ?? "";
 
-  public string NewName { get => _newName; set => SetProperty(ref _newName, value); }
-
+  /// <summary>Gets the path to the project manifest.</summary>
   public string ProjectPath { get; }
 
-  public DelegateCommand RemoveConfiguration { get; }
-
+  /// <summary>Gets the label describing which configurations the page edits.</summary>
   public string Scope => Current?.Page?.IsConfigurationSpecific == true ? Configuration : "All configurations";
 
+  /// <summary>Gets or sets the selected tree item.</summary>
   public PropertyNode? Selected
   {
     get => _selected;
@@ -110,6 +114,7 @@ internal sealed class ProjectPropertiesDocument : Document
     }
   }
 
+  /// <summary>Gets the selected page or the first page of the selected category.</summary>
   private PropertyNode? Current => Selected?.Children.Count > 0 ? Selected.Children[0] : Selected;
 
   /// <summary>Recreates clean page models from a saved XML editor snapshot.</summary>
@@ -130,6 +135,20 @@ internal sealed class ProjectPropertiesDocument : Document
     Error = string.Empty;
 
     InitializePages(project, configuration);
+  }
+
+  /// <summary>Removes the selected custom configuration and returns the selection to Debug.</summary>
+  internal void RemoveConfiguration()
+  {
+    var name = Configuration;
+    if (BuildConstants.IsSupportedConfiguration(name))
+      return;
+
+    Configuration = BuildConstants.DebugConfiguration;
+    _specific.Remove(name);
+    Configurations.Remove(name);
+    IsModified = true;
+    Error = "";
   }
 
   /// <summary>Validates all pages before applying their changes to a project draft and saving it.</summary>
@@ -183,6 +202,25 @@ internal sealed class ProjectPropertiesDocument : Document
     return project;
   }
 
+  /// <summary>Validates the proposed name and selects the new configuration if accepted.</summary>
+  /// <param name="name">The trimmed configuration name.</param>
+  /// <returns>True if the configuration was added to the draft.</returns>
+  internal bool TryAddConfiguration(string name)
+  {
+    if (!BuildConstants.IsValidName(name) || new HashSet<string>(Configurations, StringComparer.OrdinalIgnoreCase).Contains(name))
+    {
+      Error = "Choose a unique name of up to 64 letters, digits, hyphens or underscores, starting with a letter or digit.";
+      return false;
+    }
+
+    LoadPages(name);
+    Configurations.Add(name);
+    Configuration = name;
+    Error = "";
+    IsModified = true;
+    return true;
+  }
+
   /// <summary>Adds a configuration declaration only when it is missing from the draft.</summary>
   /// <param name="draft">The project XML root to update.</param>
   /// <param name="name">The configuration name to ensure.</param>
@@ -201,30 +239,15 @@ internal sealed class ProjectPropertiesDocument : Document
   private static XElement WithoutMembership(XElement root)
   {
     var copy = new XElement(root);
+    foreach (var item in new List<XElement>(ProjectItems.Removals(copy)))
+      ProjectItems.RemoveRule(item);
+
     foreach (var node in new List<XNode>(copy.Nodes()))
       if (node is XElement item && (item.Name == "File" || item.Name == "Folder") ||
           node is XText text && string.IsNullOrWhiteSpace(text.Value))
         node.Remove();
 
     return copy;
-  }
-
-  /// <summary>Validates the proposed name and selects the new configuration if accepted.</summary>
-  private void Add()
-  {
-    var name = NewName.Trim();
-    if (!BuildConstants.IsValidName(name) || new HashSet<string>(Configurations, StringComparer.OrdinalIgnoreCase).Contains(name))
-    {
-      Error = "Choose a unique name of up to 64 letters, digits, hyphens or underscores, starting with a letter or digit.";
-      return;
-    }
-
-    LoadPages(name);
-    Configurations.Add(name);
-    Configuration = name;
-    NewName = "";
-    Error = "";
-    IsModified = true;
   }
 
   /// <summary>Copies the last saved project and includes configurations added in the tab.</summary>
@@ -261,9 +284,15 @@ internal sealed class ProjectPropertiesDocument : Document
   {
     var pages = new List<IProjectPropertiesPageProvider>();
     if (name is null)
-      pages.AddRange([new PackagePage(), new PackagesPage(), new FormattingPage(), new HeaderPage(), new ConfigurationsPage(this)]);
+      pages.AddRange([
+        new PackageMetadataPage(), new DependenciesPage(), new CodeFormattingPage(),
+        new StandardHeaderPage(), new BuildConfigurationsPage(ConfigurationEditor)
+      ]);
     else
-      pages.Add(new RunPropertiesPage());
+    {
+      var binding = _loader.Bindings.Project(Path.GetExtension(ProjectPath));
+      pages.Add(new RunSettingsPage(binding?.RunsInstaller == true));
+    }
 
     pages.AddRange(_loader.Addins.GetProjectPropertiesPages());
     var nodes = name is null ? _common : [];
@@ -295,6 +324,8 @@ internal sealed class ProjectPropertiesDocument : Document
     var previous = Current?.Page;
     var categories = new List<PropertyNode>();
     var lookup = new Dictionary<string, PropertyNode>();
+
+    // TODO: Make categories as constants
     foreach (var name in new[] { "Application", "Build", "Packages", "Source Code", "Debug" })
       lookup.Add(name, new PropertyNode(name));
 
@@ -305,8 +336,7 @@ internal sealed class ProjectPropertiesDocument : Document
     foreach (var node in _specific[Configuration])
       Insert(node);
 
-    /// <summary>Groups a page by category and checks whether it matches the previous selection.</summary>
-    /// <param name="node">The page node to place in the tree.</param>
+    // Group each page by category and restore the previous selection when possible.
     void Insert(PropertyNode node)
     {
       var page = node.Page!;
@@ -331,19 +361,5 @@ internal sealed class ProjectPropertiesDocument : Document
 
     Selected = selection ?? categories[0].Children[0];
     OnPropertyChanged(nameof(Scope));
-  }
-
-  /// <summary>Removes the selected custom configuration and returns the selection to Debug.</summary>
-  private void Remove()
-  {
-    var name = Configuration;
-    if (BuildConstants.IsSupportedConfiguration(name))
-      return;
-
-    Configuration = BuildConstants.DebugConfiguration;
-    _specific.Remove(name);
-    Configurations.Remove(name);
-    IsModified = true;
-    Error = "";
   }
 }

@@ -19,6 +19,8 @@ public sealed class AddinOptionsViewModel : ViewModelBase
 {
   private readonly IOptionsPageProvider _provider;
 
+  /// <summary>Builds editable fields and the reset command from the add-in provider.</summary>
+  /// <param name="provider">The add-in that supplies the page fields and defaults.</param>
   internal AddinOptionsViewModel(IOptionsPageProvider provider)
   {
     _provider = provider;
@@ -37,6 +39,7 @@ public sealed class AddinOptionsViewModel : ViewModelBase
     });
   }
 
+  /// <summary>Gets whether the provider supplies a reset action caption.</summary>
   public bool CanReset => !string.IsNullOrWhiteSpace(ResetCaption);
 
   /// <summary>Gets the command that resets values to their default state.</summary>
@@ -86,29 +89,4 @@ public sealed class AddinOptionsViewModel : ViewModelBase
   /// <returns>An error message if validation fails; otherwise, <see langword="null"/>.</returns>
   internal string? Validate(IReadOnlyDictionary<string, string> values) =>
     _provider.Validate(values);
-}
-
-public sealed class AddinOptionField(IdeOption definition) : ViewModelBase
-{
-  private string _value = string.Empty;
-
-  public bool CanBrowse => Definition.BrowseFolder || Definition.FilePatterns is not null;
-
-  public IdeOption Definition { get; } = definition;
-
-  public bool IsChecked
-  {
-    get => bool.TryParse(Value, out var selected) && selected;
-    set => Value = value ? "true" : "false";
-  }
-
-  public string Value
-  {
-    get => _value;
-    set
-    {
-      if (SetProperty(ref _value, value ?? string.Empty))
-        RaisePropertyChanged(nameof(IsChecked));
-    }
-  }
 }

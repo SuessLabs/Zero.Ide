@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04]
+        os: [windows-2025, ubuntu-26.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -40,6 +40,12 @@ jobs:
 
       - name: Install .NET 10 SDK
         run: ./.github/scripts/install-dotnet.ps1
+
+      - name: Test artifact cleanup
+        run: ./.github/scripts/test-artifact-cleanup.ps1
+
+      - name: Verify Zero.Ide.Addin.Packager produces the SDK and test templates
+        run: ./.github/scripts/test-addin-sdk.ps1
 
       - name: Build IDE
         run: ./build.ps1

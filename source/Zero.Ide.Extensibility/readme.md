@@ -1,12 +1,14 @@
 # Zero.Ide.Extensibility
 
-`Zero.Ide.Extensibility` is the public SDK for developing Zero IDE add-ins. It defines how the IDE and independently compiled add-ins exchange data, request services, and contribute features. An add-in author should be able to implement an extension using the SDK without referencing `Zero.Ide.dll` or accessing the IDE's internal view models.
+`Zero.Ide.Extensibility` is the shared C# contracts project for Zero IDE and its add-ins. It defines how the IDE and independently compiled add-ins exchange data, request services, and contribute features. External developers get the assembly and XML documentation through `Zero.Ide.Addin.Sdk`.
 
-The IDE and add-ins both reference the SDK. The SDK has no project reference to the IDE, Lite.Addins, or a language add-in. It references Avalonia because some public APIs, such as `IPropertiesPage.CreatePage()`, expose Avalonia controls.
+The IDE and bundled add-ins reference this project directly. It has no project reference to the IDE, Lite.Addins, or a language add-in. It references Avalonia because some public APIs, such as `IPropertiesPage.CreatePage()`, expose Avalonia controls.
 
 ## Getting started
 
-1. Start with the [Build Monitor sample](../Addins/Zero.Ide.Addins.Sample/Zero.Ide.Addins.Sample.csproj). Its project references the SDK directly.
+For a standalone project, use the [Zero IDE add-in templates and packaging SDK](https://github.com/SuessLabs/Zero.Ide/blob/master/docs/ide/external-addins.md). The steps below describe the in-repository sample.
+
+1. Start with the [Build Monitor sample](../Addins/Zero.Ide.Addins.Sample/Zero.Ide.Addins.Sample.csproj). Its project references the contracts directly.
 2. Choose an [Extension Point](../../docs/ide/ide-addins.md#ide-extension-points) and implement its public contract. For example, a formatter implements [ICodeFormatter](Formatting/ICodeFormatter.cs) or derives from [WhitespaceFormatter](Formatting/WhitespaceFormatter.cs).
 3. Register the implementation in the add-in's `.addin.xml` manifest. The [sample manifest](../Addins/Zero.Ide.Addins.Sample/Sample.addin.xml) shows the assembly import, host dependency, and command registration.
 4. Test the add-in in a compatible Zero IDE build. Check that the host discovers the registration and can instantiate the implementation.
@@ -59,23 +61,23 @@ This namespace change affects compiled add-ins. Update imports using the table a
 
 ## Distributing the SDK
 
-Use the existing [Zero.Ide.Extensibility project](Zero.Ide.Extensibility.csproj) as the source of a NuGet package with the same name. This lets bundled add-ins use project references and third-party add-ins use a versioned package built from the same public contracts. A second project that duplicates the contracts would create another API to maintain.
+The [Packager project](../Zero.Ide.Addin.Packager/Zero.Ide.Addin.Packager.csproj) produces the `Zero.Ide.Addin.Sdk` NuGet package. It bundles `Zero.Ide.Extensibility.dll` and `Zero.Ide.Extensibility.xml` under `lib/net10.0`. The contracts project has standalone packing disabled. The IDE supplies the assembly at runtime.
 
-To build a local package from the repository root, run the following command.
+To build the SDK and optional templates in `publish/nuget`, run the following from the repository root. This clears `output` and `publish` first.
 
 ```powershell
-dotnet pack source/Zero.Ide.Extensibility/Zero.Ide.Extensibility.csproj -c Release -o output/sdk-packages
+./publish.ps1 -NuGetOnly
 ```
 
-For an external add-in, configure the output directory above as a local NuGet source and keep a source for Avalonia and its dependencies available. In the add-in project, reference the package version you built. For example, if the package version is `0.5.1.48`, use the following reference.
+For an external add-in, configure `publish/nuget` as a local NuGet source and keep a source for Avalonia and its dependencies available. Reference the SDK version you built.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="Zero.Ide.Extensibility" Version="0.5.1.48" />
+  <PackageReference Include="Zero.Ide.Addin.Sdk" Version="0.6.0.61" PrivateAssets="all" />
 </ItemGroup>
 ```
 
-The package includes this README and the SDK's XML documentation alongside the `net10.0` assembly for editor tooltips. Check the package's Avalonia dependency against the target host before deployment.
+Remove older standalone `Zero.Ide.Extensibility` package references when upgrading. Existing C# namespaces are unchanged.
 
 ### Before a public release
 
@@ -84,7 +86,7 @@ The package includes this README and the SDK's XML documentation alongside the `
 * Build a sample outside this repository using only the package reference. Load it into the target IDE and verify that it uses the host's shared SDK and Avalonia assemblies. Avoid shipping duplicate copies of host-provided assemblies in the installed add-in.
 * Test compatibility with previously released add-ins before changing existing interfaces, public type names, or extension paths.
 
-Consider a separate package if there is a concrete need for an independently usable API, such as a UI-free contract library for compiler and project providers. A project template for creating add-ins could also have its own package and reference this SDK.
+Run `./.github/scripts/test-addin-sdk.ps1 -UsePublishedPackages` to test the packages in an isolated directory.
 
 ## Further reading
 

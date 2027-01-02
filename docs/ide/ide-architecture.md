@@ -68,7 +68,7 @@ The [Zero.Ide.Extensibility SDK](../../source/Zero.Ide.Extensibility/readme.md#s
 ## Project structure
 
 The standalone checkout uses `source/Zero.Ide.slnx`. Compiler and debugger
-projects are referenced from the pinned `libs/ZeroCompiler` submodule.
+projects are referenced from the pinned `libs/Zero.Language` submodule.
 Lite.Addins is maintained independently under `libs/Lite.Addins`.
 The IDE version and its PR merge automation belong to this repository.
 
@@ -146,8 +146,9 @@ matching Zero IDE's .NET 10 host.
 See the [core project](https://github.com/SuessLabs/Lite.Addins/blob/develop/Lite.Addins/Lite.Addins.csproj)
 and [framework targets](https://github.com/SuessLabs/Lite.Addins/blob/develop/TargetFrameworks.props).
 
-The build references the fork's core and Cecil reflector projects under
-`libs/Lite.Addins`. Initialize the submodule before building:
+The DebugAddins configuration references the fork's core and setup projects under
+`libs/Lite.Addins`. Lite.Addins reads add-in metadata with `System.Reflection.Metadata`.
+Initialize the submodule before building.
 
 ```shell
 git submodule update --init --recursive

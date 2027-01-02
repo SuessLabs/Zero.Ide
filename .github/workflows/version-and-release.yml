@@ -107,6 +107,10 @@ jobs:
         if: steps.merge.outputs.pr_number != ''
         run: ./publish.ps1 -Runtime win-x64
 
+      - name: Verify the packager and public SDK package identity
+        if: steps.merge.outputs.pr_number != ''
+        run: ./.github/scripts/test-addin-sdk.ps1 -UsePublishedPackages
+
       - name: Publish IDE GitHub Release
         if: steps.merge.outputs.pr_number != ''
         env:
@@ -123,7 +127,12 @@ jobs:
           Compress-Archive -Path "$portable/*" -DestinationPath $archive
           $installers = @(Get-ChildItem publish -Filter '*-win-x64-Setup.exe' -File)
           if ($installers.Count -ne 2) { throw 'Expected IDE and bundled compiler installers.' }
-          $assets = @($archive, 'publish/SHA256SUMS') + @($installers.FullName)
+          $packages = foreach ($id in 'Zero.Ide.Addin.Sdk', 'Zero.Ide.Addin.Templates') {
+            $files = @(Get-ChildItem publish/nuget -Filter "$id.*.nupkg" -File)
+            if ($files.Count -ne 1) { throw "Expected one $id package." }
+            $files[0]
+          }
+          $assets = @($archive, 'publish/SHA256SUMS') + @($installers.FullName) + @($packages.FullName)
           gh release view $env:RELEASE_TAG --json tagName 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:RELEASE_TAG @assets --clobber
