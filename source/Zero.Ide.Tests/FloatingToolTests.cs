@@ -24,58 +24,29 @@ namespace Zero.Ide.Tests;
 [DoNotParallelize]
 public class FloatingToolTests
 {
-  /// <summary>Checks the native top resize zones without capturing title-bar drags or other borders.</summary>
+  /// <summary>Verifies that reopening an add-in panel reuses its tab beside Output and Error List.</summary>
   [TestMethod]
-  public void TopResizeLeavesOtherWindowInputAlone()
-  {
-    var size = new Size(520, 405);
-    Assert.AreEqual(13, FloatingWindowResize.HitTest(new Point(0, 0), size, WindowState.Normal, true));
-    Assert.AreEqual(12, FloatingWindowResize.HitTest(new Point(260, 5.5), size, WindowState.Normal, true));
-    Assert.AreEqual(14, FloatingWindowResize.HitTest(new Point(519, 1), size, WindowState.Normal, true));
-
-    foreach (var point in new[] { new Point(260, 6), new Point(1, 20), new Point(260, 404), new Point(-1, 1), new Point(520, 0) })
-      Assert.AreEqual(0, FloatingWindowResize.HitTest(point, size, WindowState.Normal, true));
-
-    Assert.AreEqual(0, FloatingWindowResize.HitTest(new Point(10, 1), size, WindowState.Normal, false));
-    Assert.AreEqual(0, FloatingWindowResize.HitTest(new Point(10, 1), size, WindowState.Maximized, true));
-    Assert.AreEqual(0, FloatingWindowResize.HitTest(new Point(10, 1), size, WindowState.FullScreen, true));
-  }
-
-  /// <summary>Checks that a new tool needs no command-specific recovery after its native host closes.</summary>
-  /// <returns>A task that completes after reattaching the tool to a live dock.</returns>
-  [TestMethod]
-  public async Task NativeCloseReleasesUnregisteredToolAsync() =>
+  public async Task BottomPanelSharesOutputDockAsync() =>
     await WithWorkbenchAsync((shell, window) =>
     {
-      shell.CmdBuildOutput.Execute();
-      var factory = shell.DockFactory;
+      static Control CreateCheckBox()
+      {
+        return new CheckBox { Content = "Example task" };
+      }
+
+      var request = Tuple.Create("Example.Tasks", "Tasks", CreateCheckBox);
+      Assert.IsTrue(shell.Commands.Execute("Zero.Ide.View.ShowBottomPanel", request));
+
+      Dispatcher.UIThread.RunJobs();
       var dock = (IDock)shell.Output.Owner!;
-      var tool = new Dock.Model.Mvvm.Controls.Tool { Id = "NewTool", Title = "New Tool", CanFloat = true };
-      factory.AddDockable(dock, tool);
-      factory.FloatDockable(tool);
-      Dispatcher.UIThread.RunJobs();
-      var host = factory.FindRoot(tool, _ => true)?.Window?.Host as Window;
-      Assert.IsNotNull(host);
-      var previous = (IDock)tool.Owner!;
-      var cancel = true;
-      host.Closing += (_, args) => args.Cancel = cancel;
-      host.Close();
-      Dispatcher.UIThread.RunJobs();
-      Assert.IsTrue(host.IsVisible);
-      Assert.AreSame(previous, tool.Owner);
-      Assert.Contains(tool, previous.VisibleDockables!);
 
-      cancel = false;
-      host.Close();
-      Dispatcher.UIThread.RunJobs();
+      Assert.AreSame(dock, shell.ErrorList.Owner);
+      Assert.AreEqual("Example.Tasks", dock.ActiveDockable!.Id);
+      Assert.Contains(box => Equals(box.Content, "Example task"), window.GetVisualDescendants().OfType<CheckBox>());
 
-      Assert.IsNull(tool.Owner);
-      Assert.IsNull(tool.OriginalOwner);
-      Assert.DoesNotContain(tool, previous.VisibleDockables!);
-      factory.AddDockable(dock, tool);
-      factory.SetActiveDockable(tool);
-      Assert.AreSame(shell.Layout, factory.FindRoot(tool, _ => true));
-      Assert.AreSame(tool, dock.ActiveDockable);
+      shell.CmdBuildOutput.Execute();
+      Assert.IsTrue(shell.Commands.Execute("Zero.Ide.View.ShowBottomPanel", request));
+      Assert.ContainsSingle(tool => tool.Id == "Example.Tasks", dock.VisibleDockables);
     });
 
   /// <summary>Checks that a hidden tab cannot retain a closed host as its restore destination.</summary>
@@ -90,17 +61,62 @@ public class FloatingToolTests
       var root = factory.FindRoot(shell.Output, _ => true)!;
       var host = root.Window?.Host as Window;
       Assert.IsNotNull(host);
+
       factory.MoveDockable((IDock)shell.ErrorList.Owner!, (IDock)shell.Output.Owner!, shell.ErrorList, shell.Output);
       factory.HideDockable(shell.ErrorList);
       Assert.Contains(shell.ErrorList, root.HiddenDockables!);
+
       host.Close();
       Dispatcher.UIThread.RunJobs();
 
       Assert.IsNull(shell.ErrorList.Owner);
       Assert.IsNull(shell.ErrorList.OriginalOwner);
       Assert.DoesNotContain(shell.ErrorList, root.HiddenDockables!);
+
       shell.CmdErrorList.Execute();
       AssertVisible(window, shell.ErrorList);
+    });
+
+  /// <summary>Checks that a new tool needs no command-specific recovery after its native host closes.</summary>
+  /// <returns>A task that completes after reattaching the tool to a live dock.</returns>
+  [TestMethod]
+  public async Task NativeCloseReleasesUnregisteredToolAsync() =>
+    await WithWorkbenchAsync((shell, window) =>
+    {
+      shell.CmdBuildOutput.Execute();
+      var factory = shell.DockFactory;
+      var dock = (IDock)shell.Output.Owner!;
+      var tool = new Dock.Model.Mvvm.Controls.Tool { Id = "NewTool", Title = "New Tool", CanFloat = true };
+
+      factory.AddDockable(dock, tool);
+      factory.FloatDockable(tool);
+
+      Dispatcher.UIThread.RunJobs();
+      var host = factory.FindRoot(tool, _ => true)?.Window?.Host as Window;
+      Assert.IsNotNull(host);
+
+      var previous = (IDock)tool.Owner!;
+      var cancel = true;
+      host.Closing += (_, args) => args.Cancel = cancel;
+      host.Close();
+      Dispatcher.UIThread.RunJobs();
+
+      Assert.IsTrue(host.IsVisible);
+      Assert.AreSame(previous, tool.Owner);
+      Assert.Contains(tool, previous.VisibleDockables!);
+
+      cancel = false;
+      host.Close();
+      Dispatcher.UIThread.RunJobs();
+
+      Assert.IsNull(tool.Owner);
+      Assert.IsNull(tool.OriginalOwner);
+      Assert.DoesNotContain(tool, previous.VisibleDockables!);
+
+      factory.AddDockable(dock, tool);
+      factory.SetActiveDockable(tool);
+      Assert.AreSame(shell.Layout, factory.FindRoot(tool, _ => true));
+      Assert.AreSame(tool, dock.ActiveDockable);
     });
 
   /// <summary>Closes a floating tool twice and verifies its command restores visible content each time.</summary>
@@ -135,9 +151,11 @@ public class FloatingToolTests
         var host = factory.FindRoot(tool, _ => true)?.Window?.Host as Window;
         Assert.IsNotNull(host);
         AssertVisible(host, tool);
+
         host.Close();
         Dispatcher.UIThread.RunJobs();
         Assert.IsFalse(host.IsVisible);
+
         if (tool == shell.Debugger && i == 1)
           factory.SetDebuggerVisible(false);
 
@@ -184,6 +202,23 @@ public class FloatingToolTests
       Assert.AreNotSame(panel.Owner, shell.Output.Owner);
     });
 
+  /// <summary>Checks the native top resize zones without capturing title-bar drags or other borders.</summary>
+  [TestMethod]
+  public void TopResizeLeavesOtherWindowInputAlone()
+  {
+    var size = new Size(520, 405);
+    Assert.AreEqual(13, FloatingWindowResize.HitTest(new Point(0, 0), size, WindowState.Normal, true));
+    Assert.AreEqual(12, FloatingWindowResize.HitTest(new Point(260, 5.5), size, WindowState.Normal, true));
+    Assert.AreEqual(14, FloatingWindowResize.HitTest(new Point(519, 1), size, WindowState.Normal, true));
+
+    foreach (var point in new[] { new Point(260, 6), new Point(1, 20), new Point(260, 404), new Point(-1, 1), new Point(520, 0) })
+      Assert.AreEqual(0, FloatingWindowResize.HitTest(point, size, WindowState.Normal, true));
+
+    Assert.AreEqual(0, FloatingWindowResize.HitTest(new Point(10, 1), size, WindowState.Normal, false));
+    Assert.AreEqual(0, FloatingWindowResize.HitTest(new Point(10, 1), size, WindowState.Maximized, true));
+    Assert.AreEqual(0, FloatingWindowResize.HitTest(new Point(10, 1), size, WindowState.FullScreen, true));
+  }
+
   /// <summary>Checks the rendered tool view rather than relying on the dock's owner reference.</summary>
   /// <param name="window">The expected visible host.</param>
   /// <param name="tool">The model that must be displayed exactly once.</param>
@@ -209,7 +244,13 @@ public class FloatingToolTests
       {
         Width = 1200,
         Height = 800,
-        Content = new DockControl { Layout = shell.Layout, Factory = shell.DockFactory, InitializeFactory = false, InitializeLayout = false },
+        Content = new DockControl
+        {
+          Layout = shell.Layout,
+          Factory = shell.DockFactory,
+          InitializeFactory = false,
+          InitializeLayout = false,
+        },
       };
 
       try

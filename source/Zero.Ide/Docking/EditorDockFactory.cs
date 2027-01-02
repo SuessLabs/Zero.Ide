@@ -21,15 +21,21 @@ namespace Zero.Ide.Docking;
 public sealed partial class EditorDockFactory : Factory
 {
   private readonly HashSet<IDockWindow> _approvedWindows = [];
+  private readonly Dictionary<string, BottomPanel> _bottomPanels = new(StringComparer.Ordinal);
   private readonly HashSet<IDockWindow> _closingWindows = [];
   private readonly MainWindowViewModel _owner;
-
   private bool _applicationClosing;
+
   private ToolDock? _bottomDock;
+
   private ToolDock _debuggerDock = null!;
+
   private DocumentDock _documents = null!;
+
   private ToolDock? _leftDock;
+
   private ProportionalDock _main = null!;
+
   private ProportionalDock _vertical = null!;
 
   /// <summary>Configures docking and close behavior for the shell.</summary>
@@ -407,6 +413,18 @@ public sealed partial class EditorDockFactory : Factory
       SetFocusedDockable(dock, panel);
   }
 
+  /// <summary>Opens a new panel beside Output or activates the existing panel with the same ID.</summary>
+  internal void ShowBottomPanel(string id, string title, Func<Avalonia.Controls.Control> create)
+  {
+    if (!_bottomPanels.TryGetValue(id, out var panel))
+    {
+      panel = new BottomPanel(create) { Id = id, Title = title, CanClose = true };
+      _bottomPanels.Add(id, panel);
+    }
+
+    ShowBottomTool(panel);
+  }
+
   /// <summary>Opens workbench tools together at the bottom, respecting tabs that the user moved.</summary>
   /// <param name="tool">Output, Error List or Find Results to select.</param>
   internal void ShowBottomTool(IDockable tool)
@@ -437,7 +455,7 @@ public sealed partial class EditorDockFactory : Factory
     if (_owner.Output.Owner is null || tool == _owner.Output)
       AddDockable(_bottomDock, _owner.Output);
 
-    if (tool == _owner.FindResults)
+    if (tool == _owner.FindResults || tool is BottomPanel)
       AddDockable(_bottomDock, tool);
 
     SetActiveDockable(tool);
@@ -700,5 +718,12 @@ public sealed partial class EditorDockFactory : Factory
       RestoreDockable(tool);
 
     return tool.Owner is IDock dock && dock.VisibleDockables?.Contains(tool) == true ? dock : null;
+  }
+
+  /// <summary>Hosts an add-in control in a dockable tool tab.</summary>
+  internal sealed class BottomPanel(Func<Avalonia.Controls.Control> create) : Tool
+  {
+    /// <summary>Creates a fresh control when the dock requests the panel content.</summary>
+    internal Avalonia.Controls.Control CreateView() => create();
   }
 }

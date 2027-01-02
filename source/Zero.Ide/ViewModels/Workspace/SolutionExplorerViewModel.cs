@@ -274,6 +274,58 @@ public sealed class SolutionExplorerViewModel : Tool
   /// <summary>Gets the active solution file, if a solution is open.</summary>
   internal string? SolutionPath => Roots.Count > 0 && Roots[0].IsSolution ? _manifestPath : null;
 
+  /// <summary>Captures the solution tree on the UI thread and defers recursive file discovery.</summary>
+  /// <param name="receive">Receives the current manifest path and a function that enumerates solution files.</param>
+  internal void GetSolution(Action<string?, Func<IEnumerable<string>>> receive)
+  {
+    var files = new HashSet<string>(ProjectWorkspaceLoader.PathComparer);
+    var projects = new List<ProjectItems>();
+    if (SolutionPath != null)
+      Visit(Roots[0]);
+
+    receive(SolutionPath, Enumerate);
+
+    // Collect explicit files and project membership rules while the UI owns the tree.
+    void Visit(Models.WorkspaceNode node)
+    {
+      if (node.IsProject)
+      {
+        if (node.ProjectFiles != null)
+          files.UnionWith(node.ProjectFiles.Keys);
+
+        if (node.Items != null)
+          projects.Add(node.Items);
+      }
+      else if (!node.IsDirectory)
+      {
+        files.Add(node.Path);
+      }
+      else
+      {
+        // Walk nested solution folders to find projects and loose files.
+        foreach (var child in node.Children)
+          Visit(child);
+      }
+    }
+
+    // Combine captured paths with files discovered from each project's rules.
+    IEnumerable<string> Enumerate()
+    {
+      // Include explicit entries even when they link outside a project directory.
+      foreach (var path in files)
+        yield return path;
+
+      // Apply each project's own membership and exclusion rules.
+      foreach (var project in projects)
+      {
+        // Recursive discovery returns both directory and file entries.
+        foreach (var entry in project.Discover(true))
+          if (entry is System.IO.FileInfo)
+            yield return entry.FullName;
+      }
+    }
+  }
+
   /// <summary>Gets the folder currently open in Solution Explorer, if any.</summary>
   internal string? WorkspacePath => _workspacePath;
 
