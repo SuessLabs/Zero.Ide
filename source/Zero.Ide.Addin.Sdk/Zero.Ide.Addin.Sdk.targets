@@ -4,6 +4,8 @@
     <IsPackable>false</IsPackable>
     <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
     <_ZeroBuild Condition="'$(NoBuild)' != 'true'">Build</_ZeroBuild>
+    <!-- ResolveReferences must use existing project outputs when dotnet pack skips the build. -->
+    <BuildProjectReferences Condition="'$(NoBuild)' == 'true'">false</BuildProjectReferences>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <_ZeroPackager>$(MSBuildThisFileDirectory)../tools/net10.0/Zero.Ide.Addin.Sdk.dll</_ZeroPackager>
   </PropertyGroup>

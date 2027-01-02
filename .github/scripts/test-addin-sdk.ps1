@@ -14,8 +14,6 @@ function Invoke-DotnetChecked {
 
 Push-Location $work
 try {
-  $sources = @()
-  if ($OfflineSource) { $sources = @('--source', $OfflineSource) }
   if (!$UsePublishedPackages) {
     & "$root/publish.ps1" -NuGetOnly
   }
@@ -44,31 +42,70 @@ try {
 </Project>
 '@ | Set-Content Example.Pluginaddin/Directory.Build.targets
   $entries = $projects | ForEach-Object { "<Project Path=""$_"" />" }
-  "<Solution>$entries</Solution>" | Set-Content Examples.slnx
+  # Keep Helper in the same configuration when packing the solution and the project.
+  "<Solution><Project Path=""Helper/Helper.csproj"" />$entries</Solution>" | Set-Content Examples.slnx
+
+  # The .NET 10 CLI on Windows can normalize a URL passed via --source as a local path.
+  # An isolated NuGet config keeps the URL intact and excludes machine-specific feeds.
+  $source = if ($OfflineSource) { $OfflineSource } else { 'https://api.nuget.org/v3/index.json' }
+  @"
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="ZeroIDE" value="$([Security.SecurityElement]::Escape($feed))" />
+    <add key="Dependencies" value="$([Security.SecurityElement]::Escape($source))" />
+  </packageSources>
+</configuration>
+"@ | Set-Content NuGet.Config
+
   # A fresh cache prevents accidentally testing an older SDK of the same version.
-  if (!$OfflineSource) { $sources = @('--source', 'https://api.nuget.org/v3/index.json') }
-  Invoke-DotnetChecked restore Examples.slnx --packages "$work/cache" --source $feed @sources --disable-build-servers '-m:1'
+  Invoke-DotnetChecked restore Examples.slnx --packages "$work/cache" --configfile NuGet.Config --disable-build-servers '-m:1'
   Invoke-DotnetChecked pack Examples.slnx --no-restore -c Release --disable-build-servers '-m:1'
-  foreach ($project in $projects) {
+
+  $packages = foreach ($project in $projects) {
     $name = Split-Path $project -Parent
-    $package = "$name/bin/Release/$name.1.0.0.mpack"
+    "$name/bin/Release/$name.1.0.0.mpack"
+  }
+
+  # Repack the project with a private DLL without invoking its referenced project's Build target.
+  Invoke-DotnetChecked pack Example.Pluginaddin --no-build -c Release --disable-build-servers -o repacked
+
+  $packages += 'repacked/Example.Pluginaddin.1.0.0.mpack'
+
+  foreach ($package in $packages) {
+    $name = (Split-Path $package -Leaf).Replace('.1.0.0.mpack', '')
     $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $package).Path)
+
     try {
       $expected = @('addin.info', "$name.dll", "$name.addin.xml")
-      if ($name -eq 'Example.Pluginaddin') { $expected += 'Helper.dll', 'Data/example.txt' }
-      if (Compare-Object $expected $zip.Entries.FullName) { throw "Unexpected payload in $package ... $($zip.Entries.FullName)" }
+      if ($name -eq 'Example.Pluginaddin') {
+        $expected += 'Helper.dll', 'Data/example.txt' }
+
+      if (Compare-Object $expected $zip.Entries.FullName) {
+        throw "Unexpected payload in $package ... $($zip.Entries.FullName)" }
+
       $reader = [IO.StreamReader]::new($zip.GetEntry('addin.info').Open())
-      try { $header = [xml]$reader.ReadToEnd() } finally { $reader.Dispose() }
-      if ($header.Addin.Dependencies.Addin.id -ne 'Zero.Ide') { throw "Missing host dependency in $package" }
+
+      try { $header = [xml]$reader.ReadToEnd() }
+      finally { $reader.Dispose() }
+
+      if ($header.Addin.Dependencies.Addin.id -ne 'Zero.Ide') {
+        throw "Missing host dependency in $package" }
     } finally { $zip.Dispose() }
   }
 
   $manifest = 'Example.Pluginaddin/Example.Pluginaddin.addin.xml'
   (Get-Content $manifest -Raw).Replace('/Zero/Ide/Commands', '/Zero/Ide/Invalid') | Set-Content $manifest
+
   $log = dotnet pack Example.Pluginaddin --no-build -c Release --disable-build-servers 2>&1 | Out-String
-  if (!$LASTEXITCODE -or $log -notmatch 'Unknown extension node') { throw "Expected a manifest error. $log" }
+
+  if (!$LASTEXITCODE -or $log -notmatch 'Unknown extension node') {
+    throw "Expected a manifest error. $log" }
+
   Write-Host 'External add-in package tests passed.'
-} finally {
+}
+finally
+{
   Pop-Location
   try { [IO.Directory]::Delete($work, $true) }
   catch { Write-Warning "Could not remove temporary test directory $work. $_" }
